@@ -178,20 +178,7 @@ final class Inspector: NSView {
         case .wall(let id)?:
             guard let w = plan.wall(id) else { break }
             stack.addArrangedSubview(title("Mur"))
-            stack.addArrangedSubview(row("Longueur", w.length) { v in
-                guard v > 1 else { return }
-                self.editor.edit { p in
-                    guard let k = p.walls.firstIndex(where: { $0.id == id }) else { return }
-                    let old = p.walls[k].b
-                    let nb = p.walls[k].a + p.walls[k].dir * v
-                    p.walls[k].b = nb
-                    // les murs accrochés au bout suivent
-                    for j in p.walls.indices where j != k {
-                        if p.walls[j].a.dist(old) < 0.5 { p.walls[j].a = nb }
-                        if p.walls[j].b.dist(old) < 0.5 { p.walls[j].b = nb }
-                    }
-                }
-            })
+            stack.addArrangedSubview(row("Longueur", w.length) { v in self.editor.setWallLength(id, v) })
             stack.addArrangedSubview(row("Hauteur", w.height) { v in
                 guard v > 1 else { return }
                 self.editor.edit { p in if let k = p.walls.firstIndex(where: { $0.id == id }) { p.walls[k].height = v } }

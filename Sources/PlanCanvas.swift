@@ -40,6 +40,9 @@ final class PlanCanvas: NSView {
     /// Lignes de repère (pointillés) de l'aimantation.
     private var guides: [(Pt, Pt)] = []
     private var downView: CGPoint?
+    /// Où sont écrites les cotes des murs (pour cliquer dessus et taper la longueur).
+    private var dimLabels: [(CGRect, UUID)] = []
+    private var lengthEditor: NSTextField?
     private var contextPoint = Pt(x: 0, y: 0)
 
     override var isFlipped: Bool { true }
@@ -160,6 +163,37 @@ final class PlanCanvas: NSView {
         typed = ""
     }
 
+    /// Ouvre un petit champ sur la cote pour taper la nouvelle longueur du mur.
+    private func editLength(of id: UUID, in r: CGRect) {
+        lengthEditor?.removeFromSuperview()
+        guard let w = editor.plan?.wall(id) else { return }
+        let f = NSTextField(frame: CGRect(x: r.midX - 40, y: r.midY - 12, width: 80, height: 24))
+        f.stringValue = NumberField.text(w.length)
+        f.alignment = .center
+        f.font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
+        f.bezelStyle = .roundedBezel
+        f.focusRingType = .none
+        f.cell?.sendsActionOnEndEditing = true
+        f.target = self
+        f.action = #selector(commitLength(_:))
+        f.identifier = NSUserInterfaceItemIdentifier(id.uuidString)
+        f.toolTip = "Nouvelle longueur en cm, puis Entrée"
+        addSubview(f)
+        lengthEditor = f
+        window?.makeFirstResponder(f)
+        f.currentEditor()?.selectAll(nil)
+    }
+
+    @objc private func commitLength(_ sender: NSTextField) {
+        guard sender.superview != nil else { return }
+        let s = sender.stringValue.replacingOccurrences(of: ",", with: ".").replacingOccurrences(of: "cm", with: "").trimmingCharacters(in: .whitespaces)
+        if let v = Double(s), let raw = sender.identifier?.rawValue, let id = UUID(uuidString: raw) { editor.setWallLength(id, v) }
+        sender.removeFromSuperview()
+        lengthEditor = nil
+        window?.makeFirstResponder(self)
+        needsDisplay = true
+    }
+
     func endPen() { penPoints = []; typed = ""; guides = []; needsDisplay = true }
 
     /// Applique la longueur tapée dans la direction de la souris.
@@ -180,6 +214,7 @@ final class PlanCanvas: NSView {
     override func draw(_ dirtyRect: NSRect) {
         Palette.sheet.setFill()
         bounds.fill()
+        dimLabels = []
         drawGrid()
         guard let plan = editor.plan else { return }
 
@@ -195,7 +230,9 @@ final class PlanCanvas: NSView {
         for f in plan.furniture { drawFurniture(f) }
         for w in plan.walls { drawWall(w, plan: plan) }
         for w in plan.walls { drawOpenings(on: w, plan: plan) }
-        for w in plan.walls { drawDimension(a: w.a, b: w.b, side: 1, gap: w.thickness / 2, color: Palette.text) }
+        for w in plan.walls {
+            if let r = drawDimension(a: w.a, b: w.b, side: 1, gap: w.thickness / 2, color: Palette.text) { dimLabels.append((r, w.id)) }
+        }
         for i in plan.items { drawItem(i, plan: plan) }
         for r in rooms where showAreas { drawRoomLabel(r) }
 
@@ -502,9 +539,10 @@ final class PlanCanvas: NSView {
     }
 
     /// Une cote : trait parallèle au mur, petits traits aux bouts, et la longueur en cm.
-    private func drawDimension(a: Pt, b: Pt, side: Double, gap: Double, color: NSColor) {
+    @discardableResult
+    private func drawDimension(a: Pt, b: Pt, side: Double, gap: Double, color: NSColor) -> CGRect? {
         let len = a.dist(b)
-        guard len > 1 else { return }
+        guard len > 1 else { return nil }
         let dir = (b - a) * (1 / len)
         let n = Pt(x: dir.y, y: -dir.x) * side
         let off = gap + cm(16)
@@ -516,7 +554,7 @@ final class PlanCanvas: NSView {
             path.move(to: s); path.line(to: CGPoint(x: q.x + (q.x - s.x) * 0.3, y: q.y + (q.y - s.y) * 0.3))
         }
         color.withAlphaComponent(0.7).setStroke(); path.lineWidth = 1; path.stroke()
-        guard px(len) > 30 else { return }
+        guard px(len) > 30 else { return nil }
         let text = format(len)
         let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold), .foregroundColor: color]
         let size = (text as NSString).size(withAttributes: attrs)
@@ -528,6 +566,7 @@ final class PlanCanvas: NSView {
         let r = CGRect(x: c.x - size.width / 2 - 3, y: c.y - size.height / 2, width: size.width + 6, height: size.height)
         Palette.sheet.withAlphaComponent(0.85).setFill(); NSBezierPath(roundedRect: r, xRadius: 3, yRadius: 3).fill()
         (text as NSString).draw(at: CGPoint(x: r.minX + 3, y: r.minY), withAttributes: attrs)
+        return r
     }
 
     private func format(_ cm: Double) -> String {
@@ -611,6 +650,11 @@ final class PlanCanvas: NSView {
 
         switch editor.tool {
         case .select:
+            if let (r, id) = dimLabels.first(where: { $0.0.insetBy(dx: -4, dy: -4).contains(v) }) {
+                editor.selection = .wall(id)
+                editLength(of: id, in: r)
+                return
+            }
             if let i = hitItem(p, plan: plan) {
                 editor.selection = .item(i.id)
                 editor.snapshot()

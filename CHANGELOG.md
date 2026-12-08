@@ -1,5 +1,8 @@
 # Journal des versions
 
+## v1.5.1 — 2026-12-08
+- Ajouté : clic sur la cote d'un mur (ex. « 39 cm ») pour taper sa nouvelle longueur, puis Entrée. Les murs accrochés suivent.
+
 ## v1.5 — 2026-12-08
 - Ajouté : les projets. Un projet regroupe plusieurs plans et leurs photos, dans un dossier visible : Documents/Volum/<nom du projet>/.
 - Ajouté : menu des projets en haut de la fenêtre, et Fichier → Nouveau projet (⇧⌘N), Ouvrir un projet, Renommer le projet, Afficher le projet dans le Finder.

@@ -140,6 +140,25 @@ final class Editor {
 
     func saveNow() { Store.save(project) }
 
+    /// Change la longueur d'un mur (son bout b bouge ; les murs accrochés à ce bout suivent).
+    func setWallLength(_ id: UUID, _ v: Double) {
+        guard v > 1 else { return }
+        edit { p in
+            guard let k = p.walls.firstIndex(where: { $0.id == id }) else { return }
+            let old = p.walls[k].b
+            let nb = p.walls[k].a + p.walls[k].dir * v
+            p.walls[k].b = nb
+            for j in p.walls.indices where j != k {
+                if p.walls[j].a.dist(old) < 0.5 { p.walls[j].a = nb }
+                if p.walls[j].b.dist(old) < 0.5 { p.walls[j].b = nb }
+            }
+            for i in p.items.indices where p.items[i].wallID == id {
+                let half = p.items[i].kind.isOpening ? p.items[i].width / 2 : 0
+                p.items[i].t = min(max(p.items[i].t, half), max(v - half, half))
+            }
+        }
+    }
+
     // MARK: projets
 
     /// Ouvre un autre projet (le projet en cours est enregistré avant).
