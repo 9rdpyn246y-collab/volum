@@ -4,6 +4,7 @@ import Cocoa
 enum Selection: Equatable {
     case wall(UUID)
     case item(UUID)
+    case furniture(UUID)
 }
 
 enum Tool: Int, CaseIterable {
@@ -199,8 +200,41 @@ final class Editor {
                 p.items.removeAll { $0.wallID == id }
             case .item(let id):
                 p.items.removeAll { $0.id == id }
+            case .furniture(let id):
+                p.furniture.removeAll { $0.id == id }
             }
         }
         selection = nil
+    }
+
+    // MARK: meubles
+
+    /// Où poser un nouveau meuble (le centre de la vue du plan, fourni par la feuille).
+    var dropPoint: () -> Pt = { Pt(x: 175, y: 150) }
+
+    func addFurniture(_ m: FurnitureModel) {
+        guard plan != nil else { return }
+        let p = dropPoint()
+        let f = Furniture(from: m, at: Pt(x: (p.x / 5).rounded() * 5, y: (p.y / 5).rounded() * 5))
+        edit { $0.furniture.append(f) }
+        tool = .select
+        selection = .furniture(f.id)
+    }
+
+    func duplicateSelection() {
+        guard case .furniture(let id)? = selection, let f = plan?.furniture.first(where: { $0.id == id }) else { return }
+        var c = f
+        c.id = UUID()
+        c.pos = f.pos + Pt(x: 30, y: 30)
+        edit { $0.furniture.append(c) }
+        selection = .furniture(c.id)
+    }
+
+    func rotateSelection(by deg: Double = 90) {
+        guard case .furniture(let id)? = selection else { return }
+        edit { p in
+            guard let k = p.furniture.firstIndex(where: { $0.id == id }) else { return }
+            p.furniture[k].rotation = (p.furniture[k].rotation + deg).truncatingRemainder(dividingBy: 360)
+        }
     }
 }

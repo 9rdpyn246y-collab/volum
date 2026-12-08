@@ -6,7 +6,7 @@ import SceneKit
 enum Scene3D {
     private static func m(_ cm: Double) -> CGFloat { CGFloat(cm / 100) }
 
-    private static func material(_ color: NSColor, roughness: CGFloat = 0.8, transparency: CGFloat = 1) -> SCNMaterial {
+    static func material(_ color: NSColor, roughness: CGFloat = 0.8, transparency: CGFloat = 1) -> SCNMaterial {
         let mat = SCNMaterial()
         mat.lightingModel = .physicallyBased
         mat.diffuse.contents = color
@@ -23,22 +23,49 @@ enum Scene3D {
         let root = scene.rootNode
         let outdoor = plan.type == .exterieur
 
-        let wallMat = material(outdoor ? NSColor(white: 0.78, alpha: 1) : NSColor(calibratedRed: 0.93, green: 0.92, blue: 0.89, alpha: 1))
         let doorMat = material(NSColor(calibratedRed: 0.55, green: 0.38, blue: 0.24, alpha: 1), roughness: 0.6)
         let glassMat = material(NSColor(calibratedRed: 0.62, green: 0.80, blue: 1.0, alpha: 1), roughness: 0.05, transparency: 0.35)
         let frameMat = material(NSColor(white: 0.97, alpha: 1), roughness: 0.4)
         let plasticMat = material(NSColor(white: 0.98, alpha: 1), roughness: 0.3)
 
-        // sol
+        // sol : chaque pièce fermée a son sol ; sinon un grand rectangle
         let b = plan.bounds ?? (Pt(x: 0, y: 0), Pt(x: 400, y: 400))
-        let margin = outdoor ? 300.0 : 0.0
-        let fw = max(b.max.x - b.min.x, 100) + margin * 2, fd = max(b.max.y - b.min.y, 100) + margin * 2
-        let floor = SCNBox(width: m(fw), height: 0.02, length: m(fd), chamferRadius: 0)
-        floor.firstMaterial = material(outdoor ? NSColor(calibratedRed: 0.36, green: 0.55, blue: 0.30, alpha: 1)
-                                                : NSColor(calibratedRed: 0.62, green: 0.48, blue: 0.34, alpha: 1), roughness: 0.7)
-        let floorNode = SCNNode(geometry: floor)
-        floorNode.position = SCNVector3(m((b.min.x + b.max.x) / 2), -0.01, m((b.min.y + b.max.y) / 2))
-        root.addChildNode(floorNode)
+        let fm = Materials.floor(plan.floor)
+        func floorMaterial(_ f: FloorMaterial, w: Double, d: Double) -> SCNMaterial {
+            let mat = material(.white, roughness: f.pattern == .tiles ? 0.35 : 0.75)
+            mat.diffuse.contents = Materials.texture(for: f)
+            mat.diffuse.wrapS = .repeat
+            mat.diffuse.wrapT = .repeat
+            mat.diffuse.contentsTransform = SCNMatrix4MakeScale(CGFloat(w / 100), CGFloat(d / 100), 1)
+            return mat
+        }
+        let rooms = Rooms.find(in: plan)
+        if outdoor || rooms.isEmpty {
+            let margin = outdoor ? 300.0 : 0.0
+            let fw = max(b.max.x - b.min.x, 100) + margin * 2, fd = max(b.max.y - b.min.y, 100) + margin * 2
+            let ground = outdoor ? Materials.floor("pelouse") : fm
+            let floor = SCNBox(width: m(fw), height: 0.02, length: m(fd), chamferRadius: 0)
+            floor.firstMaterial = floorMaterial(ground, w: fw, d: fd)
+            let floorNode = SCNNode(geometry: floor)
+            floorNode.position = SCNVector3(m((b.min.x + b.max.x) / 2), -0.012, m((b.min.y + b.max.y) / 2))
+            root.addChildNode(floorNode)
+        }
+        for r in rooms where !(outdoor && fm.id == "pelouse") {
+            let path = NSBezierPath()
+            for (k, p) in r.axis.enumerated() {
+                let q = NSPoint(x: m(p.x), y: m(p.y))
+                if k == 0 { path.move(to: q) } else { path.line(to: q) }
+            }
+            path.close()
+            let shape = SCNShape(path: path, extrusionDepth: 0.02)
+            let xs = r.axis.map(\.x), ys = r.axis.map(\.y)
+            let mat = floorMaterial(fm, w: (xs.max()! - xs.min()!), d: (ys.max()! - ys.min()!))
+            shape.materials = [mat, mat, mat]
+            let n = SCNNode(geometry: shape)
+            n.eulerAngles.x = .pi / 2
+            n.position = SCNVector3(0, -0.01, 0)
+            root.addChildNode(n)
+        }
 
         // murs
         for w in plan.walls where w.length > 0.5 {
@@ -47,6 +74,7 @@ enum Scene3D {
             node.eulerAngles.y = CGFloat(-atan2(w.b.y - w.a.y, w.b.x - w.a.x))
             root.addChildNode(node)
             let L = w.length, H = w.height, T = w.thickness
+            let wallMat = material(Materials.wall(w.color ?? plan.wallColor).color)
 
             func box(_ x0: Double, _ x1: Double, _ y0: Double, _ y1: Double, _ mat: SCNMaterial, depth: Double? = nil, z: Double = 0) {
                 guard x1 - x0 > 0.1, y1 - y0 > 0.1 else { return }
@@ -141,6 +169,9 @@ enum Scene3D {
                 root.addChildNode(wn)
             }
         }
+
+        // meubles
+        for f in plan.furniture { root.addChildNode(FurnitureMesh.node(for: f)) }
 
         // lumière générale
         let amb = SCNNode(); amb.light = SCNLight(); amb.light?.type = .ambient

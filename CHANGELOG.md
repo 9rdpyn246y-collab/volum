@@ -1,5 +1,11 @@
 # Journal des versions
 
+## v1.1 — 2026-12-08
+- Ajouté : bibliothèque de meubles aux vraies dimensions (chambre, salon, bureau, cuisine, salle de bain, extérieur), dans le bouton « Meubles » en haut. On les glisse, on les tourne (R), on les duplique (⌘D), on change leurs dimensions et leur couleur.
+- Ajouté : les meubles apparaissent en 3D.
+- Ajouté : surface au sol, périmètre et surface de murs à peindre calculés tout seuls pour chaque pièce fermée (affichés sur le plan et à droite).
+- Ajouté : matière du sol (parquets, carrelages, béton, moquette, pelouse…) et couleur des murs, pour tout le plan ou mur par mur, visibles en 3D.
+
 ## v1.0.2 — 2026-12-08
 - Corrigé : plus de grande barre noire en haut. Les outils et le choix Plan 2D / Vue 3D sont intégrés dans la barre de la fenêtre.
 - Corrigé : sur l'accueil, les icônes et les textes des cartes sont bien centrés ; la carte s'éclaire au survol.

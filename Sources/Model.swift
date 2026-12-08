@@ -55,6 +55,8 @@ struct Wall: Codable, Equatable {
     var b: Pt
     var thickness: Double = 10
     var height: Double = 250
+    /// Couleur propre à ce mur (nil = celle du plan).
+    var color: String?
     var length: Double { a.dist(b) }
     var dir: Pt { let l = max(length, 0.0001); return (b - a) * (1 / l) }
     /// Normale (perpendiculaire) du mur, côté « gauche » quand on va de a vers b.
@@ -102,6 +104,31 @@ struct Plan: Codable, Equatable {
     var type: PlanType
     var walls: [Wall] = []
     var items: [Item] = []
+    var furniture: [Furniture] = []
+    /// Matière du sol (voir Materials.floors) et couleur des murs (voir Materials.walls).
+    var floor: String = ""
+    var wallColor: String = "blanc"
+
+    init(name: String, type: PlanType) {
+        self.name = name
+        self.type = type
+        self.floor = type == .exterieur ? "pelouse" : "parquet-clair"
+    }
+
+    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor }
+
+    // Les anciens fichiers (v1.0) n'ont pas les nouveaux champs : on met des valeurs par défaut.
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Plan"
+        type = try c.decodeIfPresent(PlanType.self, forKey: .type) ?? .piece
+        walls = try c.decodeIfPresent([Wall].self, forKey: .walls) ?? []
+        items = try c.decodeIfPresent([Item].self, forKey: .items) ?? []
+        furniture = try c.decodeIfPresent([Furniture].self, forKey: .furniture) ?? []
+        floor = try c.decodeIfPresent(String.self, forKey: .floor) ?? (type == .exterieur ? "pelouse" : "parquet-clair")
+        wallColor = try c.decodeIfPresent(String.self, forKey: .wallColor) ?? "blanc"
+    }
 
     func wall(_ id: UUID?) -> Wall? { walls.first { $0.id == id } }
     var wallHeight: Double { walls.map(\.height).max() ?? type.defaultHeight }
@@ -118,6 +145,7 @@ struct Plan: Codable, Equatable {
     var bounds: (min: Pt, max: Pt)? {
         var pts = walls.flatMap { [$0.a, $0.b] }
         pts += items.filter { !$0.kind.onWall }.map(\.pos)
+        pts += furniture.flatMap { $0.corners }
         guard let f = pts.first else { return nil }
         var lo = f, hi = f
         for p in pts { lo.x = min(lo.x, p.x); lo.y = min(lo.y, p.y); hi.x = max(hi.x, p.x); hi.y = max(hi.y, p.y) }

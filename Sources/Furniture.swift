@@ -1,0 +1,329 @@
+// Furniture — les meubles (catalogue aux vraies dimensions), les matières et couleurs, et le calcul des pièces (surfaces).
+import Cocoa
+
+// MARK: - Meubles
+
+/// Forme 3D utilisée pour dessiner le meuble.
+enum FurnitureShape: String, Codable {
+    case bed, cabinet, table, chair, sofa, rug, shower, bathtub, sink, toilet, tree, shelf, desk, armchair, fridge, nightstand
+}
+
+struct FurnitureModel {
+    let id: String
+    let name: String
+    let category: String
+    let shape: FurnitureShape
+    let width: Double   // le long de x (cm)
+    let depth: Double   // le long de y (cm)
+    let height: Double
+    let color: String   // nom de couleur (Materials.colors)
+}
+
+enum Catalog {
+    static let categories = ["Chambre", "Salon", "Bureau", "Cuisine", "Salle de bain", "Extérieur"]
+
+    static let models: [FurnitureModel] = [
+        FurnitureModel(id: "lit-90", name: "Lit simple 90 × 190", category: "Chambre", shape: .bed, width: 90, depth: 190, height: 50, color: "blanc"),
+        FurnitureModel(id: "lit-140", name: "Lit double 140 × 190", category: "Chambre", shape: .bed, width: 140, depth: 190, height: 50, color: "blanc"),
+        FurnitureModel(id: "lit-160", name: "Lit 160 × 200", category: "Chambre", shape: .bed, width: 160, depth: 200, height: 50, color: "blanc"),
+        FurnitureModel(id: "lit-180", name: "Lit 180 × 200", category: "Chambre", shape: .bed, width: 180, depth: 200, height: 50, color: "blanc"),
+        FurnitureModel(id: "chevet", name: "Table de chevet", category: "Chambre", shape: .nightstand, width: 45, depth: 40, height: 55, color: "chene"),
+        FurnitureModel(id: "armoire-2", name: "Armoire 2 portes", category: "Chambre", shape: .cabinet, width: 100, depth: 60, height: 200, color: "blanc"),
+        FurnitureModel(id: "armoire-3", name: "Armoire 3 portes", category: "Chambre", shape: .cabinet, width: 150, depth: 60, height: 200, color: "blanc"),
+        FurnitureModel(id: "commode", name: "Commode", category: "Chambre", shape: .cabinet, width: 80, depth: 45, height: 85, color: "chene"),
+        FurnitureModel(id: "etagere", name: "Étagère", category: "Chambre", shape: .shelf, width: 80, depth: 30, height: 180, color: "chene"),
+
+        FurnitureModel(id: "canape-3", name: "Canapé 3 places", category: "Salon", shape: .sofa, width: 210, depth: 90, height: 85, color: "gris"),
+        FurnitureModel(id: "canape-2", name: "Canapé 2 places", category: "Salon", shape: .sofa, width: 160, depth: 90, height: 85, color: "gris"),
+        FurnitureModel(id: "fauteuil", name: "Fauteuil", category: "Salon", shape: .armchair, width: 80, depth: 80, height: 85, color: "bleu"),
+        FurnitureModel(id: "table-basse", name: "Table basse", category: "Salon", shape: .table, width: 110, depth: 60, height: 40, color: "chene"),
+        FurnitureModel(id: "meuble-tv", name: "Meuble TV", category: "Salon", shape: .cabinet, width: 160, depth: 40, height: 50, color: "anthracite"),
+        FurnitureModel(id: "tapis", name: "Tapis 200 × 140", category: "Salon", shape: .rug, width: 200, depth: 140, height: 1, color: "beige"),
+
+        FurnitureModel(id: "bureau-120", name: "Bureau 120 × 60", category: "Bureau", shape: .desk, width: 120, depth: 60, height: 75, color: "chene"),
+        FurnitureModel(id: "bureau-140", name: "Bureau 140 × 70", category: "Bureau", shape: .desk, width: 140, depth: 70, height: 75, color: "blanc"),
+        FurnitureModel(id: "chaise", name: "Chaise", category: "Bureau", shape: .chair, width: 45, depth: 50, height: 90, color: "anthracite"),
+        FurnitureModel(id: "chaise-bureau", name: "Chaise de bureau", category: "Bureau", shape: .armchair, width: 60, depth: 60, height: 110, color: "anthracite"),
+        FurnitureModel(id: "bibliotheque", name: "Bibliothèque", category: "Bureau", shape: .shelf, width: 100, depth: 35, height: 200, color: "blanc"),
+
+        FurnitureModel(id: "table-160", name: "Table 160 × 90", category: "Cuisine", shape: .table, width: 160, depth: 90, height: 75, color: "chene"),
+        FurnitureModel(id: "frigo", name: "Réfrigérateur", category: "Cuisine", shape: .fridge, width: 60, depth: 65, height: 180, color: "blanc"),
+        FurnitureModel(id: "plan-travail", name: "Meuble bas + plan de travail", category: "Cuisine", shape: .cabinet, width: 120, depth: 60, height: 90, color: "blanc"),
+
+        FurnitureModel(id: "douche", name: "Douche 90 × 90", category: "Salle de bain", shape: .shower, width: 90, depth: 90, height: 200, color: "blanc"),
+        FurnitureModel(id: "baignoire", name: "Baignoire", category: "Salle de bain", shape: .bathtub, width: 170, depth: 75, height: 55, color: "blanc"),
+        FurnitureModel(id: "lavabo", name: "Meuble lavabo", category: "Salle de bain", shape: .sink, width: 60, depth: 45, height: 85, color: "blanc"),
+        FurnitureModel(id: "wc", name: "WC", category: "Salle de bain", shape: .toilet, width: 38, depth: 65, height: 80, color: "blanc"),
+
+        FurnitureModel(id: "arbre", name: "Arbre", category: "Extérieur", shape: .tree, width: 300, depth: 300, height: 450, color: "vert"),
+        FurnitureModel(id: "table-jardin", name: "Table de jardin", category: "Extérieur", shape: .table, width: 180, depth: 90, height: 75, color: "anthracite"),
+        FurnitureModel(id: "transat", name: "Transat", category: "Extérieur", shape: .bed, width: 65, depth: 190, height: 35, color: "beige"),
+    ]
+
+    static func model(_ id: String) -> FurnitureModel? { models.first { $0.id == id } }
+}
+
+struct Furniture: Codable, Equatable {
+    var id = UUID()
+    var model: String
+    var name: String
+    var shape: FurnitureShape
+    /// Centre du meuble sur le plan (cm).
+    var pos: Pt
+    /// Rotation en degrés (sens des aiguilles d'une montre sur le plan).
+    var rotation: Double = 0
+    var width: Double
+    var depth: Double
+    var height: Double
+    var color: String
+
+    init(from m: FurnitureModel, at p: Pt) {
+        model = m.id; name = m.name; shape = m.shape; pos = p
+        width = m.width; depth = m.depth; height = m.height; color = m.color
+    }
+
+    private var axes: (Pt, Pt) {
+        let r = rotation * .pi / 180
+        return (Pt(x: cos(r), y: sin(r)), Pt(x: -sin(r), y: cos(r)))
+    }
+    /// Point du plan à partir de coordonnées locales (x le long de la largeur, y le long de la profondeur, centrées).
+    func world(_ lx: Double, _ ly: Double) -> Pt {
+        let (u, v) = axes
+        return pos + u * lx + v * ly
+    }
+    var corners: [Pt] {
+        [world(-width / 2, -depth / 2), world(width / 2, -depth / 2), world(width / 2, depth / 2), world(-width / 2, depth / 2)]
+    }
+    func contains(_ p: Pt) -> Bool {
+        let (u, v) = axes
+        let d = p - pos
+        return abs(d.x * u.x + d.y * u.y) <= width / 2 && abs(d.x * v.x + d.y * v.y) <= depth / 2
+    }
+}
+
+// MARK: - Matières et couleurs
+
+struct NamedColor { let id: String; let name: String; let color: NSColor }
+struct FloorMaterial { let id: String; let name: String; let base: NSColor; let pattern: Pattern
+    enum Pattern { case planks, tiles, plain, grass, carpet }
+}
+
+enum Materials {
+    private static func c(_ hex: UInt32) -> NSColor {
+        NSColor(calibratedRed: CGFloat((hex >> 16) & 0xff) / 255, green: CGFloat((hex >> 8) & 0xff) / 255, blue: CGFloat(hex & 0xff) / 255, alpha: 1)
+    }
+
+    static let walls: [NamedColor] = [
+        NamedColor(id: "blanc", name: "Blanc", color: c(0xEDEBE3)),
+        NamedColor(id: "blanc-casse", name: "Blanc cassé", color: c(0xE8E0D0)),
+        NamedColor(id: "gris-clair", name: "Gris clair", color: c(0xC9CACC)),
+        NamedColor(id: "beige", name: "Beige", color: c(0xD8C7A8)),
+        NamedColor(id: "bleu-nuit", name: "Bleu nuit", color: c(0x2E3F5C)),
+        NamedColor(id: "bleu-ciel", name: "Bleu ciel", color: c(0xA9C6E0)),
+        NamedColor(id: "vert-sauge", name: "Vert sauge", color: c(0xA3B49A)),
+        NamedColor(id: "terracotta", name: "Terracotta", color: c(0xC0714F)),
+        NamedColor(id: "anthracite", name: "Anthracite", color: c(0x3A3D42)),
+    ]
+
+    /// Couleurs des meubles.
+    static let colors: [NamedColor] = [
+        NamedColor(id: "blanc", name: "Blanc", color: c(0xF1F0EC)),
+        NamedColor(id: "chene", name: "Chêne", color: c(0xB88B5E)),
+        NamedColor(id: "noyer", name: "Noyer", color: c(0x6B4A33)),
+        NamedColor(id: "gris", name: "Gris", color: c(0x8E9196)),
+        NamedColor(id: "anthracite", name: "Anthracite", color: c(0x3A3D42)),
+        NamedColor(id: "beige", name: "Beige", color: c(0xD8C7A8)),
+        NamedColor(id: "bleu", name: "Bleu", color: c(0x3F6FB5)),
+        NamedColor(id: "vert", name: "Vert", color: c(0x4F7A45)),
+        NamedColor(id: "rouge", name: "Rouge", color: c(0xB5413A)),
+        NamedColor(id: "noir", name: "Noir", color: c(0x1E1F22)),
+    ]
+
+    static let floors: [FloorMaterial] = [
+        FloorMaterial(id: "parquet-clair", name: "Parquet clair", base: c(0xC79F72), pattern: .planks),
+        FloorMaterial(id: "parquet-fonce", name: "Parquet foncé", base: c(0x7A5236), pattern: .planks),
+        FloorMaterial(id: "carrelage-blanc", name: "Carrelage blanc", base: c(0xE6E4DF), pattern: .tiles),
+        FloorMaterial(id: "carrelage-gris", name: "Carrelage gris", base: c(0x8F9196), pattern: .tiles),
+        FloorMaterial(id: "beton", name: "Béton ciré", base: c(0xA4A39F), pattern: .plain),
+        FloorMaterial(id: "moquette", name: "Moquette beige", base: c(0xCDBB9C), pattern: .carpet),
+        FloorMaterial(id: "terrasse", name: "Terrasse bois", base: c(0x9A7350), pattern: .planks),
+        FloorMaterial(id: "pelouse", name: "Pelouse", base: c(0x5C8C4D), pattern: .grass),
+    ]
+
+    static func wall(_ id: String?) -> NamedColor { walls.first { $0.id == id } ?? walls[0] }
+    static func color(_ id: String) -> NamedColor { colors.first { $0.id == id } ?? colors[0] }
+    static func floor(_ id: String) -> FloorMaterial { floors.first { $0.id == id } ?? floors[0] }
+
+    private static var textureCache: [String: NSImage] = [:]
+
+    /// Image qui se répète, représentant 1 m × 1 m de sol.
+    static func texture(for f: FloorMaterial) -> NSImage {
+        if let t = textureCache[f.id] { return t }
+        let size = 256
+        let img = NSImage(size: NSSize(width: size, height: size))
+        img.lockFocus()
+        f.base.setFill()
+        NSRect(x: 0, y: 0, width: size, height: size).fill()
+        var rng = SystemRandomNumberGenerator()
+        func shade(_ k: CGFloat) -> NSColor { f.base.blended(withFraction: abs(k), of: k > 0 ? .white : .black) ?? f.base }
+        switch f.pattern {
+        case .planks:
+            let plank = size / 8   // lames de 12,5 cm
+            for row in 0..<8 {
+                var x = row % 2 == 0 ? 0 : -size / 3
+                while x < size {
+                    let len = size / 2 + Int.random(in: 0...(size / 3), using: &rng)
+                    shade(CGFloat.random(in: -0.12...0.10, using: &rng)).setFill()
+                    let r = NSRect(x: x, y: row * plank, width: len, height: plank)
+                    r.fill()
+                    NSColor(white: 0, alpha: 0.25).setStroke()
+                    let p = NSBezierPath(rect: r.insetBy(dx: 0.5, dy: 0.5)); p.lineWidth = 1; p.stroke()
+                    x += len
+                }
+            }
+        case .tiles:
+            NSColor(white: 0.35, alpha: 0.5).setStroke()
+            let tile = CGFloat(size) / 3   // carreaux de 33 cm
+            for k in 0...3 {
+                let p = NSBezierPath(); p.lineWidth = 2
+                p.move(to: NSPoint(x: CGFloat(k) * tile, y: 0)); p.line(to: NSPoint(x: CGFloat(k) * tile, y: CGFloat(size)))
+                p.move(to: NSPoint(x: 0, y: CGFloat(k) * tile)); p.line(to: NSPoint(x: CGFloat(size), y: CGFloat(k) * tile))
+                p.stroke()
+            }
+        case .grass, .carpet, .plain:
+            let n = f.pattern == .plain ? 300 : 3000
+            for _ in 0..<n {
+                shade(CGFloat.random(in: -0.15...0.12, using: &rng)).setFill()
+                let s = CGFloat(f.pattern == .grass ? 3 : 2)
+                NSRect(x: CGFloat.random(in: 0...CGFloat(size), using: &rng), y: CGFloat.random(in: 0...CGFloat(size), using: &rng), width: s, height: s).fill()
+            }
+        }
+        img.unlockFocus()
+        textureCache[f.id] = img
+        return img
+    }
+}
+
+// MARK: - Pièces : les zones fermées par les murs, avec surface et périmètre
+
+struct Room {
+    /// Contour sur l'axe des murs.
+    var axis: [Pt]
+    /// Contour intérieur (au nu des murs).
+    var inner: [Pt]
+    var area: Double       // m², intérieur
+    var perimeter: Double  // m, intérieur
+    var wallArea: Double   // m² de murs à peindre (portes et fenêtres déduites)
+    var center: Pt
+}
+
+enum Rooms {
+    static func polygonArea(_ p: [Pt]) -> Double {
+        var a = 0.0
+        for i in p.indices { let j = (i + 1) % p.count; a += p[i].x * p[j].y - p[j].x * p[i].y }
+        return a / 2
+    }
+
+    static func centroid(_ p: [Pt]) -> Pt {
+        let a = polygonArea(p)
+        guard abs(a) > 1e-6 else { return p.reduce(Pt(x: 0, y: 0), +) * (1 / Double(max(p.count, 1))) }
+        var cx = 0.0, cy = 0.0
+        for i in p.indices {
+            let j = (i + 1) % p.count
+            let f = p[i].x * p[j].y - p[j].x * p[i].y
+            cx += (p[i].x + p[j].x) * f; cy += (p[i].y + p[j].y) * f
+        }
+        return Pt(x: cx / (6 * a), y: cy / (6 * a))
+    }
+
+    /// Trouve les pièces fermées : chaque face du graphe des murs (en tournant toujours au plus serré).
+    static func find(in plan: Plan) -> [Room] {
+        // sommets fusionnés
+        var verts: [Pt] = []
+        func vid(_ p: Pt) -> Int {
+            if let i = verts.firstIndex(where: { $0.dist(p) < 1 }) { return i }
+            verts.append(p); return verts.count - 1
+        }
+        var edges: [(Int, Int, Wall)] = []
+        for w in plan.walls where w.length > 1 {
+            let a = vid(w.a), b = vid(w.b)
+            if a != b { edges.append((a, b, w)) }
+        }
+        guard edges.count >= 3 else { return [] }
+        // demi-arêtes
+        struct HE { let from: Int; let to: Int; let wall: Wall }
+        var hes: [HE] = []
+        for (a, b, w) in edges { hes.append(HE(from: a, to: b, wall: w)); hes.append(HE(from: b, to: a, wall: w)) }
+        var out: [Int: [Int]] = [:]
+        for (i, h) in hes.enumerated() { out[h.from, default: []].append(i) }
+        func angle(_ h: HE) -> Double { let d = verts[h.to] - verts[h.from]; return atan2(d.y, d.x) }
+
+        var used = Set<Int>()
+        var rooms: [Room] = []
+        for start in hes.indices where !used.contains(start) {
+            var cycle: [Int] = []
+            var cur = start
+            var guardCount = 0
+            while !used.contains(cur) && guardCount < hes.count + 2 {
+                used.insert(cur); cycle.append(cur); guardCount += 1
+                let h = hes[cur]
+                let back = atan2(verts[h.from].y - verts[h.to].y, verts[h.from].x - verts[h.to].x)
+                // à l'arrivée, on prend la sortie qui tourne le plus à droite (repère y vers le bas)
+                var best: (Int, Double)?
+                for o in out[h.to] ?? [] {
+                    let oh = hes[o]
+                    if oh.to == h.from && (out[h.to]?.count ?? 0) > 1 && oh.wall.id == h.wall.id { continue }
+                    var turn = angle(oh) - back
+                    while turn <= 0 { turn += 2 * .pi }
+                    while turn > 2 * .pi { turn -= 2 * .pi }
+                    if best == nil || turn > best!.1 { best = (o, turn) }
+                }
+                guard let next = best?.0 else { break }
+                cur = next
+            }
+            guard cur == start, cycle.count >= 3 else { continue }
+            let poly = cycle.map { verts[hes[$0].from] }
+            let a = polygonArea(poly)
+            // en tournant ainsi, les pièces ont une aire positive ; le contour extérieur, négative
+            guard a > 100 else { continue }
+            let walls = cycle.map { hes[$0].wall }
+            let inner = inset(poly, by: walls.map { $0.thickness / 2 })
+            let ia = abs(polygonArea(inner)) / 10000
+            var per = 0.0
+            for i in inner.indices { per += inner[i].dist(inner[(i + 1) % inner.count]) }
+            var wallArea = 0.0
+            for (k, w) in walls.enumerated() {
+                let len = inner[k].dist(inner[(k + 1) % inner.count])
+                wallArea += len * w.height
+                for it in plan.items where it.wallID == w.id && it.kind.isOpening { wallArea -= it.width * it.height }
+            }
+            rooms.append(Room(axis: poly, inner: inner, area: ia, perimeter: per / 100,
+                              wallArea: max(wallArea, 0) / 10000, center: centroid(inner)))
+        }
+        return rooms
+    }
+
+    /// Décale chaque côté du polygone vers l'intérieur (de la demi-épaisseur de son mur).
+    static func inset(_ p: [Pt], by d: [Double]) -> [Pt] {
+        let n = p.count
+        let sign: Double = polygonArea(p) < 0 ? -1 : 1
+        var lines: [(Pt, Pt)] = []
+        for i in 0..<n {
+            let a = p[i], b = p[(i + 1) % n]
+            let len = max(a.dist(b), 0.0001)
+            let dir = (b - a) * (1 / len)
+            // normale intérieure
+            let nrm = Pt(x: -dir.y, y: dir.x) * sign
+            lines.append((a + nrm * d[i], dir))
+        }
+        var res: [Pt] = []
+        for i in 0..<n {
+            let (p1, d1) = lines[(i + n - 1) % n], (p2, d2) = lines[i]
+            let den = d1.x * d2.y - d1.y * d2.x
+            if abs(den) < 1e-9 { res.append(p2); continue }
+            let t = ((p2.x - p1.x) * d2.y - (p2.y - p1.y) * d2.x) / den
+            res.append(p1 + d1 * t)
+        }
+        return res
+    }
+}

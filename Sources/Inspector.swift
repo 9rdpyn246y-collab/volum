@@ -45,6 +45,34 @@ final class ActionButton: NSButton {
     @objc func fire() { handler?() }
 }
 
+/// Menu déroulant qui appelle une fonction avec l'identifiant choisi.
+final class ChoicePopup: NSPopUpButton {
+    private var ids: [String] = []
+    var onPick: ((String) -> Void)?
+    convenience init(_ choices: [(id: String, name: String, color: NSColor?)], selected: String, onPick: @escaping (String) -> Void) {
+        self.init(frame: .zero, pullsDown: false)
+        self.onPick = onPick
+        for c in choices {
+            addItem(withTitle: c.name)
+            ids.append(c.id)
+            if let col = c.color {
+                let img = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { r in
+                    col.setFill(); NSBezierPath(roundedRect: r.insetBy(dx: 1, dy: 1), xRadius: 3, yRadius: 3).fill()
+                    NSColor(white: 1, alpha: 0.3).setStroke(); NSBezierPath(roundedRect: r.insetBy(dx: 1, dy: 1), xRadius: 3, yRadius: 3).stroke()
+                    return true
+                }
+                lastItem?.image = img
+            }
+        }
+        if let i = ids.firstIndex(of: selected) { selectItem(at: i) }
+        target = self
+        action = #selector(picked)
+        translatesAutoresizingMaskIntoConstraints = false
+        widthAnchor.constraint(equalToConstant: 150).isActive = true
+    }
+    @objc func picked() { if indexOfSelectedItem >= 0 { onPick?(ids[indexOfSelectedItem]) } }
+}
+
 final class Inspector: NSView {
     private let editor = Editor.shared
     private let stack = NSStackView()
@@ -95,6 +123,22 @@ final class Inspector: NSView {
         h.spacing = 6
         return h
     }
+    private func popupRow(_ label: String, _ popup: NSPopUpButton) -> NSView {
+        let l = NSTextField(labelWithString: label)
+        l.textColor = Palette.text
+        l.font = .systemFont(ofSize: 12)
+        l.translatesAutoresizingMaskIntoConstraints = false
+        l.widthAnchor.constraint(equalToConstant: 64).isActive = true
+        let h = NSStackView(views: [l, popup]); h.spacing = 6
+        return h
+    }
+    private func subtitle(_ s: String) -> NSTextField {
+        let t = NSTextField(labelWithString: s)
+        t.font = .systemFont(ofSize: 12, weight: .semibold); t.textColor = .white
+        return t
+    }
+    private func m2(_ v: Double) -> String { String(format: "%.2f", v).replacingOccurrences(of: ".", with: ",") }
+
     private func separator() -> NSView {
         let b = NSBox(); b.boxType = .separator
         b.translatesAutoresizingMaskIntoConstraints = false
@@ -143,6 +187,10 @@ final class Inspector: NSView {
                     p.walls[k].b = p.walls[k].a + Pt(x: cos(r) * L, y: -sin(r) * L)
                 }
             })
+            let wallChoices = [(id: "", name: "Comme les autres", color: Optional<NSColor>.none)] + Materials.walls.map { (id: $0.id, name: $0.name, color: Optional($0.color)) }
+            stack.addArrangedSubview(popupRow("Couleur", ChoicePopup(wallChoices, selected: w.color ?? "") { c in
+                self.editor.edit { p in if let k = p.walls.firstIndex(where: { $0.id == id }) { p.walls[k].color = c.isEmpty ? nil : c } }
+            }))
             stack.addArrangedSubview(ActionButton("Hauteur pour tous les murs", symbol: "arrow.up.and.down") {
                 self.editor.edit { p in for k in p.walls.indices { p.walls[k].height = w.height } }
             })
@@ -193,9 +241,54 @@ final class Inspector: NSView {
             stack.addArrangedSubview(separator())
             stack.addArrangedSubview(ActionButton("Supprimer", symbol: "trash") { self.editor.deleteSelection() })
 
+        case .furniture(let id)?:
+            guard let f = plan.furniture.first(where: { $0.id == id }) else { break }
+            stack.addArrangedSubview(title(f.name))
+            func apply(_ change: (inout Furniture) -> Void) {
+                self.editor.edit { p in if let k = p.furniture.firstIndex(where: { $0.id == id }) { change(&p.furniture[k]) } }
+            }
+            stack.addArrangedSubview(row("Largeur", f.width) { v in guard v > 1 else { return }; apply { $0.width = v } })
+            stack.addArrangedSubview(row("Profondeur", f.depth) { v in guard v > 1 else { return }; apply { $0.depth = v } })
+            stack.addArrangedSubview(row("Hauteur", f.height) { v in guard v > 0 else { return }; apply { $0.height = v } })
+            stack.addArrangedSubview(row("Rotation", f.rotation, unit: "°") { v in apply { $0.rotation = v.truncatingRemainder(dividingBy: 360) } })
+            let colorChoices = Materials.colors.map { (id: $0.id, name: $0.name, color: Optional($0.color)) }
+            stack.addArrangedSubview(popupRow("Couleur", ChoicePopup(colorChoices, selected: f.color) { c in apply { $0.color = c } }))
+            let buttons = NSStackView(views: [
+                ActionButton("Tourner", symbol: "rotate.right") { self.editor.rotateSelection() },
+                ActionButton("Dupliquer", symbol: "plus.square.on.square") { self.editor.duplicateSelection() },
+            ])
+            stack.addArrangedSubview(buttons)
+            stack.addArrangedSubview(separator())
+            stack.addArrangedSubview(ActionButton("Supprimer", symbol: "trash") { self.editor.deleteSelection() })
+            stack.addArrangedSubview(note("Glisse le meuble pour le déplacer. R pour le tourner de 90°, ⌘D pour le dupliquer."))
+
         case nil:
             stack.addArrangedSubview(title(plan.name))
-            stack.addArrangedSubview(note(plan.type.label + " · \(plan.walls.count) murs · \(plan.items.count) éléments"))
+            stack.addArrangedSubview(note(plan.type.label + " · \(plan.walls.count) murs · \(plan.items.count) éléments · \(plan.furniture.count) meubles"))
+            stack.addArrangedSubview(separator())
+
+            // surfaces calculées
+            let rooms = Rooms.find(in: plan)
+            stack.addArrangedSubview(subtitle("Surfaces"))
+            if rooms.isEmpty {
+                stack.addArrangedSubview(note("Ferme une pièce avec des murs pour voir sa surface."))
+            } else {
+                for (k, r) in rooms.enumerated() {
+                    let prefix = rooms.count > 1 ? "Zone \(k + 1) : " : ""
+                    stack.addArrangedSubview(note("\(prefix)sol \(m2(r.area)) m² · périmètre \(m2(r.perimeter)) m · murs à peindre \(m2(r.wallArea)) m²"))
+                }
+                if rooms.count > 1 {
+                    stack.addArrangedSubview(note("Total : sol \(m2(rooms.reduce(0) { $0 + $1.area })) m² · murs \(m2(rooms.reduce(0) { $0 + $1.wallArea })) m²"))
+                }
+            }
+            stack.addArrangedSubview(separator())
+
+            // matières
+            stack.addArrangedSubview(subtitle("Matières"))
+            let floors = Materials.floors.map { (id: $0.id, name: $0.name, color: Optional($0.base)) }
+            stack.addArrangedSubview(popupRow("Sol", ChoicePopup(floors, selected: plan.floor) { c in self.editor.edit { $0.floor = c } }))
+            let walls = Materials.walls.map { (id: $0.id, name: $0.name, color: Optional($0.color)) }
+            stack.addArrangedSubview(popupRow("Murs", ChoicePopup(walls, selected: plan.wallColor) { c in self.editor.edit { $0.wallColor = c } }))
             stack.addArrangedSubview(separator())
             let rect = NSTextField(labelWithString: "Pièce rectangulaire")
             rect.font = .systemFont(ofSize: 12, weight: .semibold); rect.textColor = .white

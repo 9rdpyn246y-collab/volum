@@ -249,6 +249,7 @@ final class MainController: NSObject, NSToolbarDelegate {
     let modePicker = NSSegmentedControl(labels: ["Plan 2D", "Vue 3D"], trackingMode: .selectOne, target: nil, action: nil)
     var showing3D = false
     var scenePlanID: UUID?
+    weak var furnitureItem: NSMenuToolbarItem?
     lazy var fitButton = ActionButton("", symbol: "scope") { [weak self] in self?.fit() }
 
     override init() {
@@ -323,9 +324,35 @@ final class MainController: NSObject, NSToolbarDelegate {
     static let toolsID = NSToolbarItem.Identifier("outils")
     static let fitID = NSToolbarItem.Identifier("recentrer")
     static let modeID = NSToolbarItem.Identifier("mode")
+    static let furnitureID = NSToolbarItem.Identifier("meubles")
+
+    /// Le menu des meubles, rangé par pièce.
+    static func furnitureMenu(target: AnyObject?, action: Selector) -> NSMenu {
+        let menu = NSMenu(title: "Meubles")
+        for cat in Catalog.categories {
+            let sub = NSMenu(title: cat)
+            for mdl in Catalog.models where mdl.category == cat {
+                let it = NSMenuItem(title: "\(mdl.name)  —  \(Int(mdl.width)) × \(Int(mdl.depth)) cm", action: action, keyEquivalent: "")
+                it.representedObject = mdl.id
+                it.target = target
+                sub.addItem(it)
+            }
+            let head = NSMenuItem(title: cat, action: nil, keyEquivalent: "")
+            head.submenu = sub
+            menu.addItem(head)
+        }
+        return menu
+    }
+
+    @objc func addFurniture(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String, let mdl = Catalog.model(id) else { return }
+        if showing3D { set3D(false) }
+        editor.addFurniture(mdl)
+        root.window?.makeFirstResponder(canvas)
+    }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, MainController.toolsID, .flexibleSpace, MainController.fitID, MainController.modeID]
+        [.flexibleSpace, MainController.toolsID, MainController.furnitureID, .flexibleSpace, MainController.fitID, MainController.modeID]
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         toolbarDefaultItemIdentifiers(toolbar)
@@ -334,6 +361,15 @@ final class MainController: NSObject, NSToolbarDelegate {
         let item = NSToolbarItem(itemIdentifier: id)
         switch id {
         case MainController.toolsID: item.view = toolPicker; item.label = "Outils"
+        case MainController.furnitureID:
+            let mi = NSMenuToolbarItem(itemIdentifier: id)
+            mi.menu = MainController.furnitureMenu(target: self, action: #selector(addFurniture(_:)))
+            mi.title = "Meubles"
+            mi.label = "Meubles"
+            mi.image = NSImage(systemSymbolName: "sofa", accessibilityDescription: "Meubles")
+            mi.showsIndicator = true
+            furnitureItem = mi
+            return mi
         case MainController.fitID: item.view = fitButton; item.label = "Recentrer"
         case MainController.modeID: item.view = modePicker; item.label = "Vue"
         default: return nil
@@ -344,6 +380,7 @@ final class MainController: NSObject, NSToolbarDelegate {
     /// Cache les commandes de la barre du haut pendant l'intro (tout reste noir).
     func setChromeVisible(_ visible: Bool) {
         for v in [toolPicker, fitButton, modePicker] as [NSView] { v.isHidden = !visible }
+        furnitureItem?.isEnabled = visible
         root.window?.backgroundColor = visible ? Palette.panel : .black
     }
 
@@ -353,6 +390,7 @@ final class MainController: NSObject, NSToolbarDelegate {
         canvas.isHidden = !hasPlan || showing3D
         scnView.isHidden = !hasPlan || !showing3D
         toolPicker.isEnabled = hasPlan && !showing3D
+        furnitureItem?.isEnabled = hasPlan
         modePicker.isEnabled = hasPlan
     }
 
@@ -397,8 +435,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     var main: MainController!
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        buildMenu()
         main = MainController()
+        buildMenu()
 
         window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 800),
                           styleMask: [.titled, .closable, .miniaturizable, .resizable],
@@ -444,6 +482,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func zoomIn() { main.canvas.zoom(by: 1.25) }
     @objc func zoomOut() { main.canvas.zoom(by: 0.8) }
     @objc func deleteSelection() { Editor.shared.deleteSelection() }
+    @objc func duplicateFurniture() { Editor.shared.duplicateSelection() }
+    @objc func rotateFurniture() { Editor.shared.rotateSelection() }
     @objc func newPlan(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let t = PlanType(rawValue: raw) else { return }
         Editor.shared.addPlan(type: t)
@@ -536,6 +576,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         editMenu.addItem(.separator())
         let del = editMenu.addItem(withTitle: "Supprimer l'élément", action: #selector(deleteSelection), keyEquivalent: "\u{8}")
         del.keyEquivalentModifierMask = [.command]
+        editMenu.addItem(withTitle: "Dupliquer le meuble", action: #selector(duplicateFurniture), keyEquivalent: "d")
+        editMenu.addItem(withTitle: "Tourner le meuble de 90°", action: #selector(rotateFurniture), keyEquivalent: "r")
         editItem.submenu = editMenu
 
         let toolsItem = NSMenuItem(); mainMenu.addItem(toolsItem)
@@ -546,6 +588,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             toolsMenu.addItem(it)
         }
         toolsItem.submenu = toolsMenu
+
+        let furnItem = NSMenuItem(); mainMenu.addItem(furnItem)
+        furnItem.submenu = MainController.furnitureMenu(target: main, action: #selector(MainController.addFurniture(_:)))
 
         let viewItem = NSMenuItem(); mainMenu.addItem(viewItem)
         let viewMenu = NSMenu(title: "Présentation")

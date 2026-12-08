@@ -8,8 +8,8 @@
     <key>CFBundleExecutable</key><string>Volum</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.0.2</string>
-    <key>CFBundleVersion</key><string>1.0.2</string>
+    <key>CFBundleShortVersionString</key><string>1.1</string>
+    <key>CFBundleVersion</key><string>1.1</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NAUpdateRepo</key><string>9rdpyn246y-collab/volum</string>
     <key>NABuildSHA</key><string></string>

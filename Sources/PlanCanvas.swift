@@ -26,9 +26,11 @@ final class PlanCanvas: NSView {
         case moveWall(id: UUID, start: Pt, a: Pt, b: Pt, linked: [(UUID, Bool, Pt)])
         case moveEnd(linked: [(UUID, Bool)])
         case moveItem(id: UUID)
+        case moveFurniture(id: UUID, grab: Pt)
     }
     private var drag: Drag = .none
     private var hover: Pt?
+    var showAreas = true
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
@@ -38,6 +40,10 @@ final class PlanCanvas: NSView {
         super.init(frame: frame)
         let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect, .mouseEnteredAndExited], owner: self, userInfo: nil)
         addTrackingArea(area)
+        editor.dropPoint = { [weak self] in
+            guard let self = self else { return Pt(x: 175, y: 150) }
+            return self.toPlan(CGPoint(x: self.bounds.midX, y: self.bounds.midY))
+        }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) non utilisé") }
 
@@ -112,11 +118,21 @@ final class PlanCanvas: NSView {
         drawGrid()
         guard let plan = editor.plan else { return }
 
-        // sol (contour rempli quand les murs ferment une pièce)
+        // sol des pièces fermées, avec leur surface
+        let rooms = Rooms.find(in: plan)
+        let floorColor = Materials.floor(plan.floor).base
+        for r in rooms {
+            let path = NSBezierPath()
+            for (k, p) in r.inner.enumerated() { if k == 0 { path.move(to: toView(p)) } else { path.line(to: toView(p)) } }
+            path.close()
+            floorColor.withAlphaComponent(0.16).setFill(); path.fill()
+        }
+        for f in plan.furniture { drawFurniture(f) }
         for w in plan.walls { drawWall(w, plan: plan) }
         for w in plan.walls { drawOpenings(on: w, plan: plan) }
         for w in plan.walls { drawDimension(a: w.a, b: w.b, side: 1, gap: w.thickness / 2, color: Palette.text) }
         for i in plan.items { drawItem(i, plan: plan) }
+        for r in rooms where showAreas { drawRoomLabel(r) }
 
         if case let .drawWall(from, to) = drag {
             let w = Wall(a: from, b: to, thickness: plan.type.defaultThickness)
@@ -130,6 +146,77 @@ final class PlanCanvas: NSView {
             c.lineWidth = 1.5; c.stroke()
         }
         drawScaleBar()
+    }
+
+    private func drawRoomLabel(_ r: Room) {
+        let c = toView(r.center)
+        let a = String(format: "%.2f m²", r.area).replacingOccurrences(of: ".", with: ",")
+        let p = String(format: "%.2f m", r.perimeter).replacingOccurrences(of: ".", with: ",")
+        let big: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 15, weight: .bold), .foregroundColor: NSColor.white.withAlphaComponent(0.85)]
+        let small: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10, weight: .medium), .foregroundColor: Palette.dim]
+        let s1 = (a as NSString).size(withAttributes: big)
+        let s2 = ("périmètre \(p)" as NSString).size(withAttributes: small)
+        (a as NSString).draw(at: CGPoint(x: c.x - s1.width / 2, y: c.y - s1.height), withAttributes: big)
+        ("périmètre \(p)" as NSString).draw(at: CGPoint(x: c.x - s2.width / 2, y: c.y + 1), withAttributes: small)
+    }
+
+    private func drawFurniture(_ f: Furniture) {
+        let selected = editor.selection == .furniture(f.id)
+        let col = Materials.color(f.color).color
+        func poly(_ pts: [Pt]) -> NSBezierPath {
+            let path = NSBezierPath()
+            for (k, p) in pts.enumerated() { if k == 0 { path.move(to: toView(p)) } else { path.line(to: toView(p)) } }
+            path.close(); return path
+        }
+        func rect(_ x0: Double, _ y0: Double, _ x1: Double, _ y1: Double) -> NSBezierPath {
+            poly([f.world(x0, y0), f.world(x1, y0), f.world(x1, y1), f.world(x0, y1)])
+        }
+        let w = f.width / 2, d = f.depth / 2
+        let body = poly(f.corners)
+        (f.shape == .rug ? col.withAlphaComponent(0.35) : col.withAlphaComponent(0.55)).setFill()
+        body.fill()
+        let line = selected ? NSColor.white : NSColor(white: 0.92, alpha: 0.8)
+        line.setStroke()
+        body.lineWidth = selected ? 2 : 1
+        if f.shape == .rug { body.setLineDash([4, 3], count: 2, phase: 0) }
+        body.stroke()
+        // petits détails pour reconnaître le meuble
+        let detail = NSBezierPath(); detail.lineWidth = 1
+        switch f.shape {
+        case .bed:
+            let pw = min(f.width * 0.42, 70), ph = min(f.depth * 0.13, 30)
+            if f.width > 110 {
+                detail.append(rect(-w + 8, -d + 6, -w + 8 + pw, -d + 6 + ph))
+                detail.append(rect(w - 8 - pw, -d + 6, w - 8, -d + 6 + ph))
+            } else {
+                detail.append(rect(-pw / 2 - 10, -d + 6, pw / 2 + 10, -d + 6 + ph))
+            }
+            detail.move(to: toView(f.world(-w, -d + f.depth * 0.3))); detail.line(to: toView(f.world(w, -d + f.depth * 0.3)))
+        case .sofa, .armchair:
+            detail.append(rect(-w, -d, w, -d + f.depth * 0.25))
+            detail.append(rect(-w, -d, -w + 12, d)); detail.append(rect(w - 12, -d, w, d))
+        case .cabinet, .fridge, .nightstand:
+            detail.move(to: toView(f.world(-w, d - 4))); detail.line(to: toView(f.world(w, d - 4)))
+        case .bathtub, .sink, .shower:
+            detail.append(rect(-w + 6, -d + 6, w - 6, d - 6))
+        case .toilet:
+            detail.append(rect(-w, -d, w, -d + f.depth * 0.25))
+        case .desk, .table:
+            detail.append(rect(-w + 3, -d + 3, w - 3, d - 3))
+        default: break
+        }
+        detail.stroke()
+        // nom au centre
+        guard px(min(f.width, f.depth)) > 26 else { return }
+        let c = toView(f.pos)
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10, weight: .semibold), .foregroundColor: NSColor.white]
+        let label = (f.name.components(separatedBy: " ").first ?? f.name) as NSString
+        let sz = label.size(withAttributes: attrs)
+        if sz.width < px(max(f.width, f.depth)) { label.draw(at: CGPoint(x: c.x - sz.width / 2, y: c.y - sz.height / 2), withAttributes: attrs) }
+        if selected {
+            drawDimension(a: f.corners[0], b: f.corners[1], side: 1, gap: 0, color: Palette.electric)
+            drawDimension(a: f.corners[1], b: f.corners[2], side: 1, gap: 0, color: Palette.electric)
+        }
     }
 
     private func drawGrid() {
@@ -362,7 +449,7 @@ final class PlanCanvas: NSView {
                 editor.selection = .item(i.id)
                 editor.snapshot()
                 drag = .moveItem(id: i.id)
-            } else if let w = hitWall(p, plan: plan) {
+            } else if let w = hitWall(p, plan: plan), !plan.furniture.contains(where: { $0.contains(p) }) || w.project(p).dist <= w.thickness / 2 {
                 editor.selection = .wall(w.id)
                 editor.snapshot()
                 let near = cm(9)
@@ -377,6 +464,10 @@ final class PlanCanvas: NSView {
                     }
                     drag = .moveWall(id: w.id, start: p, a: w.a, b: w.b, linked: linked)
                 }
+            } else if let f = plan.furniture.last(where: { $0.contains(p) }) {
+                editor.selection = .furniture(f.id)
+                editor.snapshot()
+                drag = .moveFurniture(id: f.id, grab: p - f.pos)
             } else {
                 editor.selection = nil
                 drag = .pan(start: v, orig: offset)
@@ -443,6 +534,12 @@ final class PlanCanvas: NSView {
                     if isA { plan.walls[k].a = orig + d } else { plan.walls[k].b = orig + d }
                 }
                 self.reclamp(&plan)
+            }
+        case let .moveFurniture(id, grab):
+            editor.edit(undoable: false) { plan in
+                guard let k = plan.furniture.firstIndex(where: { $0.id == id }) else { return }
+                let c = p - grab
+                plan.furniture[k].pos = Pt(x: (c.x / 5).rounded() * 5, y: (c.y / 5).rounded() * 5)
             }
         case let .moveItem(id):
             editor.edit(undoable: false) { plan in
@@ -514,6 +611,7 @@ final class PlanCanvas: NSView {
             case "e": editor.tool = .outlet
             case "i": editor.tool = .lightSwitch
             case "l": editor.tool = .lamp
+            case "r": editor.rotateSelection(by: event.modifierFlags.contains(.shift) ? -90 : 90)
             case "+", "=": zoom(by: 1.25)
             case "-": zoom(by: 0.8)
             default: super.keyDown(with: event)
