@@ -1,5 +1,6 @@
 // Volum — faire le plan d'une pièce, d'une maison ou d'un extérieur, puis le voir en 3D.
 import Cocoa
+import PDFKit
 import SceneKit
 import UniformTypeIdentifiers
 
@@ -1013,6 +1014,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ed.editProject { $0.plans.append(p) }
             ed.currentIndex = ed.project.plans.count - 1
         }
+        step("PDF") {
+            var st = PdfExport.Settings(); st.options.grid = true; st.allPlans = true
+            guard let data = PdfExport.make(ed.project.plans, st), let doc = PDFDocument(data: data), doc.pageCount == ed.project.plans.count else {
+                print("SMOKE ÉCHEC PDF"); exit(11)
+            }
+            let url = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("volum-test.pdf")
+            try? data.write(to: url)
+            print("SMOKE PDF : \(doc.pageCount) pages, \(data.count) octets")
+        }
         step("outils") { for t in Tool.allCases { ed.tool = t; self.main.canvas.display() }; ed.tool = .select }
         step("menus") {
             for m in NSApp.mainMenu?.items.compactMap(\.submenu) ?? [] {
@@ -1228,6 +1238,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if a.runModal() == .alertFirstButtonReturn { Editor.shared.importProject(p) }
     }
 
+    @objc func exportPDF() { PdfExport.start() }
+
     @objc func exportImage() {
         guard let plan = Editor.shared.plan else { return }
         let panel = NSSavePanel()
@@ -1278,8 +1290,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         fileMenu.addItem(.separator())
         fileMenu.addItem(withTitle: "Afficher le projet dans le Finder", action: #selector(revealProject), keyEquivalent: "")
         fileMenu.addItem(.separator())
-        fileMenu.addItem(withTitle: "Importer des plans (.json)…", action: #selector(importProject), keyEquivalent: "o")
-        fileMenu.addItem(withTitle: "Exporter les plans (.json)…", action: #selector(exportProject), keyEquivalent: "s")
+        fileMenu.addItem(withTitle: "Exporter en PDF…", action: #selector(exportPDF), keyEquivalent: "p")
         fileMenu.addItem(withTitle: "Exporter une image…", action: #selector(exportImage), keyEquivalent: "e")
         fileMenu.addItem(.separator())
         fileMenu.addItem(withTitle: "Fermer", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
