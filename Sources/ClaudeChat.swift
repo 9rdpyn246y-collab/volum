@@ -1,0 +1,556 @@
+// ClaudeChat — « Demander à Claude » : une conversation qui connaît le plan (et les photos de la pièce),
+// et qui peut modifier le plan elle-même (meubles, murs, éléments, matières). Appels directs à l'API Claude.
+import Cocoa
+import UniformTypeIdentifiers
+
+// MARK: - Clé API (gardée sur ce Mac, dans un fichier lisible seulement par toi)
+
+enum APIKeyStore {
+    private static var url: URL { Store.url.deletingLastPathComponent().appendingPathComponent(".cle-api") }
+    static var key: String? {
+        get {
+            guard let s = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+            let k = s.trimmingCharacters(in: .whitespacesAndNewlines)
+            return k.isEmpty ? nil : k
+        }
+        set {
+            if let v = newValue, !v.isEmpty {
+                try? v.write(to: url, atomically: true, encoding: .utf8)
+                try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: url.path)
+            } else {
+                try? FileManager.default.removeItem(at: url)
+            }
+        }
+    }
+}
+
+// MARK: - Le lien avec l'API
+
+final class ClaudeSession {
+    static let model = "claude-opus-5-5"
+    private let editor = Editor.shared
+    /// Les messages tels qu'envoyés à l'API (le contenu des réponses est renvoyé tel quel).
+    private(set) var messages: [[String: Any]] = []
+    private var sentPhotos = Set<String>()
+    var planID: UUID?
+    var busy = false
+
+    func reset() { messages = []; sentPhotos = []; planID = editor.plan?.id }
+
+    static let system = """
+    Tu es l'assistant de Volum, une app Mac de plans et de 3D. Tu parles français, simplement, et tu tutoies.
+    Tu aides à aménager la pièce : conseils, dimensions, circulation, et tu modifies le plan avec tes outils quand c'est utile.
+
+    Repère du plan : unités en centimètres ; x vers la droite, y vers le bas (comme sur une feuille vue de dessus).
+    Les murs vont d'un point a à un point b, avec une épaisseur centrée sur ce trait. L'intérieur d'une pièce est donc à une demi-épaisseur de l'axe des murs.
+    Meubles : pos = centre ; width le long de x et depth le long de y quand rotation = 0 ; rotation en degrés, sens des aiguilles d'une montre.
+    À rotation 0 : la tête du lit, le dossier d'un canapé ou d'une chaise et le dos d'une armoire sont du côté −y (en haut) ; l'avant regarde vers +y (en bas).
+    Donc pour plaquer un meuble contre le mur du bas, tourne-le de 180°. Contre le mur de gauche : rotation 270 ; de droite : 90.
+    Laisse au moins 60 à 70 cm de passage devant les armoires, autour du lit et devant le bureau. Ne bloque pas les portes (regarde leur largeur et leur ouverture) ni les fenêtres avec des meubles hauts.
+    Éléments sur les murs : wall_id + t = distance en cm depuis le point a du mur jusqu'au centre de l'élément.
+    Les identifiants courts (8 caractères) suffisent.
+
+    Après avoir modifié le plan, dis en une ou deux phrases ce que tu as fait. Reste bref : l'utilisateur lit dans un petit panneau.
+    S'il y a des photos de la pièce, sers-t'en pour repérer les meubles existants, les fenêtres, les prises et les dimensions probables, et propose de les ajouter au plan.
+    """
+
+    static var tools: [[String: Any]] {
+        func obj(_ props: [String: Any], _ req: [String]) -> [String: Any] {
+            ["type": "object", "properties": props, "required": req]
+        }
+        let num: [String: Any] = ["type": "number"]
+        let str: [String: Any] = ["type": "string"]
+        let catalogIDs = Catalog.models.map(\.id)
+        let colorIDs = Materials.colors.map(\.id)
+        return [
+            ["name": "ajouter_meuble",
+             "description": "Ajoute un meuble du catalogue au plan. Dimensions facultatives (sinon celles du catalogue).",
+             "input_schema": obj(["modele": ["type": "string", "enum": catalogIDs], "x": num, "y": num, "rotation": num,
+                                  "largeur": num, "profondeur": num, "hauteur": num, "couleur": ["type": "string", "enum": colorIDs],
+                                  "nom": str], ["modele", "x", "y"])],
+            ["name": "modifier_meuble",
+             "description": "Déplace, tourne, redimensionne ou recolore un meuble existant.",
+             "input_schema": obj(["id": str, "x": num, "y": num, "rotation": num, "largeur": num, "profondeur": num, "hauteur": num,
+                                  "couleur": ["type": "string", "enum": colorIDs], "nom": str], ["id"])],
+            ["name": "supprimer",
+             "description": "Supprime un meuble, un mur ou un élément (porte, fenêtre, prise, interrupteur, lampe) par son id.",
+             "input_schema": obj(["id": str], ["id"])],
+            ["name": "ajouter_mur",
+             "description": "Ajoute un mur de (x1, y1) à (x2, y2).",
+             "input_schema": obj(["x1": num, "y1": num, "x2": num, "y2": num, "epaisseur": num, "hauteur": num], ["x1", "y1", "x2", "y2"])],
+            ["name": "ajouter_element",
+             "description": "Ajoute une porte, une fenêtre, une prise ou un interrupteur sur un mur (wall_id, t), ou une lampe au plafond (x, y).",
+             "input_schema": obj(["type": ["type": "string", "enum": ["porte", "fenetre", "prise", "interrupteur", "lampe"]],
+                                  "wall_id": str, "t": num, "x": num, "y": num, "largeur": num, "hauteur": num, "hauteur_du_sol": num],
+                                 ["type"])],
+            ["name": "changer_matieres",
+             "description": "Change la matière du sol et/ou la couleur des murs du plan.",
+             "input_schema": obj(["sol": ["type": "string", "enum": Materials.floors.map(\.id)],
+                                  "murs": ["type": "string", "enum": Materials.walls.map(\.id)]], [])],
+        ]
+    }
+
+    private func short(_ id: UUID) -> String { String(id.uuidString.prefix(8)).lowercased() }
+    private func r(_ v: Double) -> Double { (v * 10).rounded() / 10 }
+
+    /// Le plan en JSON compact, joint à chaque message.
+    func planContext() -> String {
+        guard let plan = editor.plan else { return "Aucun plan ouvert." }
+        var d: [String: Any] = ["nom": plan.name, "type": plan.type.label, "sol": plan.floor, "couleur_murs": plan.wallColor]
+        d["murs"] = plan.walls.map { w -> [String: Any] in
+            ["id": short(w.id), "a": [r(w.a.x), r(w.a.y)], "b": [r(w.b.x), r(w.b.y)], "longueur": r(w.length),
+             "epaisseur": r(w.thickness), "hauteur": r(w.height)]
+        }
+        d["elements"] = plan.items.map { i -> [String: Any] in
+            var e: [String: Any] = ["id": short(i.id), "type": i.kind.label, "largeur": r(i.width), "hauteur": r(i.height), "hauteur_du_sol": r(i.elevation)]
+            if let w = i.wallID { e["wall_id"] = short(w); e["t"] = r(i.t) } else { e["x"] = r(i.pos.x); e["y"] = r(i.pos.y) }
+            return e
+        }
+        d["meubles"] = plan.furniture.map { f -> [String: Any] in
+            ["id": short(f.id), "modele": f.model, "nom": f.name, "x": r(f.pos.x), "y": r(f.pos.y), "rotation": r(f.rotation),
+             "largeur": r(f.width), "profondeur": r(f.depth), "hauteur": r(f.height), "couleur": f.color]
+        }
+        d["pieces"] = Rooms.find(in: plan).map { rm -> [String: Any] in
+            ["surface_m2": r(rm.area), "perimetre_m": r(rm.perimeter), "contour_interieur": rm.inner.map { [r($0.x), r($0.y)] }]
+        }
+        d["catalogue"] = Catalog.models.map { "\($0.id): \($0.name) \(Int($0.width))×\(Int($0.depth))×\(Int($0.height))" }
+        let data = (try? JSONSerialization.data(withJSONObject: d, options: [.sortedKeys])) ?? Data()
+        return String(data: data, encoding: .utf8) ?? "{}"
+    }
+
+    private func jpegBase64(_ url: URL) -> String? {
+        guard let img = NSImage(contentsOf: url) else { return nil }
+        var size = img.size
+        let maxSide: CGFloat = 1568
+        if max(size.width, size.height) > maxSide { let k = maxSide / max(size.width, size.height); size = NSSize(width: size.width * k, height: size.height * k) }
+        guard let rep = NSBitmapImageRep(bitmapDataPlanes: nil, pixelsWide: Int(size.width), pixelsHigh: Int(size.height), bitsPerSample: 8,
+                                         samplesPerPixel: 4, hasAlpha: true, isPlanar: false, colorSpaceName: .deviceRGB, bytesPerRow: 0, bitsPerPixel: 0)
+        else { return nil }
+        NSGraphicsContext.saveGraphicsState()
+        NSGraphicsContext.current = NSGraphicsContext(bitmapImageRep: rep)
+        img.draw(in: NSRect(origin: .zero, size: size))
+        NSGraphicsContext.restoreGraphicsState()
+        return rep.representation(using: .jpeg, properties: [.compressionFactor: 0.8])?.base64EncodedString()
+    }
+
+    /// Envoie un message. `onUpdate` est appelé avec chaque texte de Claude, `onChanges` avec le nombre de modifications faites.
+    func send(_ text: String, onText: @escaping (String) -> Void, onChanges: @escaping (Int) -> Void, onDone: @escaping (String?) -> Void) {
+        guard let key = APIKeyStore.key else { onDone("Ajoute d'abord ta clé API (bouton « Clé API »)."); return }
+        if planID != editor.plan?.id { reset() }
+        var content: [[String: Any]] = []
+        if let plan = editor.plan {
+            for name in plan.photos where !sentPhotos.contains(name) {
+                if let b64 = jpegBase64(Store.photosDir.appendingPathComponent(name)) {
+                    content.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": b64]])
+                    sentPhotos.insert(name)
+                }
+            }
+        }
+        content.append(["type": "text", "text": "Plan actuel (JSON) :\n" + planContext()])
+        content.append(["type": "text", "text": text])
+        messages.append(["role": "user", "content": content])
+        busy = true
+        editor.snapshot()
+        loop(key: key, turns: 0, changes: 0, onText: onText, onChanges: onChanges, onDone: onDone)
+    }
+
+    private func loop(key: String, turns: Int, changes: Int, onText: @escaping (String) -> Void,
+                      onChanges: @escaping (Int) -> Void, onDone: @escaping (String?) -> Void) {
+        var total = changes
+        request(key: key) { [weak self] result in
+            guard let self = self else { return }
+            switch result {
+            case .failure(let msg):
+                // on retire le message pour pouvoir réessayer proprement
+                if let last = self.messages.last, (last["role"] as? String) == "user", turns == 0 { self.messages.removeLast() }
+                self.busy = false
+                onDone(msg)
+            case .success(let resp):
+                let content = (resp["content"] as? [[String: Any]]) ?? []
+                let stop = resp["stop_reason"] as? String ?? ""
+                self.messages.append(["role": "assistant", "content": content])
+                for b in content where (b["type"] as? String) == "text" {
+                    if let t = b["text"] as? String, !t.isEmpty { onText(t) }
+                }
+                if stop == "refusal" {
+                    self.busy = false
+                    onDone("Claude n'a pas pu répondre à cette demande.")
+                    return
+                }
+                let uses = content.filter { ($0["type"] as? String) == "tool_use" }
+                if stop == "tool_use", !uses.isEmpty, turns < 10 {
+                    var results: [[String: Any]] = []
+                    for u in uses {
+                        let id = u["id"] as? String ?? ""
+                        let name = u["name"] as? String ?? ""
+                        let input = u["input"] as? [String: Any] ?? [:]
+                        let (ok, msg) = self.run(name, input)
+                        if ok { total += 1 }
+                        var r: [String: Any] = ["type": "tool_result", "tool_use_id": id, "content": msg]
+                        if !ok { r["is_error"] = true }
+                        results.append(r)
+                    }
+                    onChanges(total)
+                    self.messages.append(["role": "user", "content": results])
+                    self.loop(key: key, turns: turns + 1, changes: total, onText: onText, onChanges: onChanges, onDone: onDone)
+                } else {
+                    self.busy = false
+                    onDone(stop == "max_tokens" ? "La réponse a été coupée (trop longue)." : nil)
+                }
+            }
+        }
+    }
+
+    enum Result { case success([String: Any]); case failure(String) }
+
+    private func request(key: String, done: @escaping (Result) -> Void) {
+        var req = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 600
+        req.setValue("application/json", forHTTPHeaderField: "content-type")
+        req.setValue(key, forHTTPHeaderField: "x-api-key")
+        req.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
+        req.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
+        let body: [String: Any] = [
+            "model": ClaudeSession.model,
+            "max_tokens": 16000,
+            "system": ClaudeSession.system,
+            "tools": ClaudeSession.tools,
+            "messages": messages,
+            "output_config": ["effort": "medium"],
+            "fallbacks": "default",
+        ]
+        req.httpBody = try? JSONSerialization.data(withJSONObject: body)
+        URLSession.shared.dataTask(with: req) { data, response, error in
+            let code = (response as? HTTPURLResponse)?.statusCode ?? 0
+            let json = data.flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            let result: Result
+            if let error = error {
+                result = .failure("Pas de connexion à Claude : \(error.localizedDescription)")
+            } else if code == 200, let j = json {
+                result = .success(j)
+            } else {
+                let apiMsg = ((json?["error"] as? [String: Any])?["message"] as? String) ?? ""
+                switch code {
+                case 401: result = .failure("Ta clé API est refusée. Vérifie-la (bouton « Clé API »).")
+                case 402, 403: result = .failure("Le compte de ta clé API n'a pas accès ou n'a plus de crédit. \(apiMsg)")
+                case 429: result = .failure("Trop de demandes d'un coup. Réessaie dans un instant.")
+                case 529, 500...599: result = .failure("Claude est surchargé. Réessaie dans un instant.")
+                default: result = .failure("Erreur \(code). \(apiMsg)")
+                }
+            }
+            DispatchQueue.main.async { done(result) }
+        }.resume()
+    }
+
+    // MARK: outils : appliquer les changements au plan
+
+    private func findID<T>(_ list: [T], _ id: String, _ get: (T) -> UUID) -> Int? {
+        let k = id.lowercased()
+        return list.firstIndex { get($0).uuidString.lowercased().hasPrefix(k) }
+    }
+    private func dbl(_ v: Any?) -> Double? { (v as? NSNumber)?.doubleValue ?? (v as? String).flatMap(Double.init) }
+
+    private func run(_ name: String, _ inp: [String: Any]) -> (Bool, String) {
+        guard editor.plan != nil else { return (false, "Aucun plan ouvert.") }
+        var msg = "ok"
+        var ok = true
+        editor.edit(undoable: false) { plan in
+            switch name {
+            case "ajouter_meuble":
+                guard let mid = inp["modele"] as? String, let m = Catalog.model(mid), let x = dbl(inp["x"]), let y = dbl(inp["y"]) else {
+                    ok = false; msg = "Modèle ou position manquants."; return
+                }
+                var f = Furniture(from: m, at: Pt(x: x, y: y))
+                if let v = dbl(inp["rotation"]) { f.rotation = v }
+                if let v = dbl(inp["largeur"]), v > 0 { f.width = v }
+                if let v = dbl(inp["profondeur"]), v > 0 { f.depth = v }
+                if let v = dbl(inp["hauteur"]), v > 0 { f.height = v }
+                if let v = inp["couleur"] as? String { f.color = v }
+                if let v = inp["nom"] as? String, !v.isEmpty { f.name = v }
+                plan.furniture.append(f)
+                msg = "Meuble ajouté, id \(short(f.id))."
+            case "modifier_meuble":
+                guard let id = inp["id"] as? String, let k = findID(plan.furniture, id, { $0.id }) else { ok = false; msg = "Meuble introuvable."; return }
+                if let x = dbl(inp["x"]) { plan.furniture[k].pos.x = x }
+                if let y = dbl(inp["y"]) { plan.furniture[k].pos.y = y }
+                if let v = dbl(inp["rotation"]) { plan.furniture[k].rotation = v }
+                if let v = dbl(inp["largeur"]), v > 0 { plan.furniture[k].width = v }
+                if let v = dbl(inp["profondeur"]), v > 0 { plan.furniture[k].depth = v }
+                if let v = dbl(inp["hauteur"]), v > 0 { plan.furniture[k].height = v }
+                if let v = inp["couleur"] as? String { plan.furniture[k].color = v }
+                if let v = inp["nom"] as? String, !v.isEmpty { plan.furniture[k].name = v }
+            case "supprimer":
+                guard let id = inp["id"] as? String else { ok = false; msg = "id manquant."; return }
+                if let k = findID(plan.furniture, id, { $0.id }) { plan.furniture.remove(at: k) }
+                else if let k = findID(plan.items, id, { $0.id }) { plan.items.remove(at: k) }
+                else if let k = findID(plan.walls, id, { $0.id }) {
+                    let wid = plan.walls[k].id
+                    plan.walls.remove(at: k); plan.items.removeAll { $0.wallID == wid }
+                } else { ok = false; msg = "Rien trouvé avec cet id." }
+            case "ajouter_mur":
+                guard let x1 = dbl(inp["x1"]), let y1 = dbl(inp["y1"]), let x2 = dbl(inp["x2"]), let y2 = dbl(inp["y2"]) else {
+                    ok = false; msg = "Coordonnées manquantes."; return
+                }
+                let w = Wall(a: Pt(x: x1, y: y1), b: Pt(x: x2, y: y2),
+                             thickness: dbl(inp["epaisseur"]) ?? plan.type.defaultThickness, height: dbl(inp["hauteur"]) ?? plan.wallHeight)
+                plan.walls.append(w)
+                msg = "Mur ajouté, id \(short(w.id))."
+            case "ajouter_element":
+                let kinds: [String: ItemKind] = ["porte": .door, "fenetre": .window, "prise": .outlet, "interrupteur": .lightSwitch, "lampe": .lamp]
+                guard let t = inp["type"] as? String, let kind = kinds[t] else { ok = false; msg = "Type inconnu."; return }
+                var it = Item.make(kind)
+                if let v = dbl(inp["largeur"]), v > 0 { it.width = v }
+                if let v = dbl(inp["hauteur"]), v > 0 { it.height = v }
+                if let v = dbl(inp["hauteur_du_sol"]) { it.elevation = v }
+                if kind.onWall {
+                    guard let wid = inp["wall_id"] as? String, let k = findID(plan.walls, wid, { $0.id }) else { ok = false; msg = "Mur introuvable."; return }
+                    let w = plan.walls[k]
+                    it.wallID = w.id
+                    let half = kind.isOpening ? it.width / 2 : 0
+                    it.t = min(max(dbl(inp["t"]) ?? w.length / 2, half), max(w.length - half, half))
+                } else {
+                    guard let x = dbl(inp["x"]), let y = dbl(inp["y"]) else { ok = false; msg = "Position manquante."; return }
+                    it.pos = Pt(x: x, y: y)
+                    if dbl(inp["hauteur_du_sol"]) == nil { it.elevation = max(plan.wallHeight - 20, 10) }
+                }
+                plan.items.append(it)
+                msg = "Élément ajouté, id \(short(it.id))."
+            case "changer_matieres":
+                if let v = inp["sol"] as? String { plan.floor = v }
+                if let v = inp["murs"] as? String { plan.wallColor = v }
+            default:
+                ok = false; msg = "Outil inconnu."
+            }
+        }
+        return (ok, msg)
+    }
+}
+
+// MARK: - Le panneau
+
+final class ClaudePanel: NSView, NSTextFieldDelegate {
+    private let editor = Editor.shared
+    private let session = ClaudeSession()
+    private let transcript = NSTextView()
+    private let input = NSTextField()
+    private let sendButton = NSButton()
+    private let status = NSTextField(labelWithString: "")
+    private let photos = NSStackView()
+    private var undoButton: NSButton!
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.backgroundColor = Palette.panel.cgColor
+
+        let title = NSTextField(labelWithString: "Demander à Claude")
+        title.font = .systemFont(ofSize: 15, weight: .bold); title.textColor = .white
+        let keyButton = ActionButton("Clé API", symbol: "key") { [weak self] in self?.askKey() }
+        keyButton.controlSize = .small
+        let newButton = ActionButton("", symbol: "square.and.pencil") { [weak self] in self?.newConversation() }
+        newButton.toolTip = "Nouvelle conversation"; newButton.controlSize = .small
+        let header = NSStackView(views: [title, NSView(), newButton, keyButton])
+
+        let photoTitle = NSTextField(labelWithString: "Photos de la pièce")
+        photoTitle.font = .systemFont(ofSize: 11, weight: .semibold); photoTitle.textColor = Palette.dim
+        let addPhoto = ActionButton("Ajouter", symbol: "photo.badge.plus") { [weak self] in self?.addPhotos() }
+        addPhoto.controlSize = .small
+        let photoHeader = NSStackView(views: [photoTitle, NSView(), addPhoto])
+        photos.spacing = 6
+        let photoScroll = NSScrollView()
+        photoScroll.documentView = photos
+        photoScroll.hasHorizontalScroller = true
+        photoScroll.drawsBackground = false
+        photos.translatesAutoresizingMaskIntoConstraints = false
+
+        transcript.isEditable = false
+        transcript.drawsBackground = false
+        transcript.textContainerInset = NSSize(width: 4, height: 8)
+        transcript.isVerticallyResizable = true
+        transcript.autoresizingMask = [.width]
+        let scroll = NSScrollView()
+        scroll.documentView = transcript
+        scroll.hasVerticalScroller = true
+        scroll.drawsBackground = true
+        scroll.backgroundColor = Palette.sheet
+
+        undoButton = ActionButton("Annuler les changements de Claude", symbol: "arrow.uturn.backward") { [weak self] in
+            Editor.shared.undo(); self?.undoButton.isHidden = true
+        }
+        undoButton.controlSize = .small
+        undoButton.isHidden = true
+
+        input.placeholderString = "Ex. : place un bureau sous la fenêtre"
+        input.delegate = self
+        input.target = self
+        input.action = #selector(send)
+        input.font = .systemFont(ofSize: 13)
+        input.bezelStyle = .roundedBezel
+        sendButton.image = NSImage(systemSymbolName: "arrow.up.circle.fill", accessibilityDescription: "Envoyer")
+        sendButton.isBordered = false
+        sendButton.contentTintColor = Palette.accent
+        sendButton.target = self
+        sendButton.action = #selector(send)
+        let inputRow = NSStackView(views: [input, sendButton])
+        status.font = .systemFont(ofSize: 11); status.textColor = Palette.dim
+
+        for v in [header, photoHeader, photoScroll, scroll, undoButton!, status, inputRow] as [NSView] {
+            v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v)
+        }
+        NSLayoutConstraint.activate([
+            header.topAnchor.constraint(equalTo: topAnchor, constant: 14),
+            header.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            header.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            photoHeader.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 12),
+            photoHeader.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            photoHeader.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            photoScroll.topAnchor.constraint(equalTo: photoHeader.bottomAnchor, constant: 6),
+            photoScroll.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            photoScroll.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+            photoScroll.heightAnchor.constraint(equalToConstant: 64),
+            photos.topAnchor.constraint(equalTo: photoScroll.contentView.topAnchor),
+            photos.leadingAnchor.constraint(equalTo: photoScroll.contentView.leadingAnchor),
+            photos.heightAnchor.constraint(equalToConstant: 56),
+            scroll.topAnchor.constraint(equalTo: photoScroll.bottomAnchor, constant: 10),
+            scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+            undoButton.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 8),
+            undoButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            status.topAnchor.constraint(equalTo: undoButton.bottomAnchor, constant: 4),
+            status.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            status.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
+            inputRow.topAnchor.constraint(equalTo: status.bottomAnchor, constant: 6),
+            inputRow.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
+            inputRow.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
+            inputRow.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -12),
+        ])
+        reloadPhotos()
+        showWelcome()
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) non utilisé") }
+
+    private func showWelcome() {
+        transcript.string = ""
+        if APIKeyStore.key == nil {
+            append("Claude", "Pour discuter avec moi, colle ta clé API (bouton « Clé API » en haut). Tu la crées sur console.anthropic.com → API Keys. Elle reste sur ton Mac.")
+        } else {
+            append("Claude", "Salut ! Je vois ton plan. Demande-moi par exemple : « aménage la chambre avec un lit 140, un bureau et une armoire », ou ajoute des photos de la pièce pour que je les compare au plan.")
+        }
+    }
+
+    private func append(_ who: String, _ text: String) {
+        let s = NSMutableAttributedString()
+        if !transcript.string.isEmpty { s.append(NSAttributedString(string: "\n\n")) }
+        s.append(NSAttributedString(string: who + "\n", attributes: [
+            .font: NSFont.systemFont(ofSize: 11, weight: .bold),
+            .foregroundColor: who == "Toi" ? Palette.accentLight : Palette.electric]))
+        s.append(NSAttributedString(string: text, attributes: [.font: NSFont.systemFont(ofSize: 13), .foregroundColor: Palette.text]))
+        transcript.textStorage?.append(s)
+        transcript.scrollToEndOfDocument(nil)
+    }
+
+    func planChanged() {
+        if session.planID != nil && session.planID != editor.plan?.id && !session.busy {
+            session.reset(); showWelcome(); undoButton.isHidden = true
+        }
+        reloadPhotos()
+    }
+
+    private func newConversation() {
+        guard !session.busy else { return }
+        session.reset(); undoButton.isHidden = true; showWelcome()
+    }
+
+    @objc func send() {
+        let text = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !text.isEmpty, !session.busy else { return }
+        guard editor.plan != nil else { status.stringValue = "Ouvre ou crée d'abord un plan."; return }
+        input.stringValue = ""
+        append("Toi", text)
+        status.stringValue = "Claude réfléchit…"
+        sendButton.isEnabled = false
+        undoButton.isHidden = true
+        session.send(text, onText: { [weak self] t in
+            self?.append("Claude", t)
+        }, onChanges: { [weak self] n in
+            self?.status.stringValue = "Claude modifie le plan… (\(n))"
+            if n > 0 { self?.undoButton.isHidden = false }
+        }, onDone: { [weak self] err in
+            guard let self = self else { return }
+            self.sendButton.isEnabled = true
+            self.status.stringValue = ""
+            if let e = err { self.append("Volum", e) }
+        })
+    }
+
+    private func askKey() {
+        let a = NSAlert()
+        a.messageText = "Ta clé API Claude"
+        a.informativeText = "Crée-la sur console.anthropic.com → API Keys, puis colle-la ici. Elle reste sur ce Mac, dans un fichier que toi seul peux lire. L'usage est payé à la demande sur ton compte Console."
+        let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
+        field.placeholderString = "sk-ant-…"
+        a.accessoryView = field
+        a.addButton(withTitle: "Enregistrer")
+        a.addButton(withTitle: "Annuler")
+        if APIKeyStore.key != nil { a.addButton(withTitle: "Effacer la clé") }
+        a.window.initialFirstResponder = field
+        switch a.runModal() {
+        case .alertFirstButtonReturn:
+            let k = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
+            if !k.isEmpty { APIKeyStore.key = k; showWelcome() }
+        case .alertThirdButtonReturn:
+            APIKeyStore.key = nil; showWelcome()
+        default: break
+        }
+    }
+
+    private func addPhotos() {
+        guard editor.plan != nil else { return }
+        let p = NSOpenPanel()
+        p.allowedContentTypes = [.image]
+        p.allowsMultipleSelection = true
+        guard p.runModal() == .OK else { return }
+        var names: [String] = []
+        for u in p.urls {
+            let name = UUID().uuidString + "." + (u.pathExtension.isEmpty ? "jpg" : u.pathExtension.lowercased())
+            if (try? FileManager.default.copyItem(at: u, to: Store.photosDir.appendingPathComponent(name))) != nil { names.append(name) }
+        }
+        editor.edit { $0.photos += names }
+        reloadPhotos()
+    }
+
+    private func reloadPhotos() {
+        photos.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        for name in editor.plan?.photos ?? [] {
+            let iv = NSImageView()
+            iv.image = NSImage(contentsOf: Store.photosDir.appendingPathComponent(name))
+            iv.imageScaling = .scaleProportionallyUpOrDown
+            iv.wantsLayer = true
+            iv.layer?.cornerRadius = 6
+            iv.layer?.masksToBounds = true
+            iv.translatesAutoresizingMaskIntoConstraints = false
+            iv.widthAnchor.constraint(equalToConstant: 74).isActive = true
+            iv.heightAnchor.constraint(equalToConstant: 56).isActive = true
+            let menu = NSMenu()
+            let rm = NSMenuItem(title: "Retirer cette photo", action: #selector(removePhoto(_:)), keyEquivalent: "")
+            rm.representedObject = name; rm.target = self
+            menu.addItem(rm)
+            iv.menu = menu
+            iv.toolTip = "Clic droit pour retirer"
+            photos.addArrangedSubview(iv)
+        }
+        if photos.arrangedSubviews.isEmpty {
+            let l = NSTextField(labelWithString: "Aucune photo pour ce plan.")
+            l.font = .systemFont(ofSize: 11); l.textColor = Palette.dim
+            photos.addArrangedSubview(l)
+        }
+    }
+
+    @objc private func removePhoto(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String else { return }
+        editor.edit { $0.photos.removeAll { $0 == name } }
+        try? FileManager.default.removeItem(at: Store.photosDir.appendingPathComponent(name))
+        reloadPhotos()
+    }
+}

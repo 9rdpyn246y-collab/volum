@@ -241,6 +241,10 @@ final class MainController: NSObject, NSToolbarDelegate {
     let root = NSView()
     let sidebar = PlansSidebar()
     let inspector = Inspector()
+    let claudePanel = ClaudePanel()
+    let right = NSView()
+    var rightWidth: NSLayoutConstraint!
+    var showingClaude = false
     let canvas = PlanCanvas()
     let scnView = VolumSCNView()
     let welcome = WelcomeView()
@@ -279,7 +283,17 @@ final class MainController: NSObject, NSToolbarDelegate {
         scnView.defaultCameraController.interactionMode = .orbitTurntable
         scnView.backgroundColor = Palette.sheet
 
-        for v in [sidebar, center, inspector] { v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v) }
+        for v in [sidebar, center, right] { v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v) }
+        for v in [inspector, claudePanel] as [NSView] {
+            v.translatesAutoresizingMaskIntoConstraints = false
+            right.addSubview(v)
+            NSLayoutConstraint.activate([
+                v.topAnchor.constraint(equalTo: right.topAnchor), v.bottomAnchor.constraint(equalTo: right.bottomAnchor),
+                v.leadingAnchor.constraint(equalTo: right.leadingAnchor), v.trailingAnchor.constraint(equalTo: right.trailingAnchor),
+            ])
+        }
+        claudePanel.isHidden = true
+        rightWidth = right.widthAnchor.constraint(equalToConstant: 250)
         for v in [canvas, scnView, welcome] {
             v.translatesAutoresizingMaskIntoConstraints = false
             center.addSubview(v)
@@ -295,12 +309,12 @@ final class MainController: NSObject, NSToolbarDelegate {
             sidebar.widthAnchor.constraint(equalToConstant: 200),
             center.topAnchor.constraint(equalTo: root.topAnchor),
             center.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: 1),
-            center.trailingAnchor.constraint(equalTo: inspector.leadingAnchor, constant: -1),
+            center.trailingAnchor.constraint(equalTo: right.leadingAnchor, constant: -1),
             center.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            inspector.topAnchor.constraint(equalTo: root.topAnchor),
-            inspector.bottomAnchor.constraint(equalTo: root.bottomAnchor),
-            inspector.trailingAnchor.constraint(equalTo: root.trailingAnchor),
-            inspector.widthAnchor.constraint(equalToConstant: 250),
+            right.topAnchor.constraint(equalTo: root.topAnchor),
+            right.bottomAnchor.constraint(equalTo: root.bottomAnchor),
+            right.trailingAnchor.constraint(equalTo: root.trailingAnchor),
+            rightWidth,
         ])
 
         var lastPlanID = editor.plan?.id
@@ -309,6 +323,7 @@ final class MainController: NSObject, NSToolbarDelegate {
             if structure { self.sidebar.reload() }
             if self.editor.plan?.id != lastPlanID { lastPlanID = self.editor.plan?.id; DispatchQueue.main.async { self.canvas.fit() } }
             self.inspector.reload()
+            self.claudePanel.planChanged()
             self.toolPicker.selectedSegment = self.editor.tool.rawValue
             self.canvas.needsDisplay = true
             self.canvas.window?.invalidateCursorRects(for: self.canvas)
@@ -325,6 +340,23 @@ final class MainController: NSObject, NSToolbarDelegate {
     static let fitID = NSToolbarItem.Identifier("recentrer")
     static let modeID = NSToolbarItem.Identifier("mode")
     static let furnitureID = NSToolbarItem.Identifier("meubles")
+    static let claudeID = NSToolbarItem.Identifier("claude")
+    lazy var claudeButton: NSButton = {
+        let b = ActionButton("Claude", symbol: "sparkles") { [weak self] in self?.toggleClaude() }
+        b.bezelStyle = .texturedRounded
+        b.setButtonType(.pushOnPushOff)
+        b.toolTip = "Demander à Claude (⌘K)"
+        return b
+    }()
+
+    @objc func toggleClaude() {
+        showingClaude.toggle()
+        claudeButton.state = showingClaude ? .on : .off
+        claudePanel.isHidden = !showingClaude
+        inspector.isHidden = showingClaude
+        rightWidth.constant = showingClaude ? 330 : 250
+        if showingClaude { claudePanel.planChanged() }
+    }
 
     /// Le menu des meubles, rangé par pièce.
     static func furnitureMenu(target: AnyObject?, action: Selector) -> NSMenu {
@@ -352,7 +384,7 @@ final class MainController: NSObject, NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, MainController.toolsID, MainController.furnitureID, .flexibleSpace, MainController.fitID, MainController.modeID]
+        [.flexibleSpace, MainController.toolsID, MainController.furnitureID, .flexibleSpace, MainController.fitID, MainController.modeID, MainController.claudeID]
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         toolbarDefaultItemIdentifiers(toolbar)
@@ -370,6 +402,7 @@ final class MainController: NSObject, NSToolbarDelegate {
             mi.showsIndicator = true
             furnitureItem = mi
             return mi
+        case MainController.claudeID: item.view = claudeButton; item.label = "Claude"
         case MainController.fitID: item.view = fitButton; item.label = "Recentrer"
         case MainController.modeID: item.view = modePicker; item.label = "Vue"
         default: return nil
@@ -379,7 +412,7 @@ final class MainController: NSObject, NSToolbarDelegate {
 
     /// Cache les commandes de la barre du haut pendant l'intro (tout reste noir).
     func setChromeVisible(_ visible: Bool) {
-        for v in [toolPicker, fitButton, modePicker] as [NSView] { v.isHidden = !visible }
+        for v in [toolPicker, fitButton, modePicker, claudeButton] as [NSView] { v.isHidden = !visible }
         furnitureItem?.isEnabled = visible
         root.window?.backgroundColor = visible ? Palette.panel : .black
     }
@@ -446,7 +479,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.titlebarAppearsTransparent = true
         window.backgroundColor = Palette.panel
         window.appearance = NSAppearance(named: .darkAqua)
-        window.minSize = NSSize(width: 1100, height: 640)
+        window.minSize = NSSize(width: 1180, height: 640)
         // barre d'outils vide : permet de déplacer la fenêtre en la tirant par le haut
         let toolbar = NSToolbar(identifier: "VolumToolbar")
         toolbar.delegate = main
@@ -479,6 +512,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func show2D() { main.set3D(false) }
     @objc func show3D() { main.set3D(true) }
     @objc func recentrer() { main.fit() }
+    @objc func toggleClaudeMenu() { main.toggleClaude() }
     @objc func zoomIn() { main.canvas.zoom(by: 1.25) }
     @objc func zoomOut() { main.canvas.zoom(by: 0.8) }
     @objc func deleteSelection() { Editor.shared.deleteSelection() }
@@ -596,6 +630,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let viewMenu = NSMenu(title: "Présentation")
         viewMenu.addItem(withTitle: "Plan 2D", action: #selector(show2D), keyEquivalent: "1")
         viewMenu.addItem(withTitle: "Vue 3D", action: #selector(show3D), keyEquivalent: "2")
+        viewMenu.addItem(withTitle: "Demander à Claude", action: #selector(toggleClaudeMenu), keyEquivalent: "k")
         viewMenu.addItem(.separator())
         viewMenu.addItem(withTitle: "Recentrer", action: #selector(recentrer), keyEquivalent: "0")
         viewMenu.addItem(withTitle: "Zoom avant", action: #selector(zoomIn), keyEquivalent: "+")

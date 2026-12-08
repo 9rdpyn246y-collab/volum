@@ -1,5 +1,11 @@
 # Journal des versions
 
+## v1.2 — 2026-12-08
+- Ajouté : bouton « Claude » (⌘K). Une conversation avec Claude qui connaît ton plan : murs, cotes, éléments, meubles et surfaces.
+- Claude peut modifier le plan lui-même : ajouter, déplacer ou enlever des meubles, des murs, des portes, des fenêtres, des prises et des lampes, et changer les matières. Un bouton permet d'annuler tous ses changements d'un coup.
+- Ajouté : photos de la pièce. Claude les regarde et les compare au plan.
+- La clé API se colle une fois (bouton « Clé API ») et reste sur ce Mac.
+
 ## v1.1 — 2026-12-08
 - Ajouté : bibliothèque de meubles aux vraies dimensions (chambre, salon, bureau, cuisine, salle de bain, extérieur), dans le bouton « Meubles » en haut. On les glisse, on les tourne (R), on les duplique (⌘D), on change leurs dimensions et leur couleur.
 - Ajouté : les meubles apparaissent en 3D.

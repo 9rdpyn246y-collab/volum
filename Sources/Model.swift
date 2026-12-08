@@ -108,6 +108,8 @@ struct Plan: Codable, Equatable {
     /// Matière du sol (voir Materials.floors) et couleur des murs (voir Materials.walls).
     var floor: String = ""
     var wallColor: String = "blanc"
+    /// Photos de la pièce (noms de fichiers dans le dossier Photos de Volum).
+    var photos: [String] = []
 
     init(name: String, type: PlanType) {
         self.name = name
@@ -115,7 +117,7 @@ struct Plan: Codable, Equatable {
         self.floor = type == .exterieur ? "pelouse" : "parquet-clair"
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor }
+    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor, photos }
 
     // Les anciens fichiers (v1.0) n'ont pas les nouveaux champs : on met des valeurs par défaut.
     init(from decoder: Decoder) throws {
@@ -128,6 +130,7 @@ struct Plan: Codable, Equatable {
         furniture = try c.decodeIfPresent([Furniture].self, forKey: .furniture) ?? []
         floor = try c.decodeIfPresent(String.self, forKey: .floor) ?? (type == .exterieur ? "pelouse" : "parquet-clair")
         wallColor = try c.decodeIfPresent(String.self, forKey: .wallColor) ?? "blanc"
+        photos = try c.decodeIfPresent([String].self, forKey: .photos) ?? []
     }
 
     func wall(_ id: UUID?) -> Wall? { walls.first { $0.id == id } }
@@ -168,6 +171,12 @@ enum Store {
     static func load() -> Project {
         guard let d = try? Data(contentsOf: url), let p = try? JSONDecoder().decode(Project.self, from: d) else { return Project() }
         return p
+    }
+    /// Dossier des photos de pièces.
+    static var photosDir: URL {
+        let d = url.deletingLastPathComponent().appendingPathComponent("Photos", isDirectory: true)
+        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
     }
     static func save(_ p: Project) {
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
