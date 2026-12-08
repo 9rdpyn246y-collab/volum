@@ -1014,6 +1014,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ed.editProject { $0.plans.append(p) }
             ed.currentIndex = ed.project.plans.count - 1
         }
+        step("room.json (2 pièces)") {
+            guard let p = ScanImport.roomJSONSelfTest() else { print("SMOKE ÉCHEC room.json"); exit(12) }
+            ed.editProject { $0.plans.append(p) }
+            ed.currentIndex = ed.project.plans.count - 1
+        }
         step("PDF") {
             var st = PdfExport.Settings(); st.options.grid = true; st.allPlans = true
             guard let data = PdfExport.make(ed.project.plans, st), let doc = PDFDocument(data: data), doc.pageCount == ed.project.plans.count else {
