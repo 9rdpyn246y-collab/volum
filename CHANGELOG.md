@@ -1,5 +1,9 @@
 # Journal des versions
 
+## v1.0.1 — 2026-12-08
+- Corrigé : la compilation échouait sur les Mac dont les outils Apple ne savent plus fabriquer la version Intel. On garde alors la version Apple (M1…).
+- macOS 13 (Ventura) minimum.
+
 ## v1.0 — 2026-12-08
 - Première version de Volum.
 - Choix du type de plan : une pièce, maison complète, extérieur. Plusieurs plans possibles (pièce par pièce).

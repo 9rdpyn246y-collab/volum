@@ -18,10 +18,23 @@ rm -rf "$APP"; mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
 echo "→ Compilation…"
 # Binaire universel : marche sur les Mac Apple (M1…) et les Mac Intel. Ajouter les -framework utiles (WebKit…).
-xcrun swiftc -O "$ROOT"/Sources/*.swift -o "$OUT/$EXE-arm64" -target arm64-apple-macos12.0 -framework Cocoa -framework SceneKit
-xcrun swiftc -O "$ROOT"/Sources/*.swift -o "$OUT/$EXE-x86_64" -target x86_64-apple-macos12.0 -framework Cocoa -framework SceneKit
-lipo -create "$OUT/$EXE-arm64" "$OUT/$EXE-x86_64" -output "$APP/Contents/MacOS/$EXE"
-rm -f "$OUT/$EXE-arm64" "$OUT/$EXE-x86_64"
+# Chaque architecture est tentée ; si un Mac ne sait pas en compiler une (outils Apple récents sans Intel),
+# on garde celle qui marche.
+BUILT=()
+for ARCH in arm64 x86_64; do
+  if xcrun swiftc -O "$ROOT"/Sources/*.swift -o "$OUT/$EXE-$ARCH" -target $ARCH-apple-macos13.0 -framework Cocoa -framework SceneKit 2>"$OUT/swiftc-$ARCH.log"; then
+    BUILT+=("$OUT/$EXE-$ARCH")
+  else
+    echo "  (version $ARCH ignorée sur ce Mac)"
+  fi
+done
+if [ ${#BUILT[@]} -eq 0 ]; then
+  cat "$OUT"/swiftc-*.log
+  echo "❌ La compilation a échoué."
+  exit 1
+fi
+lipo -create "${BUILT[@]}" -output "$APP/Contents/MacOS/$EXE"
+rm -f "$OUT/$EXE-arm64" "$OUT/$EXE-x86_64" "$OUT"/swiftc-*.log
 
 cp "$ROOT/Info.plist" "$APP/Contents/Info.plist"
 [ -n "$VERSION" ] && /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" "$APP/Contents/Info.plist"
