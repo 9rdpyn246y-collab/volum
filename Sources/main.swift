@@ -375,11 +375,6 @@ final class ChoiceCard: NSView {
 
 // MARK: - Fenêtre principale
 
-/// La vue 3D : tirer dedans fait tourner la caméra, pas la fenêtre.
-final class VolumSCNView: SCNView {
-    override var mouseDownCanMoveWindow: Bool { false }
-}
-
 final class MainController: NSObject, NSToolbarDelegate {
     let editor = Editor.shared
     let root = NSView()
@@ -402,6 +397,7 @@ final class MainController: NSObject, NSToolbarDelegate {
     var showingClaude = false
     let canvas = PlanCanvas()
     let scnView = VolumSCNView()
+    let bar3D = View3DBar()
     let home = HomeView()
     /// L'écran d'accueil est affiché (au lancement, ou menu Fichier → Accueil).
     var showingHome = true {
@@ -490,6 +486,17 @@ final class MainController: NSObject, NSToolbarDelegate {
                 v.leadingAnchor.constraint(equalTo: center.leadingAnchor), v.trailingAnchor.constraint(equalTo: center.trailingAnchor),
             ])
         }
+        // barre de la 3D : visite + heure du jour
+        bar3D.translatesAutoresizingMaskIntoConstraints = false
+        center.addSubview(bar3D, positioned: .above, relativeTo: scnView)
+        NSLayoutConstraint.activate([
+            bar3D.centerXAnchor.constraint(equalTo: center.centerXAnchor),
+            bar3D.bottomAnchor.constraint(equalTo: center.bottomAnchor, constant: -16),
+            bar3D.leadingAnchor.constraint(greaterThanOrEqualTo: center.leadingAnchor, constant: 12),
+        ])
+        bar3D.onWalk = { [weak self] in self?.toggleWalk() }
+        bar3D.onHour = { [weak self] _ in self?.scheduleRebuild3D() }
+        scnView.onExitWalk = { [weak self] in self?.toggleWalk() }
         NSLayoutConstraint.activate([
             sidebar.topAnchor.constraint(equalTo: root.topAnchor),
             sidebar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
@@ -800,6 +807,7 @@ final class MainController: NSObject, NSToolbarDelegate {
         home.isHidden = !onHome
         canvas.isHidden = onHome || showing3D
         scnView.isHidden = onHome || !showing3D
+        bar3D.isHidden = scnView.isHidden
         toolPicker.isEnabled = !onHome && !showing3D
         modePicker.isEnabled = !onHome
         fitButton.isEnabled = !onHome
@@ -845,13 +853,40 @@ final class MainController: NSObject, NSToolbarDelegate {
         // on garde le point de vue si on reconstruit la même scène
         let pov = scnView.pointOfView?.transform
         let samePlan = scnView.scene != nil && scenePlanID == plan.id
-        let scene = Scene3D.build(plan)
+        let scene = Scene3D.build(plan, walk: scnView.walking)
         scenePlanID = plan.id
         scnView.scene = scene
         if samePlan, let t = pov, let cam = scene.rootNode.childNode(withName: "camera", recursively: false) {
             cam.transform = t
         }
         scnView.pointOfView = scene.rootNode.childNode(withName: "camera", recursively: false)
+        scnView.refreshWalk(plan)
+    }
+
+    private var rebuildPending = false
+    /// Reconstruit la 3D un peu plus tard (pendant qu'on glisse le curseur de l'heure).
+    func scheduleRebuild3D() {
+        guard !rebuildPending else { return }
+        rebuildPending = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { [weak self] in
+            self?.rebuildPending = false
+            if self?.showing3D == true { self?.rebuild3D() }
+        }
+    }
+
+    /// Entre ou sort de la visite à hauteur d'yeux.
+    func toggleWalk() {
+        guard showing3D, let plan = editor.plan else { return }
+        if scnView.walking {
+            scnView.stopWalk()
+            scnView.scene = nil
+            rebuild3D()
+        } else {
+            scnView.scene = nil
+            scnView.startWalk(plan)        // passe en mode visite avant de construire (plafond, portes ouvertes)
+            rebuild3D()
+        }
+        bar3D.setWalking(scnView.walking)
     }
 
     @objc func toolChanged() {
@@ -868,6 +903,7 @@ final class MainController: NSObject, NSToolbarDelegate {
     @objc func modeChanged() { set3D(modePicker.selectedSegment == 1) }
 
     func set3D(_ on: Bool) {
+        if !on && scnView.walking { scnView.stopWalk(); bar3D.setWalking(false) }
         showing3D = on
         modePicker.selectedSegment = on ? 1 : 0
         if on { scnView.scene = nil; rebuild3D() }
@@ -1047,6 +1083,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         step("3D") { self.main.set3D(true) }
         step("3D panneau") { assert(self.main.right.isHidden) }
         step("3D sélection") { ed.selection = nil; self.main.rebuild3D() }
+        step("3D le soir") { View3D.hour = 21.5; self.main.rebuild3D() }
+        step("3D la nuit") { View3D.hour = 22; self.main.rebuild3D() }
+        step("3D le matin") { View3D.hour = 8; self.main.rebuild3D(); View3D.hour = 15 }
+        step("visite 3D") {
+            self.main.toggleWalk()
+            guard self.main.scnView.walking, self.main.scnView.walkSelfTest() else { print("SMOKE ÉCHEC visite"); exit(15) }
+        }
+        step("visite 3D sortie") { self.main.toggleWalk(); guard !self.main.scnView.walking else { exit(15) } }
+        step("visite puis 2D") { self.main.toggleWalk(); self.main.set3D(false); self.main.set3D(true) }
         step("2D") { self.main.set3D(false) }
         step("Claude") { self.main.toggleClaude() }
         step("Claude off") { self.main.toggleClaude() }
@@ -1213,6 +1258,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc func toggleDims(_ sender: NSMenuItem) { main.canvas.ctxToggleAllDims() }
     @objc func showHiddenDims() { main.canvas.ctxShowHiddenDims() }
+    @objc func walkMenu() {
+        guard Editor.shared.plan != nil else { return }
+        if !main.showing3D { main.set3D(true) }
+        main.toggleWalk()
+    }
     @objc func toggleNorms(_ sender: NSMenuItem) { main.canvas.showNorms.toggle() }
     @objc func checkNormsMenu() {
         guard let plan = Editor.shared.plan else { return }
@@ -1375,6 +1425,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let viewMenu = NSMenu(title: "Présentation")
         viewMenu.addItem(withTitle: "Plan 2D", action: #selector(show2D), keyEquivalent: "1")
         viewMenu.addItem(withTitle: "Vue 3D", action: #selector(show3D), keyEquivalent: "2")
+        viewMenu.addItem(withTitle: "Visite 3D à hauteur d'yeux", action: #selector(walkMenu), keyEquivalent: "3")
         viewMenu.addItem(withTitle: "Demander à Claude", action: #selector(toggleClaudeMenu), keyEquivalent: "k")
         viewMenu.addItem(.separator())
         let dims = viewMenu.addItem(withTitle: "Afficher les cotes", action: #selector(toggleDims(_:)), keyEquivalent: "d")

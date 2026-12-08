@@ -17,9 +17,11 @@ enum Scene3D {
         return mat
     }
 
-    static func build(_ plan: Plan) -> SCNScene {
+    /// `walk` : visite à hauteur d'yeux (plafond posé, portes ouvertes). `hour` : heure du jour pour le soleil (6 h à 22 h).
+    static func build(_ plan: Plan, walk: Bool = false, hour: Double = View3D.hour) -> SCNScene {
         let scene = SCNScene()
-        scene.background.contents = NSColor(calibratedRed: 0.93, green: 0.95, blue: 0.98, alpha: 1)
+        let sunInfo = View3D.sun(hour: hour)
+        scene.background.contents = sunInfo.sky
         let root = scene.rootNode
         let outdoor = plan.type == .exterieur
 
@@ -82,6 +84,7 @@ enum Scene3D {
                 g.firstMaterial = mat
                 let n = SCNNode(geometry: g)
                 n.position = SCNVector3(m((x0 + x1) / 2), m((y0 + y1) / 2), m(z))
+                if mat === glassMat { n.castsShadow = false }   // le soleil passe par les vitres
                 node.addChildNode(n)
             }
 
@@ -95,7 +98,9 @@ enum Scene3D {
                 let top = min(o.elevation + o.height, H)
                 box(s, e, 0, max(o.elevation, 0), wallMat)   // allège sous la fenêtre
                 box(s, e, top, H, wallMat)                   // linteau au-dessus
-                if o.kind == .door {
+                if o.kind == .door && walk {
+                    // en visite, les portes sont ouvertes : on passe d'une pièce à l'autre
+                } else if o.kind == .door {
                     box(s + 1, e - 1, o.elevation, top - 0.5, doorMat, depth: 4, z: 0)
                     let knob = SCNSphere(radius: 0.03); knob.firstMaterial = frameMat
                     for side in [-1.0, 1.0] {
@@ -144,6 +149,7 @@ enum Scene3D {
         }
 
         // lampes : une boule lumineuse et une vraie lumière
+        var spotShadows = 0
         for i in plan.items where i.isSpot {
             // spot encastré : un petit disque lumineux au ras du plafond, qui éclaire vers le bas
             let ceiling = plan.wallHeight
@@ -166,6 +172,11 @@ enum Scene3D {
             light.spotOuterAngle = 75
             light.attenuationStartDistance = 0.3
             light.attenuationEndDistance = 6
+            if spotShadows < 6 {
+                light.castsShadow = true; light.shadowMode = .deferred
+                light.shadowColor = NSColor(white: 0, alpha: 0.45); light.shadowSampleCount = 4
+                spotShadows += 1
+            }
             let ln = SCNNode()
             ln.light = light
             ln.position = SCNVector3(m(i.pos.x), m(min(i.elevation, ceiling) - 2), m(i.pos.y))
@@ -201,15 +212,49 @@ enum Scene3D {
         // meubles
         for f in plan.furniture { root.addChildNode(FurnitureMesh.node(for: f)) }
 
-        // lumière générale
+        // plafond (en visite) : une plaque par pièce, à la hauteur des murs
+        if walk && !outdoor {
+            for r in rooms {
+                let path = NSBezierPath()
+                for (k, p) in r.axis.enumerated() {
+                    let q = NSPoint(x: m(p.x), y: m(p.y))
+                    if k == 0 { path.move(to: q) } else { path.line(to: q) }
+                }
+                path.close()
+                let shape = SCNShape(path: path, extrusionDepth: 0.02)
+                let cm = material(NSColor(white: 0.97, alpha: 1), roughness: 0.9)
+                cm.isDoubleSided = true
+                shape.materials = [cm, cm, cm]
+                let n = SCNNode(geometry: shape)
+                n.eulerAngles.x = .pi / 2
+                let h = Norms.walls(of: r, in: plan).map(\.height).max() ?? plan.wallHeight
+                n.position = SCNVector3(0, m(h) + 0.01, 0)
+                root.addChildNode(n)
+            }
+        }
+
+        // lumière générale : le ciel (ambiante) et le soleil selon l'heure
         let amb = SCNNode(); amb.light = SCNLight(); amb.light?.type = .ambient
-        amb.light?.intensity = 350; amb.light?.color = NSColor(white: 0.9, alpha: 1)
+        amb.light?.intensity = sunInfo.ambient; amb.light?.color = sunInfo.ambientColor
         root.addChildNode(amb)
-        let sun = SCNNode(); sun.light = SCNLight(); sun.light?.type = .directional
-        sun.light?.intensity = 700; sun.light?.castsShadow = true
-        sun.light?.shadowMode = .deferred; sun.light?.shadowColor = NSColor(white: 0, alpha: 0.4)
-        sun.eulerAngles = SCNVector3(-CGFloat.pi / 3, CGFloat.pi / 5, 0)
-        root.addChildNode(sun)
+        if sunInfo.intensity > 0 {
+            let sun = SCNNode(); sun.light = SCNLight(); sun.light?.type = .directional
+            sun.light?.intensity = sunInfo.intensity; sun.light?.color = sunInfo.color
+            sun.light?.castsShadow = true
+            sun.light?.shadowMode = .deferred; sun.light?.shadowColor = NSColor(white: 0, alpha: 0.55)
+            sun.light?.shadowSampleCount = 8; sun.light?.shadowRadius = 2
+            sun.light?.shadowMapSize = CGSize(width: 2048, height: 2048)
+            let ext = m(max(b.max.x - b.min.x, b.max.y - b.min.y, 300)) * 0.9
+            sun.light?.orthographicScale = ext
+            sun.light?.automaticallyAdjustsShadowProjection = true
+            sun.eulerAngles = SCNVector3(-sunInfo.elevation, sunInfo.azimuth, 0)
+            sun.position = SCNVector3(m((b.min.x + b.max.x) / 2), 0, m((b.min.y + b.max.y) / 2))
+            root.addChildNode(sun)
+        }
+        // la nuit, les lampes éclairent plus fort
+        for n in root.childNodes where n.light?.type == .omni || n.light?.type == .spot {
+            n.light?.intensity *= sunInfo.lampBoost
+        }
 
         // caméra : en hauteur, en biais, qui regarde le centre de la pièce
         let center = SCNVector3(m((b.min.x + b.max.x) / 2), m(plan.wallHeight / 3), m((b.min.y + b.max.y) / 2))
@@ -220,6 +265,9 @@ enum Scene3D {
         cam.camera?.zNear = 0.05
         cam.camera?.zFar = 500
         cam.camera?.wantsHDR = false
+        // ombres de contact dans les coins (rendu plus réaliste)
+        cam.camera?.screenSpaceAmbientOcclusionIntensity = walk ? 0.9 : 0.6
+        cam.camera?.screenSpaceAmbientOcclusionRadius = 0.25
         cam.position = SCNVector3(center.x + size * 0.55, center.y + size * 1.1, center.z + size * 1.15)
         cam.look(at: center)
         cam.name = "camera"
