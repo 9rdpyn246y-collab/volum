@@ -27,3 +27,4 @@ Chaque version arrive par la mise à jour automatique.
 - [x] Plan 2D avec cotes, portes, fenêtres, prises, interrupteurs, lampes ; vue 3D ; annuler / rétablir (v1.0)
 - [x] Intro Marc APP, mises à jour, .dmg (v1.0)
 - [x] Intro animée propre à Volum (v1.8.2)
+- [x] Écran d'accueil avec projets récents et aperçus (v1.8.3)

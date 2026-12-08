@@ -1,5 +1,10 @@
 # Journal des versions
 
+## v1.8.3 — 2026-12-08
+- Nouveau : écran d'accueil après l'intro. En haut, les grands carrés pour commencer un plan (une pièce, maison, extérieur, depuis des photos). En dessous, tes projets récents en grands carrés, avec un mini aperçu du plan, le nombre de plans et la date de modification. Un clic ouvre le projet.
+- Depuis l'accueil, un nouveau plan crée un nouveau projet (nommé comme le plan). Si tu annules, rien n'est créé.
+- Revenir à l'accueil : bouton maison en haut à gauche, ou Fichier → Accueil (⇧⌘H).
+
 ## v1.8.2 — 2026-12-08
 - Nouvelle intro propre à Volum : un crayon dessine le plan de la pièce, les cotes jaunes apparaissent, le plan bascule en 3D et devient le logo, puis le nom « Volum » arrive.
 - Elle dure environ 5 secondes, ou plus si les données mettent plus longtemps à charger. Un clic la passe. Fini l'écran « Marc APP ».
