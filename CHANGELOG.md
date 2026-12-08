@@ -1,5 +1,9 @@
 # Journal des versions
 
+## v1.8.1 — 2026-12-08
+- Corrigé : les scans de 3D Scanner App étaient refusés (« aucun mur »). Ils sont exportés comme un seul maillage 3D sans noms : Volum retrouve maintenant la pièce dans le maillage (sol, hauteur sous plafond, contour des murs, portes, gros meubles comme le lit ou l'armoire).
+- Le plan est remis droit (murs à angle droit, alignés sur l'écran). Les fenêtres sont à ajouter à la main.
+
 ## v1.8 — 2026-12-08
 - Nouveau : « Mes objets », tes meubles perso. Meubles → Mes objets → « Nouvel objet perso… » : une image (PNG, photo produit) et/ou le lien de la page produit. Claude lit la page et remplit le nom, les dimensions L × P × H, la forme et le prix. Sinon, saisie à la main.
 - En 3D, l'objet prend ses vraies dimensions et sa couleur. Les meubles « boîte » (armoire, étagère, commode, électroménager) portent la photo en façade.
