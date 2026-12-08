@@ -1,0 +1,48 @@
+name: Release
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: release
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Lire la version
+        id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' Info.plist)
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VERSION" >/dev/null 2>&1; then
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Construire le .dmg
+        run: |
+          BUILD_SHA="$GITHUB_SHA" bash make-dmg.sh "${{ steps.v.outputs.version }}" "$GITHUB_REPOSITORY" dist
+      - name: Publier la version
+        if: steps.v.outputs.publish == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION="${{ steps.v.outputs.version }}"
+          awk -v v="## v$VERSION" 'index($0,v)==1{f=1;next} /^## v/{f=0} f' CHANGELOG.md > notes.md
+          [ -s notes.md ] || echo "Version $VERSION" > notes.md
+          gh release create "v${{ steps.v.outputs.version }}" dist/*.dmg \
+            --target "$GITHUB_SHA" \
+            --title "Volum v${{ steps.v.outputs.version }}" \
+            --notes-file notes.md
+      - name: Garder le .dmg de test
+        if: steps.v.outputs.publish != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dmg
+          path: dist/*.dmg

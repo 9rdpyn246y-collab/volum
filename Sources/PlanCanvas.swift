@@ -1,0 +1,528 @@
+// PlanCanvas — la feuille de plan en 2D : grille, murs avec leurs cotes, portes, fenêtres, prises, interrupteurs, lampes.
+import Cocoa
+
+enum Palette {
+    static let accent = NSColor(calibratedRed: 0.23, green: 0.51, blue: 0.96, alpha: 1)      // bleu plan
+    static let accentLight = NSColor(calibratedRed: 0.58, green: 0.77, blue: 0.99, alpha: 1)
+    static let electric = NSColor(calibratedRed: 0.98, green: 0.80, blue: 0.08, alpha: 1)     // jaune
+    static let sheet = NSColor(calibratedRed: 0.07, green: 0.09, blue: 0.13, alpha: 1)
+    static let panel = NSColor(calibratedRed: 0.10, green: 0.12, blue: 0.17, alpha: 1)
+    static let text = NSColor(white: 0.85, alpha: 1)
+    static let dim = NSColor(white: 0.55, alpha: 1)
+}
+
+final class PlanCanvas: NSView {
+    private let editor = Editor.shared
+    /// Pixels par centimètre.
+    private var scale: CGFloat = 1.5
+    /// Position (dans la vue) du point (0, 0) du plan.
+    private var offset = CGPoint(x: 80, y: 80)
+    private var didFitOnce = false
+
+    private enum Drag {
+        case none
+        case pan(start: CGPoint, orig: CGPoint)
+        case drawWall(from: Pt, to: Pt)
+        case moveWall(id: UUID, start: Pt, a: Pt, b: Pt, linked: [(UUID, Bool, Pt)])
+        case moveEnd(linked: [(UUID, Bool)])
+        case moveItem(id: UUID)
+    }
+    private var drag: Drag = .none
+    private var hover: Pt?
+
+    override var isFlipped: Bool { true }
+    override var acceptsFirstResponder: Bool { true }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .activeInKeyWindow, .inVisibleRect, .mouseEnteredAndExited], owner: self, userInfo: nil)
+        addTrackingArea(area)
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) non utilisé") }
+
+    // MARK: conversions
+
+    func toView(_ p: Pt) -> CGPoint { CGPoint(x: offset.x + CGFloat(p.x) * scale, y: offset.y + CGFloat(p.y) * scale) }
+    func toPlan(_ v: CGPoint) -> Pt { Pt(x: Double((v.x - offset.x) / scale), y: Double((v.y - offset.y) / scale)) }
+    private func px(_ cm: Double) -> CGFloat { CGFloat(cm) * scale }
+    private func cm(_ px: CGFloat) -> Double { Double(px / scale) }
+
+    /// Recentre le plan dans la fenêtre.
+    func fit() {
+        guard let plan = editor.plan, let b = plan.bounds, bounds.width > 50 else {
+            scale = 1.5; offset = CGPoint(x: 80, y: 80); needsDisplay = true; return
+        }
+        let w = max(b.max.x - b.min.x, 100), h = max(b.max.y - b.min.y, 100)
+        scale = min((bounds.width - 160) / CGFloat(w), (bounds.height - 160) / CGFloat(h))
+        scale = min(max(scale, 0.1), 8)
+        offset = CGPoint(x: bounds.midX - CGFloat((b.min.x + b.max.x) / 2) * scale,
+                         y: bounds.midY - CGFloat((b.min.y + b.max.y) / 2) * scale)
+        needsDisplay = true
+    }
+
+    override func layout() {
+        super.layout()
+        if !didFitOnce && bounds.width > 50 { didFitOnce = true; fit() }
+    }
+
+    func zoom(by f: CGFloat, around v: CGPoint? = nil) {
+        let c = v ?? CGPoint(x: bounds.midX, y: bounds.midY)
+        let p = toPlan(c)
+        scale = min(max(scale * f, 0.1), 8)
+        offset = CGPoint(x: c.x - CGFloat(p.x) * scale, y: c.y - CGFloat(p.y) * scale)
+        needsDisplay = true
+    }
+
+    // MARK: aimantation
+
+    /// Aimante un point : d'abord aux extrémités des murs, sinon à la grille de 5 cm.
+    private func snap(_ p: Pt, excluding: Set<UUID> = []) -> Pt {
+        if let plan = editor.plan {
+            let r = cm(10)
+            var best: (Pt, Double)?
+            for w in plan.walls where !excluding.contains(w.id) {
+                for e in [w.a, w.b] {
+                    let d = e.dist(p)
+                    if d < r && d < (best?.1 ?? .infinity) { best = (e, d) }
+                }
+            }
+            if let b = best { return b.0 }
+        }
+        return Pt(x: (p.x / 5).rounded() * 5, y: (p.y / 5).rounded() * 5)
+    }
+
+    /// Redresse un mur en horizontal / vertical s'il en est proche (ou toujours avec Maj).
+    private func straighten(from a: Pt, to b: Pt, force: Bool) -> Pt {
+        let d = b - a
+        let ang = abs(atan2(d.y, d.x)) * 180 / .pi
+        let nearH = ang < 6 || ang > 174
+        let nearV = abs(ang - 90) < 6
+        if force { return abs(d.x) > abs(d.y) ? Pt(x: b.x, y: a.y) : Pt(x: a.x, y: b.y) }
+        if nearH { return Pt(x: b.x, y: a.y) }
+        if nearV { return Pt(x: a.x, y: b.y) }
+        return b
+    }
+
+    // MARK: dessin
+
+    override func draw(_ dirtyRect: NSRect) {
+        Palette.sheet.setFill()
+        bounds.fill()
+        drawGrid()
+        guard let plan = editor.plan else { return }
+
+        // sol (contour rempli quand les murs ferment une pièce)
+        for w in plan.walls { drawWall(w, plan: plan) }
+        for w in plan.walls { drawOpenings(on: w, plan: plan) }
+        for w in plan.walls { drawDimension(a: w.a, b: w.b, side: 1, gap: w.thickness / 2, color: Palette.text) }
+        for i in plan.items { drawItem(i, plan: plan) }
+
+        if case let .drawWall(from, to) = drag {
+            let w = Wall(a: from, b: to, thickness: plan.type.defaultThickness)
+            drawWall(w, plan: plan, preview: true)
+            drawDimension(a: from, b: to, side: 1, gap: w.thickness / 2, color: Palette.electric)
+        }
+        if let h = hover, editor.tool == .wall, case .none = drag {
+            let v = toView(snap(h))
+            Palette.electric.setStroke()
+            let c = NSBezierPath(ovalIn: CGRect(x: v.x - 4, y: v.y - 4, width: 8, height: 8))
+            c.lineWidth = 1.5; c.stroke()
+        }
+        drawScaleBar()
+    }
+
+    private func drawGrid() {
+        let lo = toPlan(.zero), hi = toPlan(CGPoint(x: bounds.maxX, y: bounds.maxY))
+        func lines(every step: Double, color: NSColor) {
+            guard px(step) >= 6 else { return }
+            let path = NSBezierPath()
+            var x = (lo.x / step).rounded(.down) * step
+            while x <= hi.x { let v = toView(Pt(x: x, y: 0)).x; path.move(to: CGPoint(x: v, y: 0)); path.line(to: CGPoint(x: v, y: bounds.maxY)); x += step }
+            var y = (lo.y / step).rounded(.down) * step
+            while y <= hi.y { let v = toView(Pt(x: 0, y: y)).y; path.move(to: CGPoint(x: 0, y: v)); path.line(to: CGPoint(x: bounds.maxX, y: v)); y += step }
+            color.setStroke(); path.lineWidth = 1; path.stroke()
+        }
+        lines(every: 10, color: Palette.accent.withAlphaComponent(0.07))
+        lines(every: 100, color: Palette.accent.withAlphaComponent(0.20))
+    }
+
+    private func wallPolygon(_ w: Wall, from t0: Double, to t1: Double, extend: Bool) -> NSBezierPath {
+        let e = extend ? w.thickness / 2 : 0
+        let s = w.point(at: t0) - w.dir * (t0 <= 0 ? e : 0)
+        let f = w.point(at: t1) + w.dir * (t1 >= w.length ? e : 0)
+        let n = w.normal * (w.thickness / 2)
+        let path = NSBezierPath()
+        path.move(to: toView(s + n)); path.line(to: toView(f + n)); path.line(to: toView(f - n)); path.line(to: toView(s - n)); path.close()
+        return path
+    }
+
+    private func drawWall(_ w: Wall, plan: Plan, preview: Bool = false) {
+        let selected = editor.selection == .wall(w.id)
+        let path = wallPolygon(w, from: 0, to: w.length, extend: true)
+        (preview ? Palette.accent.withAlphaComponent(0.5) : (selected ? Palette.accentLight : Palette.accent)).setFill()
+        path.fill()
+        if selected {
+            NSColor.white.setStroke(); path.lineWidth = 2; path.stroke()
+            for e in [w.a, w.b] {
+                let v = toView(e)
+                let r = NSBezierPath(ovalIn: CGRect(x: v.x - 5, y: v.y - 5, width: 10, height: 10))
+                NSColor.white.setFill(); r.fill()
+            }
+        }
+    }
+
+    private func drawOpenings(on w: Wall, plan: Plan) {
+        for i in plan.items where i.wallID == w.id && i.kind.isOpening {
+            let t0 = max(i.t - i.width / 2, 0), t1 = min(i.t + i.width / 2, w.length)
+            let gap = wallPolygon(w, from: t0, to: t1, extend: false)
+            Palette.sheet.setFill(); gap.fill()
+            let selected = editor.selection == .item(i.id)
+            let color = selected ? NSColor.white : Palette.accentLight
+            color.setStroke()
+            let n = w.normal * (w.thickness / 2)
+            if i.kind == .window {
+                // fenêtre : deux traits fins dans l'épaisseur du mur
+                for k in [-0.3, 0.3] {
+                    let p = NSBezierPath()
+                    p.move(to: toView(w.point(at: t0) + n * k * 2)); p.line(to: toView(w.point(at: t1) + n * k * 2))
+                    p.lineWidth = 1.5; p.stroke()
+                }
+                let edge = NSBezierPath(); edge.lineWidth = 1.5
+                for t in [t0, t1] { edge.move(to: toView(w.point(at: t) + n)); edge.line(to: toView(w.point(at: t) - n)) }
+                edge.stroke()
+            } else {
+                // porte : battant + arc d'ouverture
+                let hinge = w.point(at: t0) + n * i.side
+                let leafEnd = hinge + w.normal * (i.side * (t1 - t0))
+                let leaf = NSBezierPath()
+                leaf.move(to: toView(hinge)); leaf.line(to: toView(leafEnd)); leaf.lineWidth = 2; leaf.stroke()
+                let arc = NSBezierPath()
+                let steps = 16
+                for k in 0...steps {
+                    let a = Double(k) / Double(steps) * .pi / 2
+                    let p = hinge + w.dir * (cos(a) * (t1 - t0)) + w.normal * (i.side * sin(a) * (t1 - t0))
+                    if k == 0 { arc.move(to: toView(p)) } else { arc.line(to: toView(p)) }
+                }
+                arc.lineWidth = 1; arc.setLineDash([4, 3], count: 2, phase: 0); arc.stroke()
+            }
+            if selected { drawDimension(a: w.point(at: t0), b: w.point(at: t1), side: -1, gap: w.thickness / 2, color: Palette.electric) }
+        }
+    }
+
+    private func drawItem(_ i: Item, plan: Plan) {
+        let selected = editor.selection == .item(i.id)
+        let color = selected ? NSColor.white : Palette.electric
+        switch i.kind {
+        case .door, .window: return
+        case .lamp:
+            let v = toView(i.pos), r: CGFloat = 9
+            let c = NSBezierPath(ovalIn: CGRect(x: v.x - r, y: v.y - r, width: 2 * r, height: 2 * r))
+            Palette.electric.withAlphaComponent(0.18).setFill(); c.fill()
+            color.setStroke(); c.lineWidth = 1.8; c.stroke()
+            let x = NSBezierPath(); let k = r * 0.7
+            x.move(to: CGPoint(x: v.x - k, y: v.y - k)); x.line(to: CGPoint(x: v.x + k, y: v.y + k))
+            x.move(to: CGPoint(x: v.x - k, y: v.y + k)); x.line(to: CGPoint(x: v.x + k, y: v.y - k))
+            x.lineWidth = 1.5; x.stroke()
+        case .outlet, .lightSwitch:
+            guard let w = plan.wall(i.wallID) else { return }
+            let base = w.point(at: i.t) + w.normal * (i.side * w.thickness / 2)
+            let v = toView(base)
+            let out = toView(base + w.normal * (i.side * 1))
+            let dx = out.x - v.x, dy = out.y - v.y
+            let l = max((dx * dx + dy * dy).squareRoot(), 0.001)
+            let nx = dx / l, ny = dy / l
+            let c = CGPoint(x: v.x + nx * 9, y: v.y + ny * 9)
+            let line = NSBezierPath(); line.move(to: v); line.line(to: c)
+            color.setStroke(); line.lineWidth = 1.5; line.stroke()
+            if i.kind == .outlet {
+                let r: CGFloat = 6
+                let half = NSBezierPath()
+                half.appendArc(withCenter: CGPoint(x: c.x + nx * r, y: c.y + ny * r), radius: r,
+                               startAngle: atan2(-ny, -nx) * 180 / .pi - 90, endAngle: atan2(-ny, -nx) * 180 / .pi + 90, clockwise: true)
+                half.lineWidth = 1.8; half.stroke()
+            } else {
+                let r: CGFloat = 5
+                let dot = NSBezierPath(ovalIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
+                color.setFill(); dot.fill()
+                let tail = NSBezierPath(); tail.move(to: c)
+                tail.line(to: CGPoint(x: c.x + nx * 8 - ny * 8, y: c.y + ny * 8 + nx * 8))
+                tail.lineWidth = 1.5; tail.stroke()
+            }
+        }
+    }
+
+    /// Une cote : trait parallèle au mur, petits traits aux bouts, et la longueur en cm.
+    private func drawDimension(a: Pt, b: Pt, side: Double, gap: Double, color: NSColor) {
+        let len = a.dist(b)
+        guard len > 1 else { return }
+        let dir = (b - a) * (1 / len)
+        let n = Pt(x: dir.y, y: -dir.x) * side
+        let off = gap + cm(16)
+        let p1 = toView(a + n * off), p2 = toView(b + n * off)
+        let path = NSBezierPath()
+        path.move(to: p1); path.line(to: p2)
+        for (p, q) in [(a, p1), (b, p2)] {
+            let s = toView(p + n * (gap + cm(4)))
+            path.move(to: s); path.line(to: CGPoint(x: q.x + (q.x - s.x) * 0.3, y: q.y + (q.y - s.y) * 0.3))
+        }
+        color.withAlphaComponent(0.7).setStroke(); path.lineWidth = 1; path.stroke()
+        guard px(len) > 30 else { return }
+        let text = format(len)
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold), .foregroundColor: color]
+        let size = (text as NSString).size(withAttributes: attrs)
+        let mid = CGPoint(x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2)
+        let nv = toView(a + n * (off + 1)), base = toView(a + n * off)
+        let push = CGPoint(x: (nv.x - base.x), y: (nv.y - base.y))
+        let pl = max((push.x * push.x + push.y * push.y).squareRoot(), 0.001)
+        let c = CGPoint(x: mid.x + push.x / pl * 10, y: mid.y + push.y / pl * 10)
+        let r = CGRect(x: c.x - size.width / 2 - 3, y: c.y - size.height / 2, width: size.width + 6, height: size.height)
+        Palette.sheet.withAlphaComponent(0.85).setFill(); NSBezierPath(roundedRect: r, xRadius: 3, yRadius: 3).fill()
+        (text as NSString).draw(at: CGPoint(x: r.minX + 3, y: r.minY), withAttributes: attrs)
+    }
+
+    private func format(_ cm: Double) -> String {
+        let v = (cm * 10).rounded() / 10
+        return v == v.rounded() ? "\(Int(v)) cm" : String(format: "%.1f cm", v)
+    }
+
+    private func drawScaleBar() {
+        var step = 100.0
+        while px(step) < 60 { step *= 2 }
+        while px(step) > 160 && step > 10 { step /= 2 }
+        let x0: CGFloat = 16, y0 = bounds.maxY - 18
+        let p = NSBezierPath()
+        p.move(to: CGPoint(x: x0, y: y0 - 4)); p.line(to: CGPoint(x: x0, y: y0))
+        p.line(to: CGPoint(x: x0 + px(step), y: y0)); p.line(to: CGPoint(x: x0 + px(step), y: y0 - 4))
+        Palette.dim.setStroke(); p.lineWidth = 1; p.stroke()
+        (format(step) as NSString).draw(at: CGPoint(x: x0 + px(step) + 6, y: y0 - 12),
+            withAttributes: [.font: NSFont.systemFont(ofSize: 10), .foregroundColor: Palette.dim])
+    }
+
+    // MARK: recherche sous la souris
+
+    private func hitItem(_ p: Pt, plan: Plan) -> Item? {
+        let r = cm(12)
+        var best: (Item, Double)?
+        for i in plan.items {
+            let c: Pt
+            if i.kind.onWall {
+                guard let w = plan.wall(i.wallID) else { continue }
+                c = i.kind.isOpening ? w.point(at: i.t) : w.point(at: i.t) + w.normal * (i.side * (w.thickness / 2 + cm(12)))
+                if i.kind.isOpening {
+                    let pr = w.project(p)
+                    if abs(pr.t - i.t) <= i.width / 2 && pr.dist <= w.thickness / 2 + cm(4) { return i }
+                    continue
+                }
+            } else { c = i.pos }
+            let d = c.dist(p)
+            if d < r && d < (best?.1 ?? .infinity) { best = (i, d) }
+        }
+        return best?.0
+    }
+
+    private func hitWall(_ p: Pt, plan: Plan) -> Wall? {
+        var best: (Wall, Double)?
+        for w in plan.walls {
+            let d = w.project(p).dist
+            if d <= w.thickness / 2 + cm(5) && d < (best?.1 ?? .infinity) { best = (w, d) }
+        }
+        return best?.0
+    }
+
+    /// Les extrémités de murs qui touchent le point p.
+    private func ends(at p: Pt, plan: Plan) -> [(UUID, Bool)] {
+        var r: [(UUID, Bool)] = []
+        for w in plan.walls {
+            if w.a.dist(p) < 0.5 { r.append((w.id, true)) }
+            if w.b.dist(p) < 0.5 { r.append((w.id, false)) }
+        }
+        return r
+    }
+
+    // MARK: souris et clavier
+
+    override func mouseMoved(with event: NSEvent) {
+        hover = toPlan(convert(event.locationInWindow, from: nil))
+        if editor.tool == .wall { needsDisplay = true }
+    }
+    override func mouseExited(with event: NSEvent) { hover = nil; needsDisplay = true }
+
+    override func mouseDown(with event: NSEvent) {
+        window?.makeFirstResponder(self)
+        let v = convert(event.locationInWindow, from: nil)
+        let p = toPlan(v)
+        guard let plan = editor.plan else { return }
+
+        if event.clickCount == 2, editor.tool == .wall { editor.tool = .select; return }
+
+        switch editor.tool {
+        case .select:
+            if let i = hitItem(p, plan: plan) {
+                editor.selection = .item(i.id)
+                editor.snapshot()
+                drag = .moveItem(id: i.id)
+            } else if let w = hitWall(p, plan: plan) {
+                editor.selection = .wall(w.id)
+                editor.snapshot()
+                let near = cm(9)
+                if w.a.dist(p) < max(near, w.thickness / 2) {
+                    drag = .moveEnd(linked: ends(at: w.a, plan: plan))
+                } else if w.b.dist(p) < max(near, w.thickness / 2) {
+                    drag = .moveEnd(linked: ends(at: w.b, plan: plan))
+                } else {
+                    var linked: [(UUID, Bool, Pt)] = []
+                    for (id, isA) in ends(at: w.a, plan: plan) + ends(at: w.b, plan: plan) where id != w.id {
+                        if let o = plan.wall(id) { linked.append((id, isA, isA ? o.a : o.b)) }
+                    }
+                    drag = .moveWall(id: w.id, start: p, a: w.a, b: w.b, linked: linked)
+                }
+            } else {
+                editor.selection = nil
+                drag = .pan(start: v, orig: offset)
+            }
+        case .wall:
+            let s = snap(p)
+            drag = .drawWall(from: s, to: s)
+        default:
+            guard let kind = editor.tool.itemKind else { return }
+            var item = Item.make(kind)
+            if kind.onWall {
+                guard let w = plan.walls.min(by: { $0.project(p).dist < $1.project(p).dist }),
+                      w.project(p).dist < w.thickness / 2 + cm(30) else { NSSound.beep(); return }
+                let pr = w.project(p)
+                item.wallID = w.id
+                item.t = clampT((pr.t / 5).rounded() * 5, item: item, wall: w)
+                // côté du mur où on a cliqué
+                let d = p - w.point(at: pr.t)
+                item.side = (d.x * w.normal.x + d.y * w.normal.y) >= 0 ? 1 : -1
+            } else {
+                item.pos = snap(p)
+                item.elevation = max(plan.wallHeight - 20, 10)
+            }
+            editor.edit { $0.items.append(item) }
+            editor.selection = .item(item.id)
+            drag = .moveItem(id: item.id)
+        }
+        needsDisplay = true
+    }
+
+    private func clampT(_ t: Double, item: Item, wall: Wall) -> Double {
+        let half = item.kind.isOpening ? item.width / 2 : 0
+        return min(max(t, half), max(wall.length - half, half))
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        let v = convert(event.locationInWindow, from: nil)
+        let p = toPlan(v)
+        let shift = event.modifierFlags.contains(.shift)
+        switch drag {
+        case .none: return
+        case let .pan(start, orig):
+            offset = CGPoint(x: orig.x + v.x - start.x, y: orig.y + v.y - start.y)
+        case let .drawWall(from, _):
+            let to = straighten(from: from, to: snap(p), force: shift)
+            drag = .drawWall(from: from, to: to)
+        case let .moveEnd(linked):
+            let ids = Set(linked.map(\.0))
+            let target = snap(p, excluding: ids)
+            editor.edit(undoable: false) { plan in
+                for (id, isA) in linked {
+                    guard let k = plan.walls.firstIndex(where: { $0.id == id }) else { continue }
+                    if isA { plan.walls[k].a = target } else { plan.walls[k].b = target }
+                }
+                self.reclamp(&plan)
+            }
+        case let .moveWall(id, start, a, b, linked):
+            var d = p - start
+            d = Pt(x: (d.x / 5).rounded() * 5, y: (d.y / 5).rounded() * 5)
+            editor.edit(undoable: false) { plan in
+                if let k = plan.walls.firstIndex(where: { $0.id == id }) { plan.walls[k].a = a + d; plan.walls[k].b = b + d }
+                for (oid, isA, orig) in linked {
+                    guard let k = plan.walls.firstIndex(where: { $0.id == oid }) else { continue }
+                    if isA { plan.walls[k].a = orig + d } else { plan.walls[k].b = orig + d }
+                }
+                self.reclamp(&plan)
+            }
+        case let .moveItem(id):
+            editor.edit(undoable: false) { plan in
+                guard let k = plan.items.firstIndex(where: { $0.id == id }) else { return }
+                var it = plan.items[k]
+                if it.kind.onWall {
+                    // on peut changer de mur en glissant
+                    if let w = plan.walls.min(by: { $0.project(p).dist < $1.project(p).dist }) {
+                        let pr = w.project(p)
+                        it.wallID = w.id
+                        it.t = self.clampT((pr.t / 5).rounded() * 5, item: it, wall: w)
+                        if !it.kind.isOpening {
+                            let dd = p - w.point(at: pr.t)
+                            if pr.dist > w.thickness / 2 { it.side = (dd.x * w.normal.x + dd.y * w.normal.y) >= 0 ? 1 : -1 }
+                        }
+                    }
+                } else {
+                    it.pos = self.snap(p)
+                }
+                plan.items[k] = it
+            }
+        }
+        needsDisplay = true
+    }
+
+    /// Garde les portes et fenêtres dans leur mur quand le mur change de longueur.
+    private func reclamp(_ plan: inout Plan) {
+        for k in plan.items.indices {
+            guard let w = plan.wall(plan.items[k].wallID) else { continue }
+            plan.items[k].t = clampT(plan.items[k].t, item: plan.items[k], wall: w)
+        }
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        if case let .drawWall(from, to) = drag, from.dist(to) >= 5, let plan = editor.plan {
+            let w = Wall(a: from, b: to, thickness: plan.type.defaultThickness, height: plan.walls.last?.height ?? plan.type.defaultHeight)
+            editor.edit { $0.walls.append(w) }
+            editor.selection = .wall(w.id)
+        }
+        drag = .none
+        needsDisplay = true
+    }
+
+    override func scrollWheel(with event: NSEvent) {
+        if event.modifierFlags.contains(.command) || !event.hasPreciseScrollingDeltas {
+            let f = pow(1.0015, event.scrollingDeltaY * (event.hasPreciseScrollingDeltas ? 1 : 10))
+            zoom(by: f, around: convert(event.locationInWindow, from: nil))
+        } else {
+            offset.x += event.scrollingDeltaX
+            offset.y += event.scrollingDeltaY
+            needsDisplay = true
+        }
+    }
+
+    override func magnify(with event: NSEvent) {
+        zoom(by: 1 + event.magnification, around: convert(event.locationInWindow, from: nil))
+    }
+
+    override func keyDown(with event: NSEvent) {
+        switch event.keyCode {
+        case 51, 117: editor.deleteSelection()          // Effacer / Suppr
+        case 53: editor.tool = .select; editor.selection = nil; drag = .none  // Échap
+        default:
+            switch event.charactersIgnoringModifiers {
+            case "v": editor.tool = .select
+            case "m": editor.tool = .wall
+            case "p": editor.tool = .door
+            case "f": editor.tool = .window
+            case "e": editor.tool = .outlet
+            case "i": editor.tool = .lightSwitch
+            case "l": editor.tool = .lamp
+            case "+", "=": zoom(by: 1.25)
+            case "-": zoom(by: 0.8)
+            default: super.keyDown(with: event)
+            }
+        }
+        needsDisplay = true
+    }
+
+    override func resetCursorRects() {
+        addCursorRect(bounds, cursor: editor.tool == .select ? .arrow : .crosshair)
+    }
+}

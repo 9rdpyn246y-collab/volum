@@ -1,0 +1,170 @@
+// Scene3D — transforme un plan en scène 3D (SceneKit) : sol, murs percés de portes et fenêtres, prises, interrupteurs, lampes.
+// Le plan est en cm (x à droite, y vers le bas) ; la scène est en mètres (x à droite, y en haut, z vers nous).
+import Cocoa
+import SceneKit
+
+enum Scene3D {
+    private static func m(_ cm: Double) -> CGFloat { CGFloat(cm / 100) }
+
+    private static func material(_ color: NSColor, roughness: CGFloat = 0.8, transparency: CGFloat = 1) -> SCNMaterial {
+        let mat = SCNMaterial()
+        mat.lightingModel = .physicallyBased
+        mat.diffuse.contents = color
+        mat.roughness.contents = roughness
+        mat.metalness.contents = 0
+        mat.transparency = transparency
+        if transparency < 1 { mat.isDoubleSided = true; mat.blendMode = .alpha }
+        return mat
+    }
+
+    static func build(_ plan: Plan) -> SCNScene {
+        let scene = SCNScene()
+        scene.background.contents = NSColor(calibratedRed: 0.06, green: 0.08, blue: 0.12, alpha: 1)
+        let root = scene.rootNode
+        let outdoor = plan.type == .exterieur
+
+        let wallMat = material(outdoor ? NSColor(white: 0.78, alpha: 1) : NSColor(calibratedRed: 0.93, green: 0.92, blue: 0.89, alpha: 1))
+        let doorMat = material(NSColor(calibratedRed: 0.55, green: 0.38, blue: 0.24, alpha: 1), roughness: 0.6)
+        let glassMat = material(NSColor(calibratedRed: 0.62, green: 0.80, blue: 1.0, alpha: 1), roughness: 0.05, transparency: 0.35)
+        let frameMat = material(NSColor(white: 0.97, alpha: 1), roughness: 0.4)
+        let plasticMat = material(NSColor(white: 0.98, alpha: 1), roughness: 0.3)
+
+        // sol
+        let b = plan.bounds ?? (Pt(x: 0, y: 0), Pt(x: 400, y: 400))
+        let margin = outdoor ? 300.0 : 0.0
+        let fw = max(b.max.x - b.min.x, 100) + margin * 2, fd = max(b.max.y - b.min.y, 100) + margin * 2
+        let floor = SCNBox(width: m(fw), height: 0.02, length: m(fd), chamferRadius: 0)
+        floor.firstMaterial = material(outdoor ? NSColor(calibratedRed: 0.36, green: 0.55, blue: 0.30, alpha: 1)
+                                                : NSColor(calibratedRed: 0.62, green: 0.48, blue: 0.34, alpha: 1), roughness: 0.7)
+        let floorNode = SCNNode(geometry: floor)
+        floorNode.position = SCNVector3(m((b.min.x + b.max.x) / 2), -0.01, m((b.min.y + b.max.y) / 2))
+        root.addChildNode(floorNode)
+
+        // murs
+        for w in plan.walls where w.length > 0.5 {
+            let node = SCNNode()
+            node.position = SCNVector3(m(w.a.x), 0, m(w.a.y))
+            node.eulerAngles.y = CGFloat(-atan2(w.b.y - w.a.y, w.b.x - w.a.x))
+            root.addChildNode(node)
+            let L = w.length, H = w.height, T = w.thickness
+
+            func box(_ x0: Double, _ x1: Double, _ y0: Double, _ y1: Double, _ mat: SCNMaterial, depth: Double? = nil, z: Double = 0) {
+                guard x1 - x0 > 0.1, y1 - y0 > 0.1 else { return }
+                let g = SCNBox(width: m(x1 - x0), height: m(y1 - y0), length: m(depth ?? T), chamferRadius: 0)
+                g.firstMaterial = mat
+                let n = SCNNode(geometry: g)
+                n.position = SCNVector3(m((x0 + x1) / 2), m((y0 + y1) / 2), m(z))
+                node.addChildNode(n)
+            }
+
+            // on découpe le mur autour des ouvertures (portes, fenêtres)
+            let openings = plan.items.filter { $0.wallID == w.id && $0.kind.isOpening }
+                .map { o -> (Double, Double, Item) in (max(o.t - o.width / 2, 0), min(o.t + o.width / 2, L), o) }
+                .sorted { $0.0 < $1.0 }
+            var x = -T / 2   // le mur déborde de la moitié de son épaisseur à chaque bout, pour fermer les angles
+            for (s, e, o) in openings where e > x {
+                box(x, s, 0, H, wallMat)
+                let top = min(o.elevation + o.height, H)
+                box(s, e, 0, max(o.elevation, 0), wallMat)   // allège sous la fenêtre
+                box(s, e, top, H, wallMat)                   // linteau au-dessus
+                if o.kind == .door {
+                    box(s + 1, e - 1, o.elevation, top - 0.5, doorMat, depth: 4, z: 0)
+                    let knob = SCNSphere(radius: 0.03); knob.firstMaterial = frameMat
+                    for side in [-1.0, 1.0] {
+                        let k = SCNNode(geometry: knob)
+                        k.position = SCNVector3(m(e - 10), m(o.elevation + 100), m(side * 3))
+                        node.addChildNode(k)
+                    }
+                } else {
+                    box(s, e, o.elevation, top, glassMat, depth: 2)
+                    // cadre
+                    box(s, e, o.elevation, o.elevation + 4, frameMat, depth: 6)
+                    box(s, e, top - 4, top, frameMat, depth: 6)
+                    box(s, s + 4, o.elevation, top, frameMat, depth: 6)
+                    box(e - 4, e, o.elevation, top, frameMat, depth: 6)
+                    box((s + e) / 2 - 2, (s + e) / 2 + 2, o.elevation, top, frameMat, depth: 6)
+                }
+                x = e
+            }
+            box(x, L + T / 2, 0, H, wallMat)
+
+            // prises et interrupteurs collés au mur
+            for i in plan.items where i.wallID == w.id && !i.kind.isOpening {
+                let z = -i.side * (T / 2 + 0.6)   // la normale « gauche » du plan correspond à −z dans le repère du mur
+                let plate = SCNBox(width: m(i.width), height: m(i.height), length: 0.012, chamferRadius: 0.004)
+                plate.firstMaterial = plasticMat
+                let n = SCNNode(geometry: plate)
+                n.position = SCNVector3(m(i.t), m(i.elevation), m(z))
+                node.addChildNode(n)
+                if i.kind == .outlet {
+                    for dx in [-1.2, 1.2] {
+                        let hole = SCNCylinder(radius: 0.003, height: 0.004)
+                        hole.firstMaterial = material(NSColor(white: 0.2, alpha: 1))
+                        let h = SCNNode(geometry: hole)
+                        h.eulerAngles.x = .pi / 2
+                        h.position = SCNVector3(m(i.t + dx), m(i.elevation), m(z - i.side * 0.6))
+                        node.addChildNode(h)
+                    }
+                } else {
+                    let key = SCNBox(width: m(i.width * 0.6), height: m(i.height * 0.6), length: 0.006, chamferRadius: 0.002)
+                    key.firstMaterial = frameMat
+                    let k = SCNNode(geometry: key)
+                    k.position = SCNVector3(m(i.t), m(i.elevation), m(z - i.side * 0.8))
+                    node.addChildNode(k)
+                }
+            }
+        }
+
+        // lampes : une boule lumineuse et une vraie lumière
+        for i in plan.items where i.kind == .lamp {
+            let bulb = SCNSphere(radius: m(i.width / 2))
+            let mat = material(NSColor(calibratedRed: 1, green: 0.95, blue: 0.8, alpha: 1))
+            mat.emission.contents = NSColor(calibratedRed: 1, green: 0.9, blue: 0.65, alpha: 1)
+            bulb.firstMaterial = mat
+            let n = SCNNode(geometry: bulb)
+            n.position = SCNVector3(m(i.pos.x), m(i.elevation), m(i.pos.y))
+            let light = SCNLight()
+            light.type = .omni
+            light.color = NSColor(calibratedRed: 1, green: 0.88, blue: 0.7, alpha: 1)
+            light.intensity = 900
+            light.attenuationStartDistance = 0.5
+            light.attenuationEndDistance = 8
+            n.light = light
+            root.addChildNode(n)
+            // fil jusqu'au plafond
+            let ceiling = plan.wallHeight
+            if ceiling > i.elevation + 2 {
+                let wire = SCNCylinder(radius: 0.004, height: m(ceiling - i.elevation))
+                wire.firstMaterial = material(NSColor(white: 0.15, alpha: 1))
+                let wn = SCNNode(geometry: wire)
+                wn.position = SCNVector3(m(i.pos.x), m((ceiling + i.elevation) / 2), m(i.pos.y))
+                root.addChildNode(wn)
+            }
+        }
+
+        // lumière générale
+        let amb = SCNNode(); amb.light = SCNLight(); amb.light?.type = .ambient
+        amb.light?.intensity = 350; amb.light?.color = NSColor(white: 0.9, alpha: 1)
+        root.addChildNode(amb)
+        let sun = SCNNode(); sun.light = SCNLight(); sun.light?.type = .directional
+        sun.light?.intensity = 700; sun.light?.castsShadow = true
+        sun.light?.shadowMode = .deferred; sun.light?.shadowColor = NSColor(white: 0, alpha: 0.4)
+        sun.eulerAngles = SCNVector3(-CGFloat.pi / 3, CGFloat.pi / 5, 0)
+        root.addChildNode(sun)
+
+        // caméra : en hauteur, en biais, qui regarde le centre de la pièce
+        let center = SCNVector3(m((b.min.x + b.max.x) / 2), m(plan.wallHeight / 3), m((b.min.y + b.max.y) / 2))
+        let size = m(max(b.max.x - b.min.x, b.max.y - b.min.y, 200))
+        let cam = SCNNode()
+        cam.camera = SCNCamera()
+        cam.camera?.fieldOfView = 50
+        cam.camera?.zNear = 0.05
+        cam.camera?.zFar = 500
+        cam.camera?.wantsHDR = false
+        cam.position = SCNVector3(center.x + size * 0.55, center.y + size * 1.1, center.z + size * 1.15)
+        cam.look(at: center)
+        cam.name = "camera"
+        root.addChildNode(cam)
+        return scene
+    }
+}

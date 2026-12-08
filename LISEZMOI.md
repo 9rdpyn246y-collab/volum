@@ -1,0 +1,57 @@
+# Volum
+
+Volum sert à faire le plan d'une pièce, d'une maison ou d'un extérieur, avec les cotes, puis à le voir en 3D.
+
+## Installer sur ton Mac
+
+Colle cette ligne dans le Terminal :
+
+```
+bash ~/Downloads/Volum/build.sh
+```
+
+Volum se construit, s'installe dans Applications et s'ouvre. La première fois, si le Mac le demande, installe les outils de développement Apple puis relance la ligne.
+
+## Utiliser Volum
+
+1. Choisis un type de plan : une pièce, maison complète ou extérieur. Une pièce de 350 × 300 cm est posée pour commencer.
+2. Clique sur un mur pour taper sa longueur, sa hauteur et son épaisseur à droite. Tire un bout pour l'allonger : les murs accrochés suivent.
+3. Pour une autre forme : outil **Mur**, clique-glisse. Maj garde le mur bien droit.
+4. Pose les **portes**, **fenêtres**, **prises**, **interrupteurs** (en cliquant sur un mur) et les **lampes** (n'importe où au plafond). Règle leurs mesures à droite.
+5. Clique sur **Vue 3D** (⌘2) et fais tourner la pièce à la souris. ⌘1 pour revenir au plan.
+6. Pour faire pièce par pièce : le bouton **+** en bas à gauche ajoute un plan. Double-clique sur un nom pour le renommer.
+
+## Raccourcis
+
+| Touche | Action |
+|---|---|
+| V | Sélection |
+| M | Mur |
+| P | Porte |
+| F | Fenêtre |
+| E | Prise |
+| I | Interrupteur |
+| L | Lampe |
+| Effacer | Supprimer l'élément choisi |
+| Échap | Revenir à la sélection |
+| ⌘Z / ⇧⌘Z | Annuler / rétablir |
+| ⌘1 / ⌘2 | Plan 2D / vue 3D |
+| ⌘0 | Recentrer |
+| ⌘S / ⌘O | Exporter / ouvrir un projet |
+| ⌘E | Exporter une image |
+| ⌘⌃F | Plein écran |
+
+Tes plans sont gardés automatiquement.
+
+## Partager (.dmg)
+
+```
+bash ~/Downloads/Volum/make-dmg.sh
+```
+
+Le fichier arrive dans le dossier « Marc APP » du Bureau. Celui qui le reçoit fait, la première fois : clic droit sur Volum → Ouvrir → Ouvrir.
+
+## Mises à jour
+
+Volum vérifie tout seul au lancement, ou via le menu Volum → « Rechercher des mises à jour… ».
+Pour publier une version : augmenter le numéro dans `Info.plist`, ajouter la section dans `CHANGELOG.md`, envoyer sur `main`. GitHub fabrique le .dmg et publie la Release.

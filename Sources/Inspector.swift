@@ -1,0 +1,232 @@
+// Inspector — le panneau de droite : les mesures de ce qui est sélectionné, à taper au clavier.
+import Cocoa
+
+/// Un champ numérique qui appelle une fonction quand on valide (Entrée ou en quittant le champ).
+final class NumberField: NSTextField, NSTextFieldDelegate {
+    var onCommit: ((Double) -> Void)?
+    convenience init(_ value: Double, onCommit: @escaping (Double) -> Void) {
+        self.init(frame: .zero)
+        self.onCommit = onCommit
+        stringValue = NumberField.text(value)
+        alignment = .right
+        font = .monospacedDigitSystemFont(ofSize: 12, weight: .regular)
+        bezelStyle = .roundedBezel
+        target = self
+        action = #selector(commit)
+        delegate = self
+        translatesAutoresizingMaskIntoConstraints = false
+        widthAnchor.constraint(equalToConstant: 80).isActive = true
+    }
+    static func text(_ v: Double) -> String {
+        let r = (v * 10).rounded() / 10
+        return r == r.rounded() ? String(Int(r)) : String(format: "%.1f", r)
+    }
+    @objc func commit() {
+        let s = stringValue.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)
+        if let v = Double(s) { onCommit?(v) }
+    }
+    func controlTextDidEndEditing(_ obj: Notification) { commit() }
+}
+
+/// Bouton qui appelle une fonction.
+final class ActionButton: NSButton {
+    var handler: (() -> Void)?
+    convenience init(_ title: String, symbol: String? = nil, _ handler: @escaping () -> Void) {
+        self.init(frame: .zero)
+        self.title = title
+        self.handler = handler
+        bezelStyle = .rounded
+        if let s = symbol, let img = NSImage(systemSymbolName: s, accessibilityDescription: title) {
+            image = img; imagePosition = title.isEmpty ? .imageOnly : .imageLeading
+        }
+        target = self
+        action = #selector(fire)
+    }
+    @objc func fire() { handler?() }
+}
+
+final class Inspector: NSView {
+    private let editor = Editor.shared
+    private let stack = NSStackView()
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.backgroundColor = Palette.panel.cgColor
+        stack.orientation = .vertical
+        stack.alignment = .leading
+        stack.spacing = 10
+        stack.edgeInsets = NSEdgeInsets(top: 16, left: 14, bottom: 16, right: 14)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ])
+        reload()
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) non utilisé") }
+
+    private func title(_ s: String) -> NSTextField {
+        let l = NSTextField(labelWithString: s)
+        l.font = .systemFont(ofSize: 15, weight: .bold)
+        l.textColor = .white
+        return l
+    }
+    private func note(_ s: String) -> NSTextField {
+        let l = NSTextField(wrappingLabelWithString: s)
+        l.font = .systemFont(ofSize: 11)
+        l.textColor = Palette.dim
+        l.preferredMaxLayoutWidth = 220
+        return l
+    }
+    private func row(_ label: String, _ value: Double, unit: String = "cm", _ commit: @escaping (Double) -> Void) -> NSView {
+        let l = NSTextField(labelWithString: label)
+        l.textColor = Palette.text
+        l.font = .systemFont(ofSize: 12)
+        l.translatesAutoresizingMaskIntoConstraints = false
+        l.widthAnchor.constraint(equalToConstant: 112).isActive = true
+        let f = NumberField(value, onCommit: commit)
+        let u = NSTextField(labelWithString: unit)
+        u.textColor = Palette.dim
+        u.font = .systemFont(ofSize: 11)
+        let h = NSStackView(views: [l, f, u])
+        h.spacing = 6
+        return h
+    }
+    private func separator() -> NSView {
+        let b = NSBox(); b.boxType = .separator
+        b.translatesAutoresizingMaskIntoConstraints = false
+        b.widthAnchor.constraint(equalToConstant: 220).isActive = true
+        return b
+    }
+
+    func reload() {
+        stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        guard let plan = editor.plan else {
+            stack.addArrangedSubview(title("Bienvenue"))
+            stack.addArrangedSubview(note("Choisis un type de plan au milieu pour commencer."))
+            return
+        }
+        switch editor.selection {
+        case .wall(let id)?:
+            guard let w = plan.wall(id) else { break }
+            stack.addArrangedSubview(title("Mur"))
+            stack.addArrangedSubview(row("Longueur", w.length) { v in
+                guard v > 1 else { return }
+                self.editor.edit { p in
+                    guard let k = p.walls.firstIndex(where: { $0.id == id }) else { return }
+                    let old = p.walls[k].b
+                    let nb = p.walls[k].a + p.walls[k].dir * v
+                    p.walls[k].b = nb
+                    // les murs accrochés au bout suivent
+                    for j in p.walls.indices where j != k {
+                        if p.walls[j].a.dist(old) < 0.5 { p.walls[j].a = nb }
+                        if p.walls[j].b.dist(old) < 0.5 { p.walls[j].b = nb }
+                    }
+                }
+            })
+            stack.addArrangedSubview(row("Hauteur", w.height) { v in
+                guard v > 1 else { return }
+                self.editor.edit { p in if let k = p.walls.firstIndex(where: { $0.id == id }) { p.walls[k].height = v } }
+            })
+            stack.addArrangedSubview(row("Épaisseur", w.thickness) { v in
+                guard v > 0.5 else { return }
+                self.editor.edit { p in if let k = p.walls.firstIndex(where: { $0.id == id }) { p.walls[k].thickness = v } }
+            })
+            let deg = atan2(-(w.b.y - w.a.y), w.b.x - w.a.x) * 180 / .pi
+            stack.addArrangedSubview(row("Angle", (deg + 360).truncatingRemainder(dividingBy: 360), unit: "°") { v in
+                self.editor.edit { p in
+                    guard let k = p.walls.firstIndex(where: { $0.id == id }) else { return }
+                    let r = v * .pi / 180, L = p.walls[k].length
+                    p.walls[k].b = p.walls[k].a + Pt(x: cos(r) * L, y: -sin(r) * L)
+                }
+            })
+            stack.addArrangedSubview(ActionButton("Hauteur pour tous les murs", symbol: "arrow.up.and.down") {
+                self.editor.edit { p in for k in p.walls.indices { p.walls[k].height = w.height } }
+            })
+            stack.addArrangedSubview(separator())
+            stack.addArrangedSubview(ActionButton("Supprimer le mur", symbol: "trash") { self.editor.deleteSelection() })
+            stack.addArrangedSubview(note("Tire un bout du mur pour l'allonger, ou le milieu pour le déplacer. Les murs accrochés suivent."))
+
+        case .item(let id)?:
+            guard let it = plan.items.first(where: { $0.id == id }) else { break }
+            stack.addArrangedSubview(title(it.kind.label))
+            func apply(_ change: (inout Item) -> Void) {
+                self.editor.edit { p in
+                    guard let k = p.items.firstIndex(where: { $0.id == id }) else { return }
+                    var x = p.items[k]; change(&x)
+                    if let w = p.wall(x.wallID) {
+                        let half = x.kind.isOpening ? x.width / 2 : 0
+                        x.t = min(max(x.t, half), max(w.length - half, half))
+                    }
+                    p.items[k] = x
+                }
+            }
+            switch it.kind {
+            case .door, .window:
+                stack.addArrangedSubview(row("Largeur", it.width) { v in guard v > 5 else { return }; apply { $0.width = v } })
+                stack.addArrangedSubview(row("Hauteur", it.height) { v in guard v > 5 else { return }; apply { $0.height = v } })
+                if it.kind == .window {
+                    stack.addArrangedSubview(row("Hauteur du sol", it.elevation) { v in apply { $0.elevation = max(v, 0) } })
+                }
+            case .outlet, .lightSwitch:
+                stack.addArrangedSubview(row("Hauteur du sol", it.elevation) { v in apply { $0.elevation = max(v, 0) } })
+            case .lamp:
+                stack.addArrangedSubview(row("Hauteur du sol", it.elevation) { v in apply { $0.elevation = max(v, 0) } })
+                stack.addArrangedSubview(row("Diamètre", it.width) { v in guard v > 2 else { return }; apply { $0.width = v } })
+            }
+            if let w = plan.wall(it.wallID) {
+                let start = it.t - (it.kind.isOpening ? it.width / 2 : 0)
+                stack.addArrangedSubview(row(it.kind.isOpening ? "Depuis le début du mur" : "Position sur le mur", start) { v in
+                    apply { $0.t = v + ($0.kind.isOpening ? $0.width / 2 : 0) }
+                })
+                stack.addArrangedSubview(note("Mur de \(NumberField.text(w.length)) cm."))
+                stack.addArrangedSubview(ActionButton(it.kind == .door ? "Inverser l'ouverture" : "Changer de côté", symbol: "arrow.left.arrow.right") {
+                    self.editor.edit { p in if let k = p.items.firstIndex(where: { $0.id == id }) { p.items[k].side *= -1 } }
+                })
+            } else {
+                stack.addArrangedSubview(row("Position X", it.pos.x) { v in apply { $0.pos.x = v } })
+                stack.addArrangedSubview(row("Position Y", it.pos.y) { v in apply { $0.pos.y = v } })
+            }
+            stack.addArrangedSubview(separator())
+            stack.addArrangedSubview(ActionButton("Supprimer", symbol: "trash") { self.editor.deleteSelection() })
+
+        case nil:
+            stack.addArrangedSubview(title(plan.name))
+            stack.addArrangedSubview(note(plan.type.label + " · \(plan.walls.count) murs · \(plan.items.count) éléments"))
+            stack.addArrangedSubview(separator())
+            let rect = NSTextField(labelWithString: "Pièce rectangulaire")
+            rect.font = .systemFont(ofSize: 12, weight: .semibold); rect.textColor = .white
+            stack.addArrangedSubview(rect)
+            var w = 350.0, d = 300.0
+            stack.addArrangedSubview(row("Largeur", w) { w = $0 })
+            stack.addArrangedSubview(row("Longueur", d) { d = $0 })
+            stack.addArrangedSubview(ActionButton("Ajouter cette pièce", symbol: "plus.square") {
+                self.window?.makeFirstResponder(nil)   // valide le champ en cours
+                guard w > 10, d > 10 else { return }
+                self.editor.edit { p in
+                    let x = (p.bounds?.max.x).map { $0 + 50 } ?? 0
+                    p.addRectangle(width: w, depth: d, origin: Pt(x: x, y: 0))
+                }
+                NotificationCenter.default.post(name: .volumFit, object: nil)
+            })
+            stack.addArrangedSubview(separator())
+            stack.addArrangedSubview(row("Hauteur des murs", plan.wallHeight) { v in
+                guard v > 1 else { return }
+                self.editor.edit { p in for k in p.walls.indices { p.walls[k].height = v } }
+            })
+            stack.addArrangedSubview(separator())
+            stack.addArrangedSubview(note("""
+            Raccourcis : V sélection · M mur · P porte · F fenêtre · E prise · I interrupteur · L lampe.
+            Mur : clique-glisse. Maj = bien droit. Effacer = supprimer. ⌘Z = annuler.
+            Molette ou deux doigts = se déplacer ; pincer ou ⌘ + molette = zoomer.
+            """))
+        }
+    }
+}
+
+extension Notification.Name {
+    static let volumFit = Notification.Name("VolumFit")
+}
