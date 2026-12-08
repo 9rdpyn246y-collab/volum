@@ -182,8 +182,12 @@ enum ScanImport {
         guard let scene = try? SCNScene(url: url, options: [.convertToYUp: true]) else {
             return (nil, "Je n'arrive pas à ouvrir ce fichier. Exporte-le en USDZ depuis l'app de scan.")
         }
-        let name = url.deletingPathExtension().lastPathComponent
-        return build(boxes(in: scene), name: name.isEmpty ? Editor.shared.nextName(for: type) : name, type: type)
+        var name = url.deletingPathExtension().lastPathComponent
+        if name.isEmpty || name.lowercased().hasPrefix("untitled") { name = Editor.shared.nextName(for: type) }
+        let b = boxes(in: scene)
+        if b.contains(where: { $0.category == "wall" }) { return build(b, name: name, type: type) }
+        // Pas de murs nommés : c'est un maillage (ex. 3D Scanner App) → on retrouve la pièce dans les points.
+        return MeshRoom.build(MeshRoom.vertices(scene), name: name, type: type)
     }
 
     /// Petit scan de test (pièce 4 × 3 m, une porte, une fenêtre, un lit), écrit en USDA comme RoomPlan.
