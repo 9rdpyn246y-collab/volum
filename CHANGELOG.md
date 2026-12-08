@@ -1,5 +1,8 @@
 # Journal des versions
 
+## v1.5.7 — 2026-12-08
+- Changé : en vue 3D, le panneau de droite se range tout seul pour laisser toute la place à la 3D. Il revient en Plan 2D. Le panneau Claude reste affiché si tu l'as ouvert.
+
 ## v1.5.6 — 2026-12-08
 - Ajouté : masquer une cote. Clic droit sur la cote (ou sur le mur) → « Masquer cette cote ».
 - Ajouté : masquer ou afficher toutes les cotes d'un coup (Présentation → Afficher les cotes, ⇧⌘D). Le réglage est gardé.

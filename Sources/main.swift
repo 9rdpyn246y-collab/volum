@@ -717,10 +717,17 @@ final class MainController: NSObject, NSToolbarDelegate {
     @objc func toggleClaude() {
         showingClaude.toggle()
         claudeButton.state = showingClaude ? .on : .off
-        claudePanel.isHidden = !showingClaude
-        inspector.isHidden = showingClaude
-        rightWidth.constant = showingClaude ? 330 : 250
+        updateRightPanel()
         if showingClaude { claudePanel.planChanged() }
+    }
+
+    /// Panneau de droite : Claude s'il est ouvert, sinon l'inspecteur, sauf en vue 3D (toute la place pour la 3D).
+    func updateRightPanel() {
+        claudePanel.isHidden = !showingClaude
+        inspector.isHidden = showingClaude || showing3D
+        let visible = showingClaude || !showing3D
+        right.isHidden = !visible
+        rightWidth.constant = showingClaude ? 330 : (visible ? 250 : 0)
     }
 
     /// Le menu des meubles, rangé par pièce.
@@ -814,6 +821,7 @@ final class MainController: NSObject, NSToolbarDelegate {
         showing3D = on
         modePicker.selectedSegment = on ? 1 : 0
         if on { scnView.scene = nil; rebuild3D() }
+        updateRightPanel()
         refreshVisibility()
         root.window?.makeFirstResponder(on ? scnView : canvas)
     }
@@ -906,6 +914,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
         }
         step("3D") { self.main.set3D(true) }
+        step("3D panneau") { assert(self.main.right.isHidden) }
         step("3D sélection") { ed.selection = nil; self.main.rebuild3D() }
         step("2D") { self.main.set3D(false) }
         step("Claude") { self.main.toggleClaude() }
