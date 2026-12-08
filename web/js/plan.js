@@ -6,6 +6,7 @@ import {
 } from './model.js';
 import * as Cat from './catalog.js';
 import { editor } from './editor.js';
+import { checkNorms, usageOf, USAGES, isSpot } from './norms.js';
 
 export const PAL = {
   accent: '#3B82F5', accentLight: '#94C4FC', electric: '#D98C05', sheet: '#FFFFFF',
@@ -167,6 +168,9 @@ export class PlanCanvas {
         return;
       }
       this.move(pos(e), e);
+      const v = pos(e), mark = (this.normMarks || []).find((n) => Math.abs(n.v.x - v.x) < 11 && Math.abs(n.v.y - v.y) < 11);
+      const tip = mark ? mark.text : '';
+      if (cv.title !== tip) cv.title = tip;
     });
     const up = (e) => {
       this.pointers.delete(e.pointerId);
@@ -404,9 +408,32 @@ export class PlanCanvas {
         if (r.axisArea * this.scale * this.scale < 4000) continue;
         if (plan.items.some((i) => i.kind === 'lamp' && dist(this.toView(i.pos), c) < 30)) c.y += 34;
         g.font = '600 13px ui-sans-serif, -apple-system, "Segoe UI", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        const us = usageOf(r, plan, rooms.length);
+        if (!(us.guessed && us.u === 'autre')) {
+          g.font = '600 11px ui-sans-serif, -apple-system, "Segoe UI", sans-serif'; g.fillStyle = PAL.accent;
+          g.fillText(USAGES[us.u].label.toUpperCase(), c.x, c.y + 25);
+          g.font = '600 13px ui-sans-serif, -apple-system, "Segoe UI", sans-serif';
+        }
         g.fillStyle = PAL.text; g.fillText(fmtArea(r.area), c.x, c.y - 7);
         g.font = '11px ui-sans-serif, -apple-system, "Segoe UI", sans-serif'; g.fillStyle = PAL.dim;
         g.fillText('périmètre ' + (r.perimeter / 100).toFixed(2).replace('.', ',') + ' m', c.x, c.y + 9);
+      }
+    }
+
+    // alertes de la norme NF C 15-100
+    this.normMarks = [];
+    if (editor.showNorms !== false) {
+      const placed = [];
+      for (const n of checkNorms(plan)) {
+        if (n.level < 1 || !n.at) continue;
+        const v = this.toView(n.at); v.x += 24; v.y -= 30;
+        while (placed.some((q) => dist(q, v) < 16)) v.x += 18;
+        placed.push({ ...v });
+        g.beginPath(); g.moveTo(v.x, v.y - 8); g.lineTo(v.x + 8, v.y + 6); g.lineTo(v.x - 8, v.y + 6); g.closePath();
+        g.fillStyle = n.level === 2 ? '#E5484D' : '#F59E0B'; g.fill();
+        g.fillStyle = '#fff'; g.font = '900 10px ui-sans-serif, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+        g.fillText('!', v.x, v.y + 1);
+        this.normMarks.push({ v, text: n.text });
       }
     }
 
@@ -520,6 +547,13 @@ export class PlanCanvas {
   drawItem(i, plan) {
     const g = this.g, sel = editor.sel?.id === i.id, col = sel ? PAL.accent : PAL.electric;
     if (ITEM_KINDS[i.kind].opening) return;
+    if (isSpot(i)) {
+      const v = this.toView(i.pos);
+      g.beginPath(); g.arc(v.x, v.y, 5, 0, Math.PI * 2); g.fillStyle = rgba(PAL.electric, 0.25); g.fill();
+      g.strokeStyle = col; g.lineWidth = 1.5; g.stroke();
+      g.beginPath(); g.arc(v.x, v.y, 1.8, 0, Math.PI * 2); g.fillStyle = col; g.fill();
+      return;
+    }
     if (i.kind === 'lamp') {
       const v = this.toView(i.pos), r = 9;
       g.beginPath(); g.arc(v.x, v.y, r, 0, Math.PI * 2); g.fillStyle = rgba(PAL.electric, 0.18); g.fill();

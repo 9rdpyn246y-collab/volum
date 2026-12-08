@@ -9,7 +9,6 @@ Chaque version arrive par la mise à jour automatique.
 - Pas encore dans le web (à rattraper) : Claude dans Volum, plan depuis des photos, scan iPhone (USDZ et All Data), export PDF, mes objets (image + lien), vraies couleurs depuis les photos.
 
 ## En cours
-- [ ] **PRIORITÉ (v1.10)** — Normes de dessin des plans : symboles et placements selon la NF C 15-100 (prises, interrupteurs, points lumineux, hauteurs, nombre minimum par pièce, volumes de la salle de bain), vérification du plan avec alertes, pour que la 3D soit juste. Ajouter les spots (encastrés) comme type de lampe.
 - [ ] v1.11 — Visite 3D à la première personne ; rendu plus réaliste (ombres, lumière selon l'heure).
 - [ ] v1.12 — Versions du plan (avant / après travaux) ; règle, alignements et angles à 90°.
 - [ ] v1.13 — Plan électrique : circuits, lien interrupteurs ↔ lampes.
@@ -20,6 +19,7 @@ Chaque version arrive par la mise à jour automatique.
 - Liste de courses / devis (choix de Marc, 2026-12-08).
 
 ## Fait
+- [x] Norme NF C 15-100 : vérification par pièce, alertes sur le plan, « Compléter selon la norme », type de pièce, spots encastrés (v1.10, Mac + web)
 - [x] Export PDF avec choix du contenu ; import du zip « All Data » (toutes les pièces) ; scans maillage (v1.8.1 à v1.9)
 - [x] Mes objets (image + lien produit), .volumobjet, projet .volum avec mode dégradé, vraies couleurs depuis photos (v1.8)
 - [x] Plan depuis un scan iPhone (USDZ RoomPlan, ex. 3D Scanner App) (v1.7)

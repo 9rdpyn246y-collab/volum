@@ -1,5 +1,13 @@
 # Journal des versions
 
+## v1.10 — 2026-12-08
+- Nouveau : la norme électrique NF C 15-100 dans le plan. Volum vérifie chaque pièce : nombre minimum de prises (chambre 3, séjour 5 à 7 selon la surface, cuisine 6, salle de bain 1…), point lumineux au plafond, interrupteur à côté de chaque porte, hauteurs (prises à 5 cm du sol au moins, interrupteurs entre 90 et 130 cm), et pas de prise ni d'interrupteur à moins de 60 cm de la douche ou de la baignoire.
+- Les points à revoir s'affichent en petits triangles orange (ou rouges si c'est interdit) sur le plan ; le texte apparaît au survol. Plan → Vérifier la norme électrique (⇧⌘K) donne la liste.
+- « Compléter selon la norme » ajoute ce qui manque d'un coup : prises bien réparties sur les murs (loin des portes et de la douche), point de centre, interrupteur côté poignée de chaque porte.
+- Type de pièce : clic droit dans la pièce (chambre, séjour, cuisine, salle de bain, WC, entrée, bureau). Volum le devine déjà d'après les meubles (lit = chambre, douche = salle de bain…). Le type s'écrit sur le plan.
+- Nouveau : spots encastrés. Clic droit → « Ajouter un spot encastré ici » ou « Poser des spots dans toute la pièce » (grille régulière). Une lampe peut aussi passer en spot dans le panneau de droite. En 3D, les spots éclairent vers le bas, avec des ombres.
+- Site web : les mêmes fonctions (type de pièce et spots dans le panneau de droite, vérification dans le menu ⋯). Corrigé : sur le site, deux pièces accolées comptaient pour une seule.
+
 ## v1.9.1 — 2026-12-08
 - Import du zip « All Data » : le modèle 3D du scan n'a pas de textures, mais les photos prises pendant le scan sont dans le zip. Volum en garde 8, réparties sur tout le scan, avec le plan.
 - Juste après l'import, le bouton « Reprendre les vraies couleurs » envoie ces photos à Claude, qui remet les vraies couleurs des murs, du sol et des meubles. Plus besoin d'ajouter des photos à la main.

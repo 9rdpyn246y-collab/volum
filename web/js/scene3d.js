@@ -207,6 +207,19 @@ export class Scene3D {
     let lights = 0;
     for (const i of plan.items) {
       if (ITEM_KINDS[i.kind].opening) continue;
+      if (i.kind === 'lamp' && i.style === 'spot') {
+        // spot encastré : petit disque lumineux au ras du plafond, lumière vers le bas
+        const x = m(i.pos.x), z = m(i.pos.y), top = m(plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : 250);
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(m(Math.max(i.width, 4)) / 2, m(Math.max(i.width, 4)) / 2, 0.01, 24), mat('#FFF6DA', { emissive: '#FFE9B0' }));
+        disc.position.set(x, top - 0.008, z); R.add(disc);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(m(Math.max(i.width, 4)) / 2 + 0.006, 0.004, 8, 24), mat('#D9D9D9'));
+        ring.rotation.x = Math.PI / 2; ring.position.set(x, top - 0.008, z); R.add(ring);
+        if (lights++ < 10) {
+          const l = new THREE.SpotLight('#FFE6B0', 2.2, 6, Math.PI / 3, 0.6, 1.6);
+          l.position.set(x, top - 0.03, z); l.target.position.set(x, 0, z); R.add(l); R.add(l.target);
+        }
+        continue;
+      }
       if (i.kind === 'lamp') {
         const x = m(i.pos.x), z = m(i.pos.y), top = m(plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : 250);
         const y = Math.min(m(i.elevation), top - 0.05);

@@ -6,6 +6,7 @@ import {
   P, add, mul, dist, wallLength, wallDir, ITEM_KINDS, PLAN_TYPES, findRooms, fmtCm, fmtArea, splitWall, deleteWall, makePlan, addRectangle, uid,
 } from './model.js';
 import * as Cat from './catalog.js';
+import { checkNorms, completeNorms, usageOf, setUsage, spotGrid, roomCenter, USAGES, isSpot } from './norms.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
@@ -290,6 +291,25 @@ function renderInspector() {
     el.append(h('div', { class: 'stat' }, h('span', {}, 'Portes / fenêtres'), h('b', {}, count('door') + ' / ' + count('window'))));
     el.append(h('div', { class: 'stat' }, h('span', {}, 'Prises / interr. / lampes'), h('b', {}, `${count('outlet')} / ${count('lightSwitch')} / ${count('lamp')}`)));
     el.append(h('div', { class: 'stat' }, h('span', {}, 'Meubles'), h('b', {}, String(plan.furniture.length))));
+    if (rooms.length) {
+      el.append(h('div', { class: 'group-title' }, 'Type de pièce'));
+      rooms.forEach((r, k) => {
+        const us = usageOf(r, plan, rooms.length);
+        const at = roomCenter(r);
+        el.append(selectField((rooms.length > 1 ? 'Pièce ' + (k + 1) : 'Pièce') + ' · ' + fmtArea(r.area), us.u,
+          Object.entries(USAGES).map(([v, o]) => [v, o.label + (us.guessed && v === us.u ? ' (deviné)' : '')]),
+          (v) => ch((p) => setUsage(p, v, at))));
+        el.append(h('button', { class: 'btn small', style: 'margin:-4px 0 8px', onclick: () => ch((p) => { const rr = findRooms(p).find((x) => dist(roomCenter(x), at) < 1) || r; spotGrid(p, rr); }) }, 'Poser des spots dans cette pièce'));
+      });
+    }
+    el.append(h('div', { class: 'group-title' }, 'Norme NF C 15-100'));
+    const issues = checkNorms(plan).filter((n) => n.level > 0);
+    if (!issues.length) el.append(h('p', { class: 'muted small' }, plan.walls.length ? 'Le plan respecte les minimums : prises, points lumineux, interrupteurs, hauteurs.' : 'Dessine une pièce pour vérifier prises, lampes et interrupteurs.'));
+    else {
+      for (const n of issues.slice(0, 4)) el.append(h('p', { class: 'small', style: 'margin:4px 0;color:' + (n.level === 2 ? '#C62828' : '#9A6700') }, (n.level === 2 ? '⛔ ' : '⚠ ') + n.text));
+      if (issues.length > 4) el.append(h('p', { class: 'muted small' }, '… et ' + (issues.length - 4) + ' autre' + (issues.length > 5 ? 's' : '') + '.'));
+      el.append(h('button', { class: 'btn', onclick: () => ch((p) => { completeNorms(p); }) }, 'Compléter selon la norme'));
+    }
     const hMax = plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : PLAN_TYPES[plan.type].height;
     el.append(h('div', { class: 'group-title' }, 'Tous les murs'));
     el.append(numField('Hauteur', hMax, 'cm', (v) => ch((p) => p.walls.forEach((w) => { w.height = Math.max(v, 10); })), { min: 10 }));
@@ -301,6 +321,7 @@ function renderInspector() {
     const chk = (label, on, fn) => { const c = h('input', { type: 'checkbox', checked: on, onchange: (e) => { fn(e.target.checked); plan2d.draw(); } }); return h('label', { class: 'check' }, c, label); };
     el.append(chk('Cotes des murs', editor.showDims, (v) => { editor.showDims = v; }));
     el.append(chk('Surfaces des pièces', editor.showAreas, (v) => { editor.showAreas = v; }));
+    el.append(chk('Alertes de la norme', editor.showNorms, (v) => { editor.showNorms = v; localStorage.setItem('volum.normes', v ? 'on' : 'off'); }));
     el.append(h('p', { class: 'muted small', style: 'margin-top:18px' }, 'Clique sur un mur, une porte, une prise ou un meuble pour régler ses mesures.'));
     return;
   }
@@ -320,7 +341,7 @@ function renderInspector() {
       h('button', { class: 'btn', onclick: () => ch((p) => { splitWall(p, w.id, wallLength(w) / 2); }) }, 'Couper en deux'), del));
   } else if (editor.sel.kind === 'item') {
     const i = sel, k = ITEM_KINDS[i.kind];
-    el.append(h('h3', {}, k.label));
+    el.append(h('h3', {}, isSpot(i) ? 'Spot encastré' : k.label));
     const w = editor.plan.walls.find((x) => x.id === i.wallID);
     if (i.kind === 'door' || i.kind === 'window') {
       el.append(h('div', { class: 'sub' }, 'Fais-la glisser le long du mur.'));
@@ -328,7 +349,11 @@ function renderInspector() {
       el.append(numField('Hauteur', i.height, 'cm', (v) => ch(() => { i.height = Math.max(v, 20); }), { min: 20 }));
       if (i.kind === 'window') el.append(numField('Allège (du sol)', i.elevation, 'cm', (v) => ch(() => { i.elevation = Math.max(v, 0); })));
     } else if (i.kind === 'lamp') {
-      el.append(h('div', { class: 'sub' }, 'Lampe au plafond.'));
+      el.append(h('div', { class: 'sub' }, isSpot(i) ? 'Spot encastré dans le plafond.' : 'Lampe au plafond.'));
+      el.append(selectField('Type', i.style || '', [['', 'Point de centre'], ['spot', 'Spot encastré']], (v) => ch((p) => {
+        const top = p.walls.length ? Math.max(...p.walls.map((x) => x.height)) : 250;
+        if (v) Object.assign(i, { style: v, width: 8, height: 2, elevation: top }); else { delete i.style; Object.assign(i, { width: 30, height: 20, elevation: Math.max(top - 20, 10) }); }
+      })));
       el.append(numField('Hauteur', i.elevation, 'cm', (v) => ch(() => { i.elevation = Math.max(v, 20); })));
       el.append(numField('Diamètre', i.width, 'cm', (v) => ch(() => { i.width = Math.max(v, 5); }), { min: 5 }));
     } else {
@@ -424,10 +449,30 @@ function buildMenu() {
         editor.project.plans.splice(editor.planIndex, 1); editor.setPlan(0); Store.save(editor.project);
       }
     }),
+    item('Vérifier la norme électrique (NF C 15-100)…', showNorms),
     h('hr'),
     item('Raccourcis clavier', showShortcuts),
     h('div', { class: 'lbl' }, 'Volum ' + (VERSION.version ? 'v' + VERSION.version : 'web')),
   );
+}
+
+function showNorms() {
+  const plan = editor.plan; if (!plan) return;
+  const all = checkNorms(plan), todo = all.filter((n) => n.level > 0).length;
+  const back = $('#dialog'); back.innerHTML = '';
+  const close = () => { back.hidden = true; back.innerHTML = ''; };
+  const list = h('ul', { style: 'margin:8px 0 12px;padding-left:18px;max-height:50vh;overflow:auto' },
+    (all.length ? all : [{ level: 0, text: 'Prises, points lumineux, interrupteurs et hauteurs : tout y est.' }])
+      .map((n) => h('li', { style: 'margin:6px 0;color:' + (n.level === 2 ? '#C62828' : n.level === 1 ? '#9A6700' : 'inherit') }, n.text)));
+  const box = h('div', { class: 'dialog' },
+    h('h3', {}, todo ? `Norme NF C 15-100 : ${todo} point${todo > 1 ? 's' : ''} à revoir` : 'Le plan respecte la norme NF C 15-100'),
+    list,
+    h('p', { class: 'muted small' }, 'Volum vérifie les minimums du logement : prises par pièce, point de centre, interrupteur à chaque porte, hauteurs, volumes de la salle de bain. Le type de chaque pièce se règle à droite, quand rien n\'est sélectionné.'),
+    h('div', { class: 'actions' },
+      h('button', { type: 'button', class: 'btn', onclick: close }, 'OK'),
+      todo ? h('button', { type: 'button', class: 'btn primary', onclick: () => { close(); editor.change((p) => { completeNorms(p); }); } }, 'Compléter selon la norme') : null));
+  back.onclick = (e) => { if (e.target === back) close(); };
+  back.append(box); back.hidden = false;
 }
 
 function exportPNG() {

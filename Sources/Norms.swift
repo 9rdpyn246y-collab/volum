@@ -261,13 +261,13 @@ enum Norms {
         }
     }
 
-    /// Pose une grille de spots dans la pièce qui contient p (espacement ~1,2 m, à 60 cm des murs au moins).
+    /// Pose une grille de spots dans la pièce qui contient p (espacement ~1,5 m, à 60 cm des murs au moins).
     static func spotGrid(at p: Pt, in plan: inout Plan) -> Int {
         guard let r = Rooms.find(in: plan).first(where: { pointIn(p, $0.inner) }) else { return 0 }
         let xs = r.inner.map(\.x), ys = r.inner.map(\.y)
         guard let x0 = xs.min(), let x1 = xs.max(), let y0 = ys.min(), let y1 = ys.max() else { return 0 }
         let w = x1 - x0, h = y1 - y0
-        let nx = max(1, Int(((w - 80) / 120).rounded()) + 1), ny = max(1, Int(((h - 80) / 120).rounded()) + 1)
+        let nx = max(1, Int(((w - 80) / 150).rounded()) + 1), ny = max(1, Int(((h - 80) / 150).rounded()) + 1)
         let ceiling = walls(of: r, in: plan).map(\.height).max() ?? plan.wallHeight
         var n = 0
         for i in 0..<nx {

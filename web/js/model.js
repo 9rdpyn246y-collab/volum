@@ -54,7 +54,7 @@ export function makeWall(a, b, type) {
 }
 
 export function makePlan(name, type) {
-  return { id: uid(), name, type, walls: [], items: [], furniture: [], floor: type === 'exterieur' ? 'pelouse' : 'parquet-clair', wallColor: 'blanc', photos: [] };
+  return { id: uid(), name, type, walls: [], items: [], furniture: [], floor: type === 'exterieur' ? 'pelouse' : 'parquet-clair', wallColor: 'blanc', photos: [], rooms: [] };
 }
 
 /** Remet des valeurs par défaut (fichiers de l'app Mac, anciennes versions). */
@@ -68,6 +68,7 @@ export function normalizePlan(p) {
     floor: p.floor || (type === 'exterieur' ? 'pelouse' : 'parquet-clair'),
     wallColor: p.wallColor || 'blanc',
     photos: p.photos || [],
+    rooms: (p.rooms || []).filter((t) => t && t.pos && t.usage).map((t) => ({ pos: P(+t.pos.x, +t.pos.y), usage: t.usage })),
   };
 }
 
@@ -148,13 +149,13 @@ export function findRooms(plan) {
         const from = d === 0 ? edges[e].a : edges[e].b, to = d === 0 ? edges[e].b : edges[e].a;
         loop.push(from); walls.push(edges[e].w);
         const back = ang(to, from);
-        let best = null, bestA = Infinity;
+        let best = null, bestA = -Infinity;
         for (const n of adj[to]) {
           if (n === e && adj[to].length > 1) continue;
           const nd = edges[n].a === to ? 0 : 1;
           const nt = nd === 0 ? edges[n].b : edges[n].a;
           let a = ang(to, nt) - back; while (a <= 0.0001) a += Math.PI * 2;
-          if (a < bestA) { bestA = a; best = [n, nd]; }
+          if (a > bestA) { bestA = a; best = [n, nd]; }
         }
         if (!best) break;
         [e, d] = best;

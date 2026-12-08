@@ -61,6 +61,7 @@ class EditorState {
     this.listeners = new Set();
     this.showDims = true;
     this.showAreas = true;
+    this.showNorms = localStorage.getItem('volum.normes') !== 'off';
     this._saveTimer = null;
   }
   get plan() { return this.project?.plans[this.planIndex]; }
