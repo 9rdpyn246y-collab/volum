@@ -894,12 +894,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         window.makeFirstResponder(main.canvas)
 
         main.setChromeVisible(false)
-        MarcIntro.play(in: main.root, appName: "\(appName)  ·  v\(currentVersion)") { [weak self] in
+        VolumIntro.play(in: main.root) { [weak self] in
             self?.main.setChromeVisible(true)
             if let self = self { let l = self.pendingOpen; self.pendingOpen = []; l.forEach(self.openDocument) }
         }
+        // Les données (projets, plans) sont chargées plus haut : l'intro peut se fermer dès la fin de l'animation.
+        VolumIntro.markReady()
         if ProcessInfo.processInfo.environment["VOLUM_SMOKE"] != nil { runSmokeTest(); return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + MarcIntro.duration + 1) { MarcUpdater.check(userInitiated: false) }
+        DispatchQueue.main.asyncAfter(deadline: .now() + VolumIntro.duration + 1) { MarcUpdater.check(userInitiated: false) }
         NSApp.activate(ignoringOtherApps: true)
     }
 
@@ -1025,7 +1027,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.main.canvas.display()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { next() }
         }
-        DispatchQueue.main.asyncAfter(deadline: .now() + MarcIntro.duration + 0.8) { next() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + VolumIntro.duration + 0.8) { next() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
