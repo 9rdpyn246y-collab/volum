@@ -395,7 +395,7 @@ enum CustomObjectMaker {
                     return done(d, "Claude n'a pas pu remplir la fiche : complète-la à la main.")
                 }
                 var r = d
-                func n(_ k: String) -> Double? { (inp[k] as? NSNumber)?.doubleValue.flatMap { $0 > 0 && $0.isFinite ? $0 : nil } }
+                func n(_ k: String) -> Double? { guard let v = (inp[k] as? NSNumber)?.doubleValue, v > 0, v.isFinite else { return nil }; return v }
                 if r.name.isEmpty, let s = inp["nom"] as? String { r.name = s }
                 r.width = r.width ?? n("largeur"); r.depth = r.depth ?? n("profondeur"); r.height = r.height ?? n("hauteur")
                 if let s = inp["forme"] as? String, let sh = FurnitureShape(rawValue: s) { r.shape = sh }
