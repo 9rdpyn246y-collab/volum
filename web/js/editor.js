@@ -1,0 +1,119 @@
+// Editor — l'état de l'app : projet ouvert, plan courant, outil, sélection, annuler/rétablir, sauvegarde.
+import { makePlan, normalizePlan, addRectangle, uid } from './model.js';
+
+const KEY_INDEX = 'volum.projects';
+const keyOf = (id) => 'volum.project.' + id;
+
+export const Store = {
+  list() {
+    try { return JSON.parse(localStorage.getItem(KEY_INDEX) || '[]'); } catch { return []; }
+  },
+  load(id) {
+    try {
+      const p = JSON.parse(localStorage.getItem(keyOf(id)));
+      if (!p) return null;
+      p.plans = (p.plans || []).map(normalizePlan);
+      return p;
+    } catch { return null; }
+  },
+  save(project) {
+    project.updated = Date.now();
+    localStorage.setItem(keyOf(project.id), JSON.stringify(project));
+    const list = Store.list().filter((x) => x.id !== project.id);
+    list.unshift({ id: project.id, name: project.name, updated: project.updated });
+    localStorage.setItem(KEY_INDEX, JSON.stringify(list));
+  },
+  remove(id) {
+    localStorage.removeItem(keyOf(id));
+    localStorage.setItem(KEY_INDEX, JSON.stringify(Store.list().filter((x) => x.id !== id)));
+  },
+};
+
+export function newProject(name, type, rect) {
+  const plan = makePlan(type === 'maison' ? 'Rez-de-chaussée' : type === 'exterieur' ? 'Jardin' : 'Ma pièce', type);
+  if (rect) addRectangle(plan, rect.w, rect.d);
+  return { id: uid(), name, plans: [plan], updated: Date.now() };
+}
+
+/** Projet .volum / projet.json de l'app Mac → projet web. */
+/** Ouvre un fichier .volum (format de l'app Mac), un projet.json de l'app Mac, ou un plan seul. */
+export function importProject(json, fallbackName) {
+  const src = json.format === 'volum-projet' ? json.project || {} : json;
+  const plans = (src.plans || (src.walls ? [src] : [])).map(normalizePlan);
+  if (!plans.length) throw new Error('Aucun plan dans ce fichier.');
+  return { id: uid(), name: json.name || fallbackName || 'Projet importé', plans, updated: Date.now() };
+}
+
+/** Fichier .volum, le même format que l'app Mac (Fichier → Ouvrir sur le Mac). */
+export function exportProject(p) {
+  return JSON.stringify({ format: 'volum-projet', version: 1, name: p.name, project: { plans: p.plans }, photos: {}, objects: [] });
+}
+
+class EditorState {
+  constructor() {
+    this.project = null;
+    this.planIndex = 0;
+    this.tool = 'select';
+    this.sel = null; // { kind: 'wall'|'item'|'furniture', id }
+    this.placing = null; // modèle de meuble à poser
+    this.undoStack = [];
+    this.redoStack = [];
+    this.listeners = new Set();
+    this.showDims = true;
+    this.showAreas = true;
+    this._saveTimer = null;
+  }
+  get plan() { return this.project?.plans[this.planIndex]; }
+  on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
+  emit(what = 'change') { for (const fn of this.listeners) fn(what); }
+
+  open(project) {
+    this.project = project;
+    this.planIndex = 0;
+    this.sel = null;
+    this.undoStack = []; this.redoStack = [];
+    Store.save(project);
+    this.emit('open');
+  }
+  setPlan(i) { this.planIndex = i; this.sel = null; this.undoStack = []; this.redoStack = []; this.emit('plan'); }
+  setTool(t) { this.tool = t; if (t !== 'furniture') this.placing = null; this.emit('tool'); }
+  select(sel) { this.sel = sel; this.emit('select'); }
+
+  /** À appeler avant toute modification du plan (pour annuler). */
+  snapshot() {
+    this.undoStack.push(JSON.stringify(this.plan));
+    if (this.undoStack.length > 100) this.undoStack.shift();
+    this.redoStack = [];
+  }
+  /** Modifie le plan : snapshot + fonction + sauvegarde + rafraîchit. */
+  change(fn, { snap = true } = {}) {
+    if (snap) this.snapshot();
+    fn(this.plan);
+    this.changed();
+  }
+  changed() {
+    this.emit('change');
+    clearTimeout(this._saveTimer);
+    this._saveTimer = setTimeout(() => Store.save(this.project), 300);
+  }
+  undo() {
+    if (!this.undoStack.length) return;
+    this.redoStack.push(JSON.stringify(this.plan));
+    this.project.plans[this.planIndex] = JSON.parse(this.undoStack.pop());
+    this.sel = null; this.changed();
+  }
+  redo() {
+    if (!this.redoStack.length) return;
+    this.undoStack.push(JSON.stringify(this.plan));
+    this.project.plans[this.planIndex] = JSON.parse(this.redoStack.pop());
+    this.sel = null; this.changed();
+  }
+  selected() {
+    const s = this.sel, p = this.plan;
+    if (!s || !p) return null;
+    const list = s.kind === 'wall' ? p.walls : s.kind === 'item' ? p.items : p.furniture;
+    return list.find((x) => x.id === s.id) || null;
+  }
+}
+
+export const editor = new EditorState();

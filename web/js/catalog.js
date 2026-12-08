@@ -1,0 +1,90 @@
+// Catalogue des meubles (vraies dimensions) et matières — mêmes valeurs que l'app Mac.
+
+export const CATEGORIES = ['Chambre', 'Salon', 'Bureau', 'Cuisine', 'Salle de bain', 'Extérieur'];
+
+const M = (id, name, category, shape, width, depth, height, color) => ({ id, name, category, shape, width, depth, height, color });
+
+export const MODELS = [
+  M('lit-90', 'Lit simple 90 × 190', 'Chambre', 'bed', 90, 190, 50, 'blanc'),
+  M('lit-140', 'Lit double 140 × 190', 'Chambre', 'bed', 140, 190, 50, 'blanc'),
+  M('lit-160', 'Lit 160 × 200', 'Chambre', 'bed', 160, 200, 50, 'blanc'),
+  M('lit-180', 'Lit 180 × 200', 'Chambre', 'bed', 180, 200, 50, 'blanc'),
+  M('chevet', 'Table de chevet', 'Chambre', 'nightstand', 45, 40, 55, 'chene'),
+  M('armoire-2', 'Armoire 2 portes', 'Chambre', 'cabinet', 100, 60, 200, 'blanc'),
+  M('armoire-3', 'Armoire 3 portes', 'Chambre', 'cabinet', 150, 60, 200, 'blanc'),
+  M('commode', 'Commode', 'Chambre', 'cabinet', 80, 45, 85, 'chene'),
+  M('etagere', 'Étagère', 'Chambre', 'shelf', 80, 30, 180, 'chene'),
+
+  M('canape-3', 'Canapé 3 places', 'Salon', 'sofa', 210, 90, 85, 'gris'),
+  M('canape-2', 'Canapé 2 places', 'Salon', 'sofa', 160, 90, 85, 'gris'),
+  M('fauteuil', 'Fauteuil', 'Salon', 'armchair', 80, 80, 85, 'bleu'),
+  M('table-basse', 'Table basse', 'Salon', 'table', 110, 60, 40, 'chene'),
+  M('meuble-tv', 'Meuble TV', 'Salon', 'cabinet', 160, 40, 50, 'anthracite'),
+  M('tapis', 'Tapis 200 × 140', 'Salon', 'rug', 200, 140, 1, 'beige'),
+
+  M('bureau-120', 'Bureau 120 × 60', 'Bureau', 'desk', 120, 60, 75, 'chene'),
+  M('bureau-140', 'Bureau 140 × 70', 'Bureau', 'desk', 140, 70, 75, 'blanc'),
+  M('chaise', 'Chaise', 'Bureau', 'chair', 45, 50, 90, 'anthracite'),
+  M('chaise-bureau', 'Chaise de bureau', 'Bureau', 'armchair', 60, 60, 110, 'anthracite'),
+  M('bibliotheque', 'Bibliothèque', 'Bureau', 'shelf', 100, 35, 200, 'blanc'),
+
+  M('table-160', 'Table 160 × 90', 'Cuisine', 'table', 160, 90, 75, 'chene'),
+  M('frigo', 'Réfrigérateur', 'Cuisine', 'fridge', 60, 65, 180, 'blanc'),
+  M('plan-travail', 'Meuble bas + plan de travail', 'Cuisine', 'cabinet', 120, 60, 90, 'blanc'),
+
+  M('douche', 'Douche 90 × 90', 'Salle de bain', 'shower', 90, 90, 200, 'blanc'),
+  M('baignoire', 'Baignoire', 'Salle de bain', 'bathtub', 170, 75, 55, 'blanc'),
+  M('lavabo', 'Meuble lavabo', 'Salle de bain', 'sink', 60, 45, 85, 'blanc'),
+  M('wc', 'WC', 'Salle de bain', 'toilet', 38, 65, 80, 'blanc'),
+
+  M('arbre', 'Arbre', 'Extérieur', 'tree', 300, 300, 450, 'vert'),
+  M('table-jardin', 'Table de jardin', 'Extérieur', 'table', 180, 90, 75, 'anthracite'),
+  M('transat', 'Transat', 'Extérieur', 'bed', 65, 190, 35, 'beige'),
+];
+
+export const WALL_COLORS = [
+  { id: 'blanc', name: 'Blanc', hex: '#EDEBE3' },
+  { id: 'blanc-casse', name: 'Blanc cassé', hex: '#E8E0D0' },
+  { id: 'gris-clair', name: 'Gris clair', hex: '#C9CACC' },
+  { id: 'beige', name: 'Beige', hex: '#D8C7A8' },
+  { id: 'bleu-nuit', name: 'Bleu nuit', hex: '#2E3F5C' },
+  { id: 'bleu-ciel', name: 'Bleu ciel', hex: '#A9C6E0' },
+  { id: 'vert-sauge', name: 'Vert sauge', hex: '#A3B49A' },
+  { id: 'terracotta', name: 'Terracotta', hex: '#C0714F' },
+  { id: 'anthracite', name: 'Anthracite', hex: '#3A3D42' },
+];
+
+export const COLORS = [
+  { id: 'blanc', name: 'Blanc', hex: '#F1F0EC' },
+  { id: 'chene', name: 'Chêne', hex: '#B88B5E' },
+  { id: 'noyer', name: 'Noyer', hex: '#6B4A33' },
+  { id: 'gris', name: 'Gris', hex: '#8E9196' },
+  { id: 'anthracite', name: 'Anthracite', hex: '#3A3D42' },
+  { id: 'beige', name: 'Beige', hex: '#D8C7A8' },
+  { id: 'bleu', name: 'Bleu', hex: '#3F6FB5' },
+  { id: 'vert', name: 'Vert', hex: '#4F7A45' },
+  { id: 'rouge', name: 'Rouge', hex: '#B5413A' },
+  { id: 'noir', name: 'Noir', hex: '#1E1F22' },
+];
+
+export const FLOORS = [
+  { id: 'parquet-clair', name: 'Parquet clair', hex: '#C79F72', pattern: 'planks' },
+  { id: 'parquet-fonce', name: 'Parquet foncé', hex: '#7A5236', pattern: 'planks' },
+  { id: 'carrelage-blanc', name: 'Carrelage blanc', hex: '#E6E4DF', pattern: 'tiles' },
+  { id: 'carrelage-gris', name: 'Carrelage gris', hex: '#8F9196', pattern: 'tiles' },
+  { id: 'beton', name: 'Béton ciré', hex: '#A4A39F', pattern: 'plain' },
+  { id: 'moquette', name: 'Moquette beige', hex: '#CDBB9C', pattern: 'carpet' },
+  { id: 'terrasse', name: 'Terrasse bois', hex: '#9A7350', pattern: 'planks' },
+  { id: 'pelouse', name: 'Pelouse', hex: '#5C8C4D', pattern: 'grass' },
+];
+
+const isHex = (s) => typeof s === 'string' && /^#[0-9A-Fa-f]{6}$/.test(s);
+export const wallColor = (id) => (isHex(id) ? id : (WALL_COLORS.find((c) => c.id === id) || WALL_COLORS[0]).hex);
+export const color = (id) => (isHex(id) ? id : (COLORS.find((c) => c.id === id) || COLORS[0]).hex);
+/** Sol : « parquet-clair » ou, avec sa vraie couleur, « parquet-clair#9A7450 » (comme l'app Mac). */
+export function floor(id) {
+  const [base, hex] = String(id || '').split('#');
+  const f = FLOORS.find((x) => x.id === base) || FLOORS[0];
+  return hex && /^[0-9A-Fa-f]{6}$/.test(hex) ? { ...f, hex: '#' + hex } : f;
+}
+export const model = (id) => MODELS.find((m) => m.id === id);

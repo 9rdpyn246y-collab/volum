@@ -2,6 +2,7 @@ name: Test anti-plantage
 on:
   push:
     branches: [main, 'smoke/**']
+    paths-ignore: ['web/**', 'scripts/build-web.sh', '.github/workflows/web.yml']
   workflow_dispatch:
 jobs:
   smoke:

@@ -2,6 +2,7 @@ name: Release
 on:
   push:
     branches: [main]
+    paths-ignore: ['web/**', 'scripts/build-web.sh', '.github/workflows/web.yml']
   workflow_dispatch:
 permissions:
   contents: write

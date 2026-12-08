@@ -1,0 +1,21 @@
+#!/usr/bin/env bash
+# Prépare la version web de Volum pour la mise en ligne (GitHub Pages ou n'importe quel hébergeur).
+# Usage : bash scripts/build-web.sh <dossier de sortie> [sha du commit]
+# Le dossier produit est statique : il suffit de le copier sur un hébergeur (pas de serveur à faire tourner).
+set -euo pipefail
+cd "$(dirname "$0")/.."
+OUT="${1:-_site}"
+SHA="${2:-$(git rev-parse HEAD 2>/dev/null || date +%s)}"
+VERSION=$(python3 -c 'import plistlib;print(plistlib.load(open("Info.plist","rb"))["CFBundleShortVersionString"])')
+SHORT="${SHA:0:12}"
+
+rm -rf "$OUT"
+cp -R web "$OUT"
+# numéro de version partagé avec l'app Mac + identifiant du commit (sert à détecter les mises à jour)
+printf '{"version":"%s","sha":"%s","date":"%s"}\n' "$VERSION" "$SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$OUT/version.json"
+# chaque fichier .js/.css porte la version dans son adresse : après « Rafraîchir », le navigateur prend les nouveaux
+find "$OUT" -name '*.js' -o -name '*.html' | while read -r f; do
+  sed -i.bak -E "s/\.(js|css)(['\"])/.\1?v=$SHORT\2/g" "$f" && rm -f "$f.bak"
+done
+touch "$OUT/.nojekyll"
+echo "Site prêt dans $OUT (Volum v$VERSION, $SHORT)"

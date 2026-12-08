@@ -2,6 +2,12 @@
 
 Chaque version arrive par la mise à jour automatique.
 
+## Règle : l'app Mac et le site web avancent ensemble
+- Volum existe en **app Mac** (`Sources/`) et en **site web** (`web/`, en ligne sur GitHub Pages). Même dépôt, même numéro de version (celui d'`Info.plist`), mêmes fichiers `.volum`.
+- Chaque nouvelle fonction se fait **des deux côtés** dans la même version. Seule la façon de l'utiliser change (menus du Mac ↔ menu ⋯ du site).
+- Chaque push sur `main` remet le site en ligne (workflow « Site web ») ; la page ouverte propose « Rafraîchir » dès qu'une nouvelle version est en ligne.
+- Pas encore dans le web (à rattraper) : Claude dans Volum, plan depuis des photos, scan iPhone (USDZ et All Data), export PDF, mes objets (image + lien), vraies couleurs depuis les photos.
+
 ## En cours
 - [ ] **PRIORITÉ (v1.10)** — Normes de dessin des plans : symboles et placements selon la NF C 15-100 (prises, interrupteurs, points lumineux, hauteurs, nombre minimum par pièce, volumes de la salle de bain), vérification du plan avec alertes, pour que la 3D soit juste. Ajouter les spots (encastrés) comme type de lampe.
 - [ ] v1.11 — Visite 3D à la première personne ; rendu plus réaliste (ombres, lumière selon l'heure).
