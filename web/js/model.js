@@ -54,7 +54,7 @@ export function makeWall(a, b, type) {
 }
 
 export function makePlan(name, type) {
-  return { id: uid(), name, type, walls: [], items: [], furniture: [], floor: type === 'exterieur' ? 'pelouse' : 'parquet-clair', wallColor: 'blanc', photos: [], rooms: [] };
+  return { id: uid(), name, type, walls: [], items: [], furniture: [], floor: type === 'exterieur' ? 'pelouse' : 'parquet-clair', wallColor: 'blanc', photos: [], rooms: [], versions: [] };
 }
 
 /** Remet des valeurs par défaut (fichiers de l'app Mac, anciennes versions). */
@@ -69,7 +69,80 @@ export function normalizePlan(p) {
     wallColor: p.wallColor || 'blanc',
     photos: p.photos || [],
     rooms: (p.rooms || []).filter((t) => t && t.pos && t.usage).map((t) => ({ pos: P(+t.pos.x, +t.pos.y), usage: t.usage })),
+    ...(p.versionName ? { versionName: p.versionName } : {}),
+    versions: (p.versions || []).map((v) => {
+      const n = normalizePlan({ ...v, type, name: 'v', versions: [] });
+      return { id: v.id || uid(), name: v.name || 'Version', date: +v.date || 0, walls: n.walls, items: n.items, furniture: n.furniture, floor: n.floor, wallColor: n.wallColor, rooms: n.rooms };
+    }),
   };
+}
+
+// ---- versions d'un plan (avant / après travaux) : même format que l'app Mac ----
+const clone = (x) => JSON.parse(JSON.stringify(x));
+export function snapshot(plan) {
+  return clone({ id: uid(), name: plan.versionName || 'Version 1', date: Date.now() / 1000, walls: plan.walls, items: plan.items, furniture: plan.furniture, floor: plan.floor, wallColor: plan.wallColor, rooms: plan.rooms || [] });
+}
+function loadVersion(plan, v) {
+  plan.versionName = v.name;
+  for (const k of ['walls', 'items', 'furniture', 'floor', 'wallColor', 'rooms']) plan[k] = clone(v[k]);
+}
+export function newVersion(plan, name, keep) {
+  if (keep) plan.versionName = keep;
+  plan.versions = plan.versions || [];
+  plan.versions.unshift(snapshot(plan));
+  plan.versionName = name;
+}
+export function switchVersion(plan, id) {
+  const k = (plan.versions || []).findIndex((v) => v.id === id);
+  if (k < 0) return;
+  const target = plan.versions[k];
+  plan.versions[k] = snapshot(plan);
+  loadVersion(plan, target);
+}
+export function deleteCurrentVersion(plan) {
+  if (!plan.versions?.length) return;
+  loadVersion(plan, plan.versions.shift());
+}
+export function planForVersion(plan, id) {
+  const v = (plan.versions || []).find((x) => x.id === id);
+  if (!v) return null;
+  const p = { ...plan, versions: [] }; loadVersion(p, v); return p;
+}
+
+/** Met à l'équerre les murs presque droits (à 7° près) ; les coins partagés restent accrochés. Rend le nombre de murs redressés. */
+export function straighten(plan, tolDeg = 7) {
+  const walls = plan.walls.filter((w) => wallLength(w) > 1);
+  if (!walls.length) return 0;
+  const longest = walls.reduce((a, b) => (wallLength(a) >= wallLength(b) ? a : b));
+  let ref = Math.atan2(longest.b.y - longest.a.y, longest.b.x - longest.a.x);
+  while (ref > Math.PI / 4) ref -= Math.PI / 2;
+  while (ref < -Math.PI / 4) ref += Math.PI / 2;
+  if (Math.abs(ref) < tolDeg * Math.PI / 180) ref = 0;
+  const rot = (p, a) => P(p.x * Math.cos(a) - p.y * Math.sin(a), p.x * Math.sin(a) + p.y * Math.cos(a));
+  const verts = [];
+  const vid = (p) => { const i = verts.findIndex((q) => dist(q, p) < 1); if (i >= 0) return i; verts.push({ ...p }); return verts.length - 1; };
+  const ends = plan.walls.map((w) => [vid(w.a), vid(w.b)]);
+  const local = verts.map((p) => rot(p, -ref));
+  const px = local.map((_, i) => i), py = local.map((_, i) => i);
+  const find = (par, i) => { while (par[i] !== i) { par[i] = par[par[i]]; i = par[i]; } return i; };
+  const join = (par, a, b) => { const ra = find(par, a), rb = find(par, b); if (ra !== rb) par[ra] = rb; };
+  const tol = Math.tan(tolDeg * Math.PI / 180);
+  let fixed = 0;
+  for (const [a, b] of ends) {
+    if (a === b) continue;
+    const dx = local[b].x - local[a].x, dy = local[b].y - local[a].y;
+    if (Math.abs(dy) <= tol * Math.abs(dx)) { join(py, a, b); if (Math.abs(dy) > 0.01) fixed++; }
+    else if (Math.abs(dx) <= tol * Math.abs(dy)) { join(px, a, b); if (Math.abs(dx) > 0.01) fixed++; }
+  }
+  const avg = (par, key) => { const s = new Map(); local.forEach((p, i) => { const g = find(par, i); const v = s.get(g) || [0, 0]; v[0] += p[key]; v[1]++; s.set(g, v); }); return s; };
+  const sx = avg(px, 'x'), sy = avg(py, 'y');
+  const out = local.map((p, i) => { const gx = sx.get(find(px, i)), gy = sy.get(find(py, i)); return rot(P(gx[0] / gx[1], gy[0] / gy[1]), ref); });
+  plan.walls.forEach((w, k) => {
+    w.a = { ...out[ends[k][0]] }; w.b = { ...out[ends[k][1]] };
+    const L = wallLength(w);
+    for (const i of plan.items) if (i.wallID === w.id) { const half = ITEM_KINDS[i.kind].opening ? i.width / 2 : 0; i.t = Math.min(Math.max(i.t, half), Math.max(L - half, half)); }
+  });
+  return fixed;
 }
 
 export function addRectangle(plan, w, d, o = P(0, 0)) {

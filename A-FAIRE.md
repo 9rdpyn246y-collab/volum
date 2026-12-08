@@ -9,7 +9,6 @@ Chaque version arrive par la mise à jour automatique.
 - Pas encore dans le web (à rattraper) : Claude dans Volum, plan depuis des photos, scan iPhone (USDZ et All Data), export PDF, mes objets (image + lien), vraies couleurs depuis les photos.
 
 ## En cours
-- [ ] v1.12 — Versions du plan (avant / après travaux) ; règle, alignements et angles à 90°.
 - [ ] v1.13 — Plan électrique : circuits, lien interrupteurs ↔ lampes.
 - [ ] v1.14 — Plusieurs étages, escaliers, toit.
 - [ ] Photos de la pièce : textures réalistes tirées des photos dans la 3D.
@@ -18,6 +17,7 @@ Chaque version arrive par la mise à jour automatique.
 - Liste de courses / devis (choix de Marc, 2026-12-08).
 
 ## Fait
+- [x] Versions du plan (avant / après travaux) avec comparaison, mètre, redresser les angles à 90° (v1.12, Mac + web)
 - [x] Visite 3D à hauteur d'yeux, lumière selon l'heure, ombres (v1.11, Mac + web)
 - [x] Norme NF C 15-100 : vérification par pièce, alertes sur le plan, « Compléter selon la norme », type de pièce, spots encastrés (v1.10, Mac + web)
 - [x] Export PDF avec choix du contenu ; import du zip « All Data » (toutes les pièces) ; scans maillage (v1.8.1 à v1.9)

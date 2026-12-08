@@ -7,6 +7,7 @@ import {
 import * as Cat from './catalog.js';
 import { editor } from './editor.js';
 import { checkNorms, usageOf, USAGES, isSpot } from './norms.js';
+import { planForVersion } from './model.js';
 
 export const PAL = {
   accent: '#3B82F5', accentLight: '#94C4FC', electric: '#D98C05', sheet: '#FFFFFF',
@@ -224,6 +225,12 @@ export class PlanCanvas {
       return;
     }
 
+    if (tool === 'measure') {
+      const s = this.snap(p);
+      this.measure = { a: s, b: { ...s } };
+      this.drag = { type: 'measure' };
+      this.draw(); return;
+    }
     if (tool === 'room') {
       const s = this.snap(p);
       this.drag = { type: 'room', a: s, b: s };
@@ -277,6 +284,7 @@ export class PlanCanvas {
     if (d) {
       if (d.type === 'pan') { this.off = P(d.off.x + v.x - d.v.x, d.off.y + v.y - d.v.y); }
       else if (d.type === 'room') { d.b = this.snap(p); }
+      else if (d.type === 'measure') { this.measure.b = this.snap(p, { from: this.measure.a }); }
       else if (d.type === 'end') {
         const s = this.snap(p, { exclude: d.wall });
         for (const [w, k] of d.linked) w[k] = { ...s };
@@ -382,6 +390,8 @@ export class PlanCanvas {
       g.beginPath(); r.pts.forEach((p, k) => { const v = this.toView(p); k ? g.lineTo(v.x, v.y) : g.moveTo(v.x, v.y); }); g.closePath();
       g.fillStyle = rgba(fl.hex, 0.22); g.fill();
     }
+    const ghost = editor.compareVersion ? planForVersion(plan, editor.compareVersion) : null;
+    if (ghost) this.drawGhost(ghost, plan);
     for (const f of [...plan.furniture].sort((a, b) => (b.shape === 'rug') - (a.shape === 'rug'))) this.drawFurniture(f);
     for (const w of plan.walls) this.drawWall(w);
     for (const w of plan.walls) this.drawOpenings(w, plan);
@@ -418,6 +428,15 @@ export class PlanCanvas {
         g.font = '11px ui-sans-serif, -apple-system, "Segoe UI", sans-serif'; g.fillStyle = PAL.dim;
         g.fillText('périmètre ' + (r.perimeter / 100).toFixed(2).replace('.', ',') + ' m', c.x, c.y + 9);
       }
+    }
+
+    if (this.measure && editor.tool === 'measure') this.drawMeasure();
+    if (ghost) {
+      const t = `Comparaison avec « ${ghost.versionName} » : en rouge ce qui n'est plus là, en vert ce qui est nouveau`;
+      g.font = '500 12px ui-sans-serif, -apple-system, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top';
+      const tw = g.measureText(t).width;
+      g.fillStyle = 'rgba(255,255,255,.92)'; g.fillRect(12, 10, tw + 16, 22);
+      g.fillStyle = '#D93025'; g.fillText(t, 20, 15);
     }
 
     // alertes de la norme NF C 15-100
@@ -542,6 +561,41 @@ export class PlanCanvas {
       }
       if (sel) this.drawDimension(wallPoint(w, t0), wallPoint(w, t1), -1, w.thickness / 2, PAL.electric);
     }
+  }
+
+  drawGhost(other, cur) {
+    const g = this.g;
+    const same = (a, b) => (dist(a.a, b.a) < 1 && dist(a.b, b.b) < 1) || (dist(a.a, b.b) < 1 && dist(a.b, b.a) < 1);
+    const band = (w, extra) => { const n = mul(wallNormal(w), w.thickness / 2 + extra); return [add(w.a, n), add(w.b, n), sub(w.b, n), sub(w.a, n)].map((p) => this.toView(p)); };
+    for (const w of other.walls) {
+      if (cur.walls.some((x) => same(x, w))) continue;
+      this.path(band(w, 0)); g.fillStyle = 'rgba(217,48,37,.08)'; g.fill();
+      g.setLineDash([6, 4]); g.strokeStyle = 'rgba(217,48,37,.8)'; g.lineWidth = 1.5; g.stroke(); g.setLineDash([]);
+    }
+    for (const f of other.furniture) {
+      if (cur.furniture.some((x) => x.model === f.model && dist(x.pos, f.pos) < 1)) continue;
+      this.path(furnCorners(f).map((p) => this.toView(p))); g.setLineDash([4, 3]); g.strokeStyle = 'rgba(217,48,37,.6)'; g.lineWidth = 1; g.stroke(); g.setLineDash([]);
+    }
+    for (const w of cur.walls) {
+      if (other.walls.some((x) => same(x, w))) continue;
+      this.path(band(w, this.cm(3))); g.fillStyle = 'rgba(52,168,83,.25)'; g.fill();
+    }
+  }
+
+  drawMeasure() {
+    const g = this.g, { a, b } = this.measure; const L = dist(a, b); if (L < 0.5) return;
+    const va = this.toView(a), vb = this.toView(b);
+    g.strokeStyle = PAL.accent; g.lineWidth = 2; g.beginPath(); g.moveTo(va.x, va.y); g.lineTo(vb.x, vb.y); g.stroke();
+    for (const v of [va, vb]) { g.beginPath(); g.arc(v.x, v.y, 4, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill(); g.stroke(); }
+    let t = fmtCm(L);
+    const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI, r90 = Math.round(ang / 90) * 90;
+    if (Math.abs(ang - r90) > 0.3) t += ' · ' + Math.abs(ang).toFixed(1).replace('.', ',') + '°';
+    const dx = Math.abs(b.x - a.x), dy = Math.abs(b.y - a.y);
+    if (dx > 1 && dy > 1) t += `  (↔ ${fmtCm(dx)} · ↕ ${fmtCm(dy)})`;
+    g.font = '700 12px ui-sans-serif, -apple-system, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const tw = g.measureText(t).width, mx = (va.x + vb.x) / 2, my = (va.y + vb.y) / 2 - 16;
+    g.fillStyle = PAL.accent; g.beginPath(); g.roundRect(mx - tw / 2 - 8, my - 11, tw + 16, 22, 11); g.fill();
+    g.fillStyle = '#fff'; g.fillText(t, mx, my + 1);
   }
 
   drawItem(i, plan) {

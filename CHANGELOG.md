@@ -1,5 +1,12 @@
 # Journal des versions
 
+## v1.12 — 2026-12-08
+- Nouveau : versions du plan (avant / après travaux). Plan → Versions du plan → « Nouvelle version », ou le bouton dans le panneau de droite. La version actuelle reste gardée (ex. « Avant travaux »), tu dessines la suite sur une copie (« Après travaux »). On passe de l'une à l'autre en un clic, en 2D comme en 3D.
+- Comparer : la version d'avant s'affiche en fantôme sur le plan, en rouge ce qui n'est plus là, en vert ce qui est nouveau.
+- Nouveau : le mètre (outil règle, touche T). Clique-glisse d'un point à un autre : la distance s'affiche, avec l'angle et l'écart en largeur et en hauteur si ce n'est pas droit. Il s'accroche aux coins, Maj = bien droit.
+- Nouveau : « Redresser les angles (90°) ». Les murs presque droits (à 7° près, par exemple après un scan ou des photos) deviennent bien droits, les coins restent accrochés.
+- Site web : les mêmes fonctions (versions et comparaison dans le panneau de droite, mètre dans les outils, redresser dans le menu ⋯). Les versions passent du Mac au site et inversement dans le fichier .volum.
+
 ## v1.11 — 2026-12-08
 - Nouveau : visite 3D à hauteur d'yeux. En vue 3D, bouton « Visiter » en bas (ou Présentation → Visite 3D, ⌘3). On marche avec Z Q S D ou les flèches, on regarde en glissant la souris, Maj pour aller plus vite, Échap pour sortir. On ne traverse pas les murs, on passe par les portes (ouvertes pendant la visite). Le plafond est posé.
 - Nouveau : la lumière selon l'heure. Un curseur de 6 h à 22 h place le soleil (lever à l'est, midi au sud, coucher à l'ouest) : la lumière entre par les fenêtres avec des ombres, chaude le matin et le soir ; la nuit, ce sont les lampes et les spots qui éclairent.

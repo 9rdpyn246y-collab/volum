@@ -6,6 +6,7 @@ import {
   P, add, mul, dist, wallLength, wallDir, ITEM_KINDS, PLAN_TYPES, findRooms, fmtCm, fmtArea, splitWall, deleteWall, makePlan, addRectangle, uid,
 } from './model.js';
 import * as Cat from './catalog.js';
+import { newVersion, switchVersion, deleteCurrentVersion, straighten } from './model.js';
 import { checkNorms, completeNorms, usageOf, setUsage, spotGrid, roomCenter, USAGES, isSpot } from './norms.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -31,6 +32,7 @@ const ICONS = {
   window: '<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M12 4v16M4 12h16"/>',
   outlet: '<rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9.5" cy="12" r="1"/><circle cx="14.5" cy="12" r="1"/>',
   lightSwitch: '<rect x="6" y="3" width="12" height="18" rx="3"/><rect x="9.5" y="7" width="5" height="10" rx="1.5"/><path d="M9.5 12h5"/>',
+  measure: '<path d="M3 15.5 15.5 3 21 8.5 8.5 21z"/><path d="M7 12l2 2M10 9l2 2M13 6l2 2"/>',
   lamp: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
   furniture: '<path d="M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3"/><path d="M3 11h18v5H3zM5 16v3M19 16v3"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
@@ -49,6 +51,7 @@ const TOOLS = [
   { id: 'outlet', label: 'Prise', key: 'E' },
   { id: 'lightSwitch', label: 'Interrupteur', key: 'I' },
   { id: 'lamp', label: 'Lampe', key: 'L' },
+  { id: 'measure', label: 'Mètre (mesurer)', key: 'T' },
   { id: 'furniture', label: 'Meubles', key: 'B' },
 ];
 
@@ -60,6 +63,7 @@ const HINTS = {
   outlet: 'Clique sur un mur, du côté où tu veux la prise.',
   lightSwitch: 'Clique sur un mur, du côté où tu veux l\'interrupteur.',
   lamp: 'Clique où tu veux la lampe au plafond.',
+  measure: 'Mètre : fais glisser d\'un point à un autre. Il s\'accroche aux coins des murs.',
   furniture: 'Clique sur le plan pour poser le meuble.',
 };
 
@@ -311,6 +315,15 @@ function renderInspector() {
 
   if (!sel) {
     el.append(h('h3', {}, plan.name), h('div', { class: 'sub' }, PLAN_TYPES[plan.type].label));
+    el.append(h('div', { class: 'group-title' }, 'Version'));
+    if (plan.versions?.length) {
+      el.append(selectField('Affichée', '', [['', plan.versionName || 'Version 1'], ...plan.versions.map((v) => [v.id, v.name])], (v) => { if (v) doSwitchVersion(v); }));
+      el.append(selectField('Comparer avec', editor.compareVersion || '', [['', 'Ne pas comparer'], ...plan.versions.map((v) => [v.id, v.name])], (v) => { editor.compareVersion = v || null; plan2d.draw(); }));
+    } else el.append(h('p', { class: 'muted small' }, 'Garde le plan actuel (ex. avant travaux) et dessine une autre version à côté.'));
+    el.append(h('div', { class: 'btn-row' },
+      h('button', { class: 'btn', onclick: () => askNewVersion() }, 'Nouvelle version…'),
+      plan.versions?.length ? h('button', { class: 'btn', onclick: () => askDeleteVersion() }, 'Supprimer celle-ci') : null));
+    el.append(h('button', { class: 'btn', style: 'margin-top:6px', onclick: () => doStraighten() }, 'Redresser les angles (90°)'));
     const rooms = findRooms(plan);
     el.append(h('div', { class: 'group-title' }, 'Mesures'));
     if (rooms.length) rooms.forEach((r, k) => el.append(h('div', { class: 'stat' }, h('span', {}, rooms.length > 1 ? 'Pièce ' + (k + 1) : 'Surface au sol'), h('b', {}, fmtArea(r.area)))));
@@ -478,12 +491,46 @@ function buildMenu() {
         editor.project.plans.splice(editor.planIndex, 1); editor.setPlan(0); Store.save(editor.project);
       }
     }),
+    item('Nouvelle version du plan (avant / après)…', askNewVersion),
+    item('Redresser les angles (90°)', doStraighten),
     item('Vérifier la norme électrique (NF C 15-100)…', showNorms),
     item('Visite 3D à hauteur d\'yeux', async () => { if (view === 'plan') setView('3d'); await ensure3D(); toggleWalk(); }),
     h('hr'),
     item('Raccourcis clavier', showShortcuts),
     h('div', { class: 'lbl' }, 'Volum ' + (VERSION.version ? 'v' + VERSION.version : 'web')),
   );
+}
+
+// ---------- versions du plan, redresser ----------
+async function askNewVersion() {
+  const plan = editor.plan; if (!plan) return;
+  const fields = [];
+  if (!plan.versionName) fields.push({ id: 'keep', label: 'Nom de la version actuelle', value: 'Avant travaux' });
+  fields.push({ id: 'name', label: 'Nom de la nouvelle version', value: plan.versions?.length ? 'Version ' + (plan.versions.length + 2) : 'Après travaux' });
+  const r = await dialog('Nouvelle version du plan', 'La version actuelle reste gardée telle quelle. Tu continues sur une copie.', fields, 'Créer');
+  if (!r?.name) return;
+  editor.change((p) => newVersion(p, r.name, r.keep || null));
+  editor.compareVersion = editor.plan.versions[0]?.id || null;
+  plan2d.draw(); renderInspector();
+}
+function doSwitchVersion(id) {
+  const cur = editor.plan.versionName;
+  editor.change((p) => switchVersion(p, id));
+  if (editor.compareVersion) editor.compareVersion = editor.plan.versions.find((v) => v.name === cur)?.id || null;
+  plan2d.draw(); renderInspector(); rebuild3D(true);
+}
+async function askDeleteVersion() {
+  const plan = editor.plan; if (!plan?.versions?.length) return;
+  if (!(await confirmBox('Supprimer la version « ' + (plan.versionName || 'Version 1') + ' » ?', 'Tu passes sur « ' + plan.versions[0].name + ' ». Ctrl/⌘ Z pour annuler.', 'Supprimer'))) return;
+  editor.compareVersion = null;
+  editor.change((p) => deleteCurrentVersion(p));
+  renderInspector();
+}
+async function doStraighten() {
+  let n = 0;
+  editor.change((p) => { n = straighten(p); });
+  await dialog(n ? `${n} mur${n > 1 ? 's' : ''} redressé${n > 1 ? 's' : ''}` : 'Le plan est déjà à l\'équerre',
+    n ? 'Les angles presque droits (à 7° près) sont maintenant de vrais 90°. Les coins restent accrochés. Ctrl/⌘ Z pour annuler.' : 'Les murs presque droits sont déjà bien droits.', [], 'OK');
 }
 
 function showNorms() {
@@ -587,6 +634,7 @@ async function start() {
       buildMenu(); refreshTitles(); setView(view);
       requestAnimationFrame(() => { plan2d.resize(); plan2d.fit(); if (scene3d) { scene3d.framed = false; rebuild3D(true); } });
     }
+    if (what === 'open' || what === 'plan') editor.compareVersion = null;
     if (what === 'plan') { refreshTitles(); if (scene3d) scene3d.framed = false; rebuild3D(true); }
     if (what === 'tool') { refreshToolbar(); updateHint(); }
     if (['open', 'plan', 'select', 'change'].includes(what)) { renderInspector(); refreshToolbar(); }
