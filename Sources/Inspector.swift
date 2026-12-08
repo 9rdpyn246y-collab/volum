@@ -208,7 +208,7 @@ final class Inspector: NSView {
 
         case .item(let id)?:
             guard let it = plan.items.first(where: { $0.id == id }) else { break }
-            stack.addArrangedSubview(title(it.kind.label))
+            stack.addArrangedSubview(title(it.isSpot ? "Spot encastré" : it.kind.label))
             func apply(_ change: (inout Item) -> Void) {
                 self.editor.edit { p in
                     guard let k = p.items.firstIndex(where: { $0.id == id }) else { return }
@@ -230,6 +230,14 @@ final class Inspector: NSView {
             case .outlet, .lightSwitch:
                 stack.addArrangedSubview(row("Hauteur du sol", it.elevation) { v in apply { $0.elevation = max(v, 0) } })
             case .lamp:
+                let kinds: [(id: String, name: String, color: NSColor?)] = [("", "Point de centre", nil), ("spot", "Spot encastré", nil)]
+                stack.addArrangedSubview(popupRow("Type", ChoicePopup(kinds, selected: it.style ?? "") { v in
+                    let ceiling = self.editor.plan?.wallHeight ?? 250
+                    apply { x in
+                        x.style = v.isEmpty ? nil : v
+                        if v == "spot" { x.width = 8; x.height = 2; x.elevation = ceiling } else { x.width = 30; x.height = 20; x.elevation = max(ceiling - 20, 10) }
+                    }
+                }))
                 stack.addArrangedSubview(row("Hauteur du sol", it.elevation) { v in apply { $0.elevation = max(v, 0) } })
                 stack.addArrangedSubview(row("Diamètre", it.width) { v in guard v > 2 else { return }; apply { $0.width = v } })
             }
@@ -291,6 +299,20 @@ final class Inspector: NSView {
             }
             stack.addArrangedSubview(separator())
 
+            // normes électriques
+            stack.addArrangedSubview(subtitle("Norme NF C 15-100"))
+            let issues = Norms.check(plan).filter { $0.level > 0 }
+            if issues.isEmpty {
+                stack.addArrangedSubview(note(plan.walls.isEmpty ? "Dessine une pièce pour vérifier prises, lampes et interrupteurs." : "Le plan respecte les minimums : prises, points lumineux, interrupteurs, hauteurs."))
+            } else {
+                for i in issues.prefix(4) { stack.addArrangedSubview(note((i.level == 2 ? "⛔︎ " : "⚠︎ ") + i.text)) }
+                if issues.count > 4 { stack.addArrangedSubview(note("… et \(issues.count - 4) autre\(issues.count > 5 ? "s" : "").")) }
+                stack.addArrangedSubview(ActionButton("Compléter selon la norme", symbol: "checkmark.seal") {
+                    self.editor.edit { _ = Norms.complete(&$0) }
+                })
+            }
+            stack.addArrangedSubview(separator())
+
             // matières
             stack.addArrangedSubview(subtitle("Matières"))
             let floors = Materials.floors.map { (id: $0.id, name: $0.name, color: Optional($0.base)) }
@@ -321,6 +343,7 @@ final class Inspector: NSView {
             stack.addArrangedSubview(separator())
             stack.addArrangedSubview(note("""
             Raccourcis : V sélection · M mur · P porte · F fenêtre · E prise · I interrupteur · L lampe.
+            Clic droit dans une pièce : type de pièce, spots.
             Mur : clique-glisse. Maj = bien droit. Effacer = supprimer. ⌘Z = annuler.
             Molette ou deux doigts = se déplacer ; pincer ou ⌘ + molette = zoomer.
             """))

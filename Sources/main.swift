@@ -133,7 +133,7 @@ final class PlansSidebar: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate
                 case .lamp: group = "Lampes"
                 }
                 let sub = it.kind.isOpening ? "\(safeInt(it.width)) × \(safeInt(it.height))" : "à \(safeInt(it.elevation)) cm du sol"
-                add(r, group, PlanNode(.element(.item(it.id)), it.kind.label, sub))
+                add(r, group, PlanNode(.element(.item(it.id)), it.isSpot ? "Spot encastré" : it.kind.label, sub))
             }
             for f in plan.furniture {
                 add(roomOf(f.pos), "Meubles", PlanNode(.element(.furniture(f.id)), f.name, "\(safeInt(f.width)) × \(safeInt(f.depth))"))
@@ -150,7 +150,9 @@ final class PlansSidebar: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate
             }
             for (k, r) in rooms.enumerated() {
                 let area = String(format: "%.2f m²", r.area).replacingOccurrences(of: ".", with: ",")
-                let rn = PlanNode(.room("\(k)"), rooms.count > 1 ? "Zone \(k + 1)" : "Pièce", area)
+                let u = Norms.usage(of: r, in: plan, roomCount: rooms.count)
+                let rname = u.guessed && u.0 == .autre ? (rooms.count > 1 ? "Zone \(k + 1)" : "Pièce") : u.0.label
+                let rn = PlanNode(.room("\(k)"), rname, area)
                 rn.key = "p\(i)/r\(k)"
                 rn.children = groups(k)
                 node.children.append(rn)
@@ -1019,6 +1021,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ed.editProject { $0.plans.append(p) }
             ed.currentIndex = ed.project.plans.count - 1
         }
+        step("normes NF C 15-100 + spots") {
+            guard let p = Norms.selfTest() else { print("SMOKE ÉCHEC normes"); exit(14) }
+            ed.editProject { $0.plans.append(p) }
+            ed.currentIndex = ed.project.plans.count - 1
+            self.main.canvas.showNorms = true
+            self.main.canvas.display()
+        }
         step("PDF") {
             var st = PdfExport.Settings(); st.options.grid = true; st.allPlans = true
             guard let data = PdfExport.make(ed.project.plans, st), let doc = PDFDocument(data: data), doc.pageCount == ed.project.plans.count else {
@@ -1116,6 +1125,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(NSMenuItem(title: "Nouveau plan depuis un scan iPhone (USDZ)…", action: #selector(scanPlanMenu), keyEquivalent: ""))
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Reprendre les vraies couleurs (photos)…", action: Editor.shared.plan == nil ? nil : #selector(realColorsMenu), keyEquivalent: ""))
+        let nm = NSMenuItem(title: "Vérifier la norme électrique (NF C 15-100)…", action: Editor.shared.plan == nil ? nil : #selector(checkNormsMenu), keyEquivalent: "k")
+        nm.keyEquivalentModifierMask = [.command, .shift]
+        menu.addItem(nm)
         menu.addItem(.separator())
         let ed = Editor.shared
         if ed.project.plans.isEmpty {
@@ -1201,8 +1213,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc func toggleDims(_ sender: NSMenuItem) { main.canvas.ctxToggleAllDims() }
     @objc func showHiddenDims() { main.canvas.ctxShowHiddenDims() }
+    @objc func toggleNorms(_ sender: NSMenuItem) { main.canvas.showNorms.toggle() }
+    @objc func checkNormsMenu() {
+        guard let plan = Editor.shared.plan else { return }
+        if main.showing3D { main.set3D(false) }
+        let issues = Norms.check(plan)
+        let a = NSAlert()
+        let todo = issues.filter { $0.level > 0 }.count
+        a.messageText = todo == 0 ? "Le plan respecte la norme NF C 15-100" : "Norme NF C 15-100 : \(todo) point\(todo > 1 ? "s" : "") à revoir"
+        var lines = issues.map { ($0.level == 2 ? "⛔︎ " : $0.level == 1 ? "⚠︎ " : "ℹ︎ ") + $0.text }
+        if lines.isEmpty { lines = ["Prises, points lumineux, interrupteurs et hauteurs : tout y est."] }
+        a.informativeText = lines.joined(separator: "\n\n") + "\n\nVolum vérifie les minimums du logement (prises par pièce, point de centre, interrupteur à chaque porte, hauteurs, volumes de la salle de bain). Pour le type de chaque pièce : clic droit dans la pièce."
+        if todo > 0 { a.addButton(withTitle: "Compléter selon la norme") }
+        a.addButton(withTitle: "OK")
+        if todo > 0 && a.runModal() == .alertFirstButtonReturn {
+            var n = 0
+            Editor.shared.edit { n = Norms.complete(&$0) }
+            let left = Norms.check(Editor.shared.plan ?? plan).filter { $0.level > 0 }
+            MarcUpdater.showAlert("\(n) élément\(n > 1 ? "s" : "") ajouté\(n > 1 ? "s" : "")",
+                                  left.isEmpty ? "Le plan respecte maintenant les minimums. Tu peux déplacer chaque prise ou interrupteur à ta guise (⌘Z pour annuler)."
+                                               : "Reste à voir à la main :\n\n" + left.map { "• " + $0.text }.joined(separator: "\n"))
+        } else if todo == 0 { a.runModal() }
+    }
     @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(toggleDims(_:)) { item.state = main.canvas.showDims ? .on : .off }
+        if item.action == #selector(toggleNorms(_:)) { item.state = main.canvas.showNorms ? .on : .off }
         return true
     }
     @objc func zoomIn() { main.canvas.zoom(by: 1.25) }
@@ -1345,6 +1380,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let dims = viewMenu.addItem(withTitle: "Afficher les cotes", action: #selector(toggleDims(_:)), keyEquivalent: "d")
         dims.keyEquivalentModifierMask = [.command, .shift]
         viewMenu.addItem(withTitle: "Réafficher les cotes masquées", action: #selector(showHiddenDims), keyEquivalent: "")
+        viewMenu.addItem(withTitle: "Alertes de la norme sur le plan", action: #selector(toggleNorms(_:)), keyEquivalent: "")
         viewMenu.addItem(.separator())
         viewMenu.addItem(withTitle: "Recentrer", action: #selector(recentrer), keyEquivalent: "0")
         viewMenu.addItem(withTitle: "Zoom avant", action: #selector(zoomIn), keyEquivalent: "+")

@@ -144,7 +144,35 @@ enum Scene3D {
         }
 
         // lampes : une boule lumineuse et une vraie lumière
-        for i in plan.items where i.kind == .lamp {
+        for i in plan.items where i.isSpot {
+            // spot encastré : un petit disque lumineux au ras du plafond, qui éclaire vers le bas
+            let ceiling = plan.wallHeight
+            let disc = SCNCylinder(radius: m(max(i.width, 4) / 2), height: 0.01)
+            let mat = material(NSColor(calibratedRed: 1, green: 0.97, blue: 0.88, alpha: 1))
+            mat.emission.contents = NSColor(calibratedRed: 1, green: 0.93, blue: 0.75, alpha: 1)
+            disc.firstMaterial = mat
+            let n = SCNNode(geometry: disc)
+            n.position = SCNVector3(m(i.pos.x), m(min(i.elevation, ceiling) - 0.6), m(i.pos.y))
+            root.addChildNode(n)
+            let ring = SCNTorus(ringRadius: m(max(i.width, 4) / 2 + 0.6), pipeRadius: 0.004)
+            ring.firstMaterial = material(NSColor(white: 0.85, alpha: 1))
+            let rn = SCNNode(geometry: ring); rn.position = n.position
+            root.addChildNode(rn)
+            let light = SCNLight()
+            light.type = .spot
+            light.color = NSColor(calibratedRed: 1, green: 0.9, blue: 0.72, alpha: 1)
+            light.intensity = 450
+            light.spotInnerAngle = 30
+            light.spotOuterAngle = 75
+            light.attenuationStartDistance = 0.3
+            light.attenuationEndDistance = 6
+            let ln = SCNNode()
+            ln.light = light
+            ln.position = SCNVector3(m(i.pos.x), m(min(i.elevation, ceiling) - 2), m(i.pos.y))
+            ln.eulerAngles.x = -.pi / 2
+            root.addChildNode(ln)
+        }
+        for i in plan.items where i.kind == .lamp && !i.isSpot {
             let bulb = SCNSphere(radius: m(i.width / 2))
             let mat = material(NSColor(calibratedRed: 1, green: 0.95, blue: 0.8, alpha: 1))
             mat.emission.contents = NSColor(calibratedRed: 1, green: 0.9, blue: 0.65, alpha: 1)

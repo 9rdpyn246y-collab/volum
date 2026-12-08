@@ -196,6 +196,12 @@ final class PrintPage: NSView {
                 xp.move(to: CGPoint(x: r.minX + 1.5, y: r.maxY - 1.5)); xp.line(to: CGPoint(x: r.maxX - 1.5, y: r.minY + 1.5)); xp.stroke()
             }
         }
+        if o.lamps && plan.items.contains(where: \.isSpot) {
+            entry("Spot encastré") { c in
+                Palette.electric.setStroke(); let p = NSBezierPath(ovalIn: NSRect(x: c.x - 4, y: c.y - 4, width: 8, height: 8)); p.lineWidth = 1.2; p.stroke()
+                Palette.electric.setFill(); NSBezierPath(ovalIn: NSRect(x: c.x - 1.5, y: c.y - 1.5, width: 3, height: 3)).fill()
+            }
+        }
         if o.furniture {
             entry("Meuble") { c in
                 let r = NSRect(x: c.x - 6, y: c.y - 4, width: 12, height: 8)

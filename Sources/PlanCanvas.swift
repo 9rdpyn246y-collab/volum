@@ -33,6 +33,10 @@ final class PlanCanvas: NSView {
     private var drag: Drag = .none
     private var hover: Pt?
     var showAreas = true
+    /// Alertes de la norme NF C 15-100 affichées sur le plan (réglage gardé).
+    var showNorms: Bool = !UserDefaults.standard.bool(forKey: "VolumNormesMasquees") {
+        didSet { UserDefaults.standard.set(!showNorms, forKey: "VolumNormesMasquees"); needsDisplay = true }
+    }
     /// Réglages de l'export PDF : quand ils sont là, on dessine pour l'impression (pas de sélection, pas d'aide).
     struct PrintOptions {
         var dims = true, areas = true, furniture = true, furnitureNames = true, openings = true
@@ -258,8 +262,12 @@ final class PlanCanvas: NSView {
             }
             drawItem(i, plan: plan)
         }
-        for r in rooms where pr?.areas ?? showAreas { drawRoomLabel(r) }
+        for r in rooms where pr?.areas ?? showAreas {
+            let u = Norms.usage(of: r, in: plan, roomCount: rooms.count)
+            drawRoomLabel(r, usage: u.guessed && u.0 == .autre ? nil : u.0.label)
+        }
         if pr != nil { drawScaleBar(); return }
+        if showNorms { drawNormMarks(plan) }
 
         if case let .drawWall(from, to) = drag {
             let w = Wall(a: from, b: to, thickness: plan.type.defaultThickness)
@@ -372,8 +380,34 @@ final class PlanCanvas: NSView {
         (text as NSString).draw(at: CGPoint(x: r.minX + 14, y: r.minY + 6), withAttributes: attrs)
     }
 
-    private func drawRoomLabel(_ r: Room) {
+    /// Un petit triangle d'alerte là où la norme n'est pas respectée (le texte s'affiche au survol).
+    private func drawNormMarks(_ plan: Plan) {
+        normMarks = []
+        var placed: [CGPoint] = []
+        for issue in Norms.check(plan) where issue.level > 0 {
+            guard let at = issue.at else { continue }
+            var v = toView(at)
+            v.x += 24; v.y -= 30
+            while placed.contains(where: { $0.distance(to: v) < 16 }) { v.x += 18 }
+            placed.append(v)
+            let tri = NSBezierPath()
+            tri.move(to: CGPoint(x: v.x, y: v.y - 8)); tri.line(to: CGPoint(x: v.x + 8, y: v.y + 6)); tri.line(to: CGPoint(x: v.x - 8, y: v.y + 6)); tri.close()
+            (issue.level == 2 ? NSColor.systemRed : NSColor.systemOrange).setFill(); tri.fill()
+            let bang: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10, weight: .heavy), .foregroundColor: NSColor.white]
+            ("!" as NSString).draw(at: CGPoint(x: v.x - 2, y: v.y - 5), withAttributes: bang)
+            normMarks.append((CGRect(x: v.x - 9, y: v.y - 9, width: 18, height: 17), issue.text))
+        }
+    }
+    /// Où sont les alertes des normes (pour afficher leur texte au survol).
+    private(set) var normMarks: [(CGRect, String)] = []
+
+    private func drawRoomLabel(_ r: Room, usage: String? = nil) {
         let c = toView(r.center)
+        if let u = usage {
+            let ua: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: Palette.accent]
+            let us = (u.uppercased() as NSString).size(withAttributes: ua)
+            (u.uppercased() as NSString).draw(at: CGPoint(x: c.x - us.width / 2, y: c.y - 15 - us.height - 2), withAttributes: ua)
+        }
         let a = String(format: "%.2f m²", r.area).replacingOccurrences(of: ".", with: ",")
         let p = String(format: "%.2f m", r.perimeter).replacingOccurrences(of: ".", with: ",")
         let big: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 15, weight: .bold), .foregroundColor: Palette.ink.withAlphaComponent(0.85)]
@@ -526,6 +560,13 @@ final class PlanCanvas: NSView {
         let color = selected ? Palette.accent : Palette.electric
         switch i.kind {
         case .door, .window: return
+        case .lamp where i.isSpot:
+            let v = toView(i.pos), r: CGFloat = 5
+            let c = NSBezierPath(ovalIn: CGRect(x: v.x - r, y: v.y - r, width: 2 * r, height: 2 * r))
+            Palette.electric.withAlphaComponent(0.25).setFill(); c.fill()
+            color.setStroke(); c.lineWidth = 1.5; c.stroke()
+            let d: CGFloat = 1.8
+            color.setFill(); NSBezierPath(ovalIn: CGRect(x: v.x - d, y: v.y - d, width: 2 * d, height: 2 * d)).fill()
         case .lamp:
             let v = toView(i.pos), r: CGFloat = 9
             let c = NSBezierPath(ovalIn: CGRect(x: v.x - r, y: v.y - r, width: 2 * r, height: 2 * r))
@@ -656,7 +697,10 @@ final class PlanCanvas: NSView {
     // MARK: souris et clavier
 
     override func mouseMoved(with event: NSEvent) {
-        hover = toPlan(convert(event.locationInWindow, from: nil))
+        let mv = convert(event.locationInWindow, from: nil)
+        hover = toPlan(mv)
+        let tip = normMarks.first { $0.0.insetBy(dx: -3, dy: -3).contains(mv) }?.1
+        if toolTip != tip { toolTip = tip }
         if editor.tool == .wall || editor.tool == .room { needsDisplay = true }
     }
     override func mouseExited(with event: NSEvent) { hover = nil; needsDisplay = true }
@@ -951,6 +995,23 @@ final class PlanCanvas: NSView {
             add("Dessiner une pièce (forme libre)", #selector(ctxFreeRoom))
             add("Pièce rectangulaire ici…", #selector(ctxRect))
             add("Ajouter une lampe ici", #selector(ctxItem(_:)), ItemKind.allCases.firstIndex(of: .lamp)!)
+            add("Ajouter un spot encastré ici", #selector(ctxSpot))
+            let rooms = Rooms.find(in: plan)
+            if let r = rooms.first(where: { Norms.pointIn(p, $0.inner) }) {
+                menu.addItem(.separator())
+                let cur = Norms.usage(of: r, in: plan, roomCount: rooms.count)
+                let tm = NSMenuItem(title: "Type de pièce", action: nil, keyEquivalent: "")
+                let sub = NSMenu()
+                for (k, u) in RoomUsage.allCases.enumerated() {
+                    let it = NSMenuItem(title: u.label, action: #selector(ctxUsage(_:)), keyEquivalent: "")
+                    it.target = self; it.tag = k
+                    it.state = !cur.guessed && cur.0 == u ? .on : (cur.guessed && cur.0 == u ? .mixed : .off)
+                    sub.addItem(it)
+                }
+                tm.submenu = sub
+                menu.addItem(tm)
+                add("Poser des spots dans toute la pièce", #selector(ctxSpotGrid))
+            }
         }
         if !showDims { add("Afficher toutes les cotes", #selector(ctxToggleAllDims)) }
         if plan.walls.contains(where: { $0.hideDim == true }) { add("Réafficher les cotes masquées", #selector(ctxShowHiddenDims)) }
@@ -998,6 +1059,21 @@ final class PlanCanvas: NSView {
         }
         editor.edit { $0.items.append(item) }
         editor.selection = .item(item.id)
+    }
+    @objc private func ctxSpot() {
+        guard let plan = editor.plan else { return }
+        var s = Item.make(.lamp); s.style = "spot"; s.width = 8; s.height = 2
+        s.pos = snap(contextPoint); s.elevation = plan.wallHeight
+        editor.edit { $0.items.append(s) }
+        editor.selection = .item(s.id)
+    }
+    @objc private func ctxUsage(_ sender: NSMenuItem) {
+        let u = RoomUsage.allCases[sender.tag], at = contextPoint
+        editor.edit { Norms.setUsage(u, at: at, in: &$0) }
+    }
+    @objc private func ctxSpotGrid() {
+        let at = contextPoint
+        editor.edit { _ = Norms.spotGrid(at: at, in: &$0) }
     }
     @objc private func ctxRect() {
         let a = NSAlert()

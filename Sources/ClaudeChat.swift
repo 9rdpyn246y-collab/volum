@@ -79,8 +79,8 @@ final class ClaudeSession {
              "description": "Ajoute un mur de (x1, y1) à (x2, y2).",
              "input_schema": obj(["x1": num, "y1": num, "x2": num, "y2": num, "epaisseur": num, "hauteur": num], ["x1", "y1", "x2", "y2"])],
             ["name": "ajouter_element",
-             "description": "Ajoute une porte, une fenêtre, une prise ou un interrupteur sur un mur (wall_id, t), ou une lampe au plafond (x, y).",
-             "input_schema": obj(["type": ["type": "string", "enum": ["porte", "fenetre", "prise", "interrupteur", "lampe"]],
+             "description": "Ajoute une porte, une fenêtre, une prise ou un interrupteur sur un mur (wall_id, t), ou une lampe / un spot encastré au plafond (x, y). Suis la norme NF C 15-100 (prises à 30 cm du sol, interrupteurs à 110 cm près des portes, pas de prise à moins de 60 cm de la douche ou de la baignoire).",
+             "input_schema": obj(["type": ["type": "string", "enum": ["porte", "fenetre", "prise", "interrupteur", "lampe", "spot"]],
                                   "wall_id": str, "t": num, "x": num, "y": num, "largeur": num, "hauteur": num, "hauteur_du_sol": num],
                                  ["type"])],
             ["name": "changer_matieres",
@@ -302,9 +302,10 @@ final class ClaudeSession {
                 plan.walls.append(w)
                 msg = "Mur ajouté, id \(short(w.id))."
             case "ajouter_element":
-                let kinds: [String: ItemKind] = ["porte": .door, "fenetre": .window, "prise": .outlet, "interrupteur": .lightSwitch, "lampe": .lamp]
+                let kinds: [String: ItemKind] = ["porte": .door, "fenetre": .window, "prise": .outlet, "interrupteur": .lightSwitch, "lampe": .lamp, "spot": .lamp]
                 guard let t = inp["type"] as? String, let kind = kinds[t] else { ok = false; msg = "Type inconnu."; return }
                 var it = Item.make(kind)
+                if t == "spot" { it.style = "spot"; it.width = 8; it.height = 2; it.elevation = plan.wallHeight }
                 if let v = dbl(inp["largeur"]), v > 0 { it.width = v }
                 if let v = dbl(inp["hauteur"]), v > 0 { it.height = v }
                 if let v = dbl(inp["hauteur_du_sol"]) { it.elevation = v }

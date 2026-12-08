@@ -86,6 +86,9 @@ struct Item: Codable, Equatable {
     var elevation: Double = 0
     /// Côté du mur où l'élément est posé (prise, interrupteur) : 1 ou -1.
     var side: Double = 1
+    /// Variante : pour une lampe, "spot" = spot encastré (nil = point de centre / suspension).
+    var style: String?
+    var isSpot: Bool { kind == .lamp && style == "spot" }
 
     static func make(_ kind: ItemKind) -> Item {
         var i = Item(kind: kind)
@@ -100,6 +103,12 @@ struct Item: Codable, Equatable {
     }
 }
 
+/// Le type d'une pièce, posé à un endroit du plan (la pièce fermée qui contient `pos`).
+struct RoomTag: Codable, Equatable {
+    var pos: Pt
+    var usage: String
+}
+
 struct Plan: Codable, Equatable {
     var id = UUID()
     var name: String
@@ -112,6 +121,8 @@ struct Plan: Codable, Equatable {
     var wallColor: String = "blanc"
     /// Photos de la pièce (noms de fichiers dans le dossier Photos de Volum).
     var photos: [String] = []
+    /// Type de chaque pièce (chambre, séjour…), repéré par un point dans la pièce. Sert aux normes NF C 15-100.
+    var rooms: [RoomTag] = []
 
     init(name: String, type: PlanType) {
         self.name = name
@@ -119,7 +130,7 @@ struct Plan: Codable, Equatable {
         self.floor = type == .exterieur ? "pelouse" : "parquet-clair"
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor, photos }
+    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor, photos, rooms }
 
     // Les anciens fichiers (v1.0) n'ont pas les nouveaux champs : on met des valeurs par défaut.
     init(from decoder: Decoder) throws {
@@ -133,6 +144,7 @@ struct Plan: Codable, Equatable {
         floor = try c.decodeIfPresent(String.self, forKey: .floor) ?? (type == .exterieur ? "pelouse" : "parquet-clair")
         wallColor = try c.decodeIfPresent(String.self, forKey: .wallColor) ?? "blanc"
         photos = try c.decodeIfPresent([String].self, forKey: .photos) ?? []
+        rooms = try c.decodeIfPresent([RoomTag].self, forKey: .rooms) ?? []
     }
 
     func wall(_ id: UUID?) -> Wall? { walls.first { $0.id == id } }
