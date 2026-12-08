@@ -396,6 +396,9 @@ final class WelcomeView: NSView {
             }
             cards.addArrangedSubview(card)
         }
+        cards.addArrangedSubview(ChoiceCard(symbol: "camera.viewfinder", title: "Depuis des photos", subtitle: "Claude dessine le plan") {
+            NotificationCenter.default.post(name: .volumPhotoPlan, object: nil)
+        })
 
         let v = NSStackView(views: [title, sub, cards])
         v.orientation = .vertical
@@ -500,6 +503,7 @@ final class MainController: NSObject, NSToolbarDelegate {
         planPicker.action = #selector(pickPlan)
         planPicker.translatesAutoresizingMaskIntoConstraints = false
         planPicker.widthAnchor.constraint(equalToConstant: 170).isActive = true
+        NotificationCenter.default.addObserver(forName: .volumPhotoPlan, object: nil, queue: .main) { [weak self] _ in self?.photoPlan() }
         NotificationCenter.default.addObserver(forName: .volumNewPlan, object: nil, queue: .main) { [weak self] n in
             self?.newPlanDialog(type: (n.object as? String).flatMap(PlanType.init(rawValue:)))
         }
@@ -652,6 +656,19 @@ final class MainController: NSObject, NSToolbarDelegate {
         }
         let i = planPicker.indexOfSelectedItem
         if editor.project.plans.indices.contains(i) { editor.currentIndex = i }
+    }
+
+    /// « Nouveau plan depuis des photos » : Claude dessine le plan à partir des photos.
+    @objc func photoPlan() {
+        PhotoPlan.start(in: root.window) { [weak self] plan in
+            guard let self = self else { return }
+            if self.showing3D { self.set3D(false) }
+            let ed = self.editor
+            ed.editProject { $0.plans.append(plan) }
+            ed.currentIndex = ed.project.plans.count - 1
+            ed.tool = .select
+            self.root.window?.makeFirstResponder(self.canvas)
+        }
     }
 
     /// Fenêtre « Nouveau plan » : type, forme, mesures, et éléments de départ.
@@ -904,6 +921,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.main.canvas.ctxToggleAllDims(); self.main.canvas.display()
             self.main.canvas.ctxShowHiddenDims(); self.main.canvas.display()
         }
+        step("plan depuis photos (réponse simulée)") {
+            let req = PhotoPlan.Request(urls: [], name: "Photo test", type: .piece, source: .room, reference: .longestWall,
+                                        referenceValue: 400, ceiling: 250, notes: "")
+            let input: [String: Any] = ["coins": [[0, 0], [380, 0], [380, 300], [0, 300]], "epaisseur_murs": 12,
+                "elements": [["type": "porte", "mur": 2, "position": 60, "largeur": 83], ["type": "fenetre", "mur": 0, "position": 190],
+                             ["type": "prise", "mur": 1, "position": 150], ["type": "lampe", "x": 190, "y": 150], ["type": "porte", "mur": 9]],
+                "meubles": [["modele": "lit-140", "x": 190, "y": 105, "rotation": 0], ["modele": "inconnu", "x": 1, "y": 1]],
+                "remarques": "test"]
+            let (plan, _, err) = PhotoPlan.build(input, req)
+            guard let plan = plan, err == nil, plan.walls.count == 4, abs(plan.walls[0].length - 400) < 0.5, plan.items.count == 4, plan.furniture.count == 1 else {
+                print("SMOKE ÉCHEC plan depuis photos"); exit(3)
+            }
+            ed.editProject { $0.plans.append(plan) }
+            ed.currentIndex = ed.project.plans.count - 1
+        }
         step("outils") { for t in Tool.allCases { ed.tool = t; self.main.canvas.display() }; ed.tool = .select }
         step("menus") {
             for m in NSApp.mainMenu?.items.compactMap(\.submenu) ?? [] {
@@ -980,6 +1012,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             it.representedObject = t.rawValue
             menu.addItem(it)
         }
+        let ph = NSMenuItem(title: "Nouveau plan depuis des photos…", action: #selector(photoPlanMenu), keyEquivalent: "n")
+        ph.keyEquivalentModifierMask = [.command, .option]
+        menu.addItem(ph)
         menu.addItem(.separator())
         let ed = Editor.shared
         if ed.project.plans.isEmpty {
@@ -1003,6 +1038,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(withTitle: "Afficher / masquer les plans et pièces", action: #selector(toggleSidebarMenu), keyEquivalent: "l")
     }
+    @objc func photoPlanMenu() { main.photoPlan() }
     @objc func switchPlan(_ sender: NSMenuItem) {
         let ed = Editor.shared
         if ed.project.plans.indices.contains(sender.tag) { ed.currentIndex = sender.tag }

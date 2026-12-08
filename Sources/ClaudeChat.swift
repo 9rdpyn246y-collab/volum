@@ -118,7 +118,7 @@ final class ClaudeSession {
         return String(data: data, encoding: .utf8) ?? "{}"
     }
 
-    private func jpegBase64(_ url: URL) -> String? {
+    static func jpegBase64(_ url: URL) -> String? {
         guard let img = NSImage(contentsOf: url) else { return nil }
         var size = img.size
         let maxSide: CGFloat = 1568
@@ -140,7 +140,7 @@ final class ClaudeSession {
         var content: [[String: Any]] = []
         if let plan = editor.plan {
             for name in plan.photos where !sentPhotos.contains(name) {
-                if let b64 = jpegBase64(Store.photosDir.appendingPathComponent(name)) {
+                if let b64 = ClaudeSession.jpegBase64(Store.photosDir.appendingPathComponent(name)) {
                     content.append(["type": "image", "source": ["type": "base64", "media_type": "image/jpeg", "data": b64]])
                     sentPhotos.insert(name)
                 }
@@ -204,13 +204,6 @@ final class ClaudeSession {
     enum Result { case success([String: Any]); case failure(String) }
 
     private func request(key: String, done: @escaping (Result) -> Void) {
-        var req = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
-        req.httpMethod = "POST"
-        req.timeoutInterval = 600
-        req.setValue("application/json", forHTTPHeaderField: "content-type")
-        req.setValue(key, forHTTPHeaderField: "x-api-key")
-        req.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
-        req.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
         let body: [String: Any] = [
             "model": ClaudeSession.model,
             "max_tokens": 16000,
@@ -220,6 +213,18 @@ final class ClaudeSession {
             "output_config": ["effort": "medium"],
             "fallbacks": "default",
         ]
+        ClaudeSession.call(key: key, body: body, done: done)
+    }
+
+    /// Un appel à l'API Claude (Messages), avec des messages d'erreur en français.
+    static func call(key: String, body: [String: Any], done: @escaping (Result) -> Void) {
+        var req = URLRequest(url: URL(string: "https://api.anthropic.com/v1/messages")!)
+        req.httpMethod = "POST"
+        req.timeoutInterval = 600
+        req.setValue("application/json", forHTTPHeaderField: "content-type")
+        req.setValue(key, forHTTPHeaderField: "x-api-key")
+        req.setValue("2026-10-21", forHTTPHeaderField: "anthropic-version")
+        req.setValue("server-side-fallback-2026-07-01", forHTTPHeaderField: "anthropic-beta")
         req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         URLSession.shared.dataTask(with: req) { data, response, error in
             let code = (response as? HTTPURLResponse)?.statusCode ?? 0

@@ -1,5 +1,11 @@
 # Journal des versions
 
+## v1.6 — 2026-12-08
+- Nouveau : créer un plan à partir de photos. Menu Plan → « Nouveau plan depuis des photos… » (⌥⌘N), ou la carte « Depuis des photos » de l'accueil.
+- Photos de la pièce sous plusieurs angles, ou photo d'un plan papier / d'un croquis (les cotes écrites dessus sont reprises).
+- Claude dessine un plan de départ : forme et murs avec cotes estimées, portes, fenêtres, prises, interrupteurs, lampes et meubles.
+- Une mesure connue (mur le plus long ou largeur de la porte) cale l'échelle exactement. Les photos restent jointes au plan pour la conversation avec Claude.
+
 ## v1.5.8 — 2026-12-08
 - Changé : le bouton Meubles (canapé) fait maintenant partie du même groupe que les autres outils, juste après la lampe. Un clic ouvre la liste des meubles.
 
