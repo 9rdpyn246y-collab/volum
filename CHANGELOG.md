@@ -1,5 +1,9 @@
 # Journal des versions
 
+## v1.8.2 — 2026-12-08
+- Nouvelle intro propre à Volum : un crayon dessine le plan de la pièce, les cotes jaunes apparaissent, le plan bascule en 3D et devient le logo, puis le nom « Volum » arrive.
+- Elle dure environ 5 secondes, ou plus si les données mettent plus longtemps à charger. Un clic la passe. Fini l'écran « Marc APP ».
+
 ## v1.8.1 — 2026-12-08
 - Corrigé : les scans de 3D Scanner App étaient refusés (« aucun mur »). Ils sont exportés comme un seul maillage 3D sans noms : Volum retrouve maintenant la pièce dans le maillage (sol, hauteur sous plafond, contour des murs, portes, gros meubles comme le lit ou l'armoire).
 - Le plan est remis droit (murs à angle droit, alignés sur l'écran). Les fenêtres sont à ajouter à la main.
