@@ -13,7 +13,7 @@ enum Tool: Int, CaseIterable {
         switch self {
         case .select: return "Sélection"
         case .room: return "Pièce"
-        case .wall: return "Mur"
+        case .wall: return "Crayon"
         case .door: return "Porte"
         case .window: return "Fenêtre"
         case .outlet: return "Prise"
@@ -25,7 +25,7 @@ enum Tool: Int, CaseIterable {
         switch self {
         case .select: return "cursorarrow"
         case .room: return "skew"
-        case .wall: return "line.diagonal"
+        case .wall: return "pencil"
         case .door: return "door.left.hand.open"
         case .window: return "window.casement"
         case .outlet: return "poweroutlet.type.e"
@@ -70,6 +70,21 @@ final class Editor {
     var tool: Tool = .select {
         didSet { notify() }
     }
+
+    // MARK: type de trait du crayon
+    struct PenStyle { let name: String; let thickness: Double; let height: Double? }
+    static let penStyles = [
+        PenStyle(name: "Mur porteur", thickness: 20, height: nil),
+        PenStyle(name: "Mur", thickness: 15, height: nil),
+        PenStyle(name: "Cloison", thickness: 7, height: nil),
+        PenStyle(name: "Muret", thickness: 15, height: 100),
+        PenStyle(name: "Clôture", thickness: 5, height: 150),
+    ]
+    var penStyle = 1 { didSet { penThickness = Editor.penStyles[penStyle].thickness; penHeight = Editor.penStyles[penStyle].height; notify() } }
+    var penThickness: Double = 15
+    /// nil = hauteur des murs du plan.
+    var penHeight: Double?
+    var effectivePenHeight: Double { penHeight ?? plan?.wallHeight ?? 250 }
 
     /// Appelé à chaque changement. `structure` = la liste des plans a changé.
     var observers: [(Bool) -> Void] = []

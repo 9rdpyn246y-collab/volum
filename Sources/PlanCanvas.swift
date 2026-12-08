@@ -33,6 +33,13 @@ final class PlanCanvas: NSView {
     var showAreas = true
     /// Coins posés avec l'outil Pièce (forme libre), en attente de fermeture.
     private var roomPoints: [Pt] = []
+    /// Chaîne de traits en cours avec le crayon (chaque trait est déjà un mur).
+    private var penPoints: [Pt] = []
+    /// Longueur tapée au clavier pendant le tracé.
+    private var typed = ""
+    /// Lignes de repère (pointillés) de l'aimantation.
+    private var guides: [(Pt, Pt)] = []
+    private var downView: CGPoint?
     private var contextPoint = Pt(x: 0, y: 0)
 
     override var isFlipped: Bool { true }
@@ -113,6 +120,61 @@ final class PlanCanvas: NSView {
         return b
     }
 
+    /// Aimantation façon SketchUp : coins existants, grille, axes depuis le point précédent,
+    /// puis alignement sur les coins (avec une ligne de repère en pointillés).
+    private func infer(_ raw: Pt, from last: Pt?, shift: Bool) -> Pt {
+        guides = []
+        var q = snap(raw)
+        let vertices = (editor.plan?.walls.flatMap { [$0.a, $0.b] } ?? []) + penPoints + roomPoints
+        if let v = vertices.first(where: { $0.dist(raw) < cm(10) }) { return v }
+        var lockX = false, lockY = false
+        if let l = last {
+            let s = straighten(from: l, to: q, force: shift)
+            lockY = s.y == l.y
+            lockX = s.x == l.x
+            q = s
+        }
+        let tol = cm(8)
+        var gx: Pt?, gy: Pt?
+        for v in vertices where v != last {
+            if !lockX && abs(q.x - v.x) < tol && (gx == nil || abs(q.y - v.y) < abs(q.y - gx!.y)) { gx = v }
+            if !lockY && abs(q.y - v.y) < tol && (gy == nil || abs(q.x - v.x) < abs(q.x - gy!.x)) { gy = v }
+        }
+        if let v = gx { q.x = v.x }
+        if let v = gy { q.y = v.y }
+        if let v = gx { guides.append((v, q)) }
+        if let v = gy { guides.append((v, q)) }
+        return q
+    }
+
+    /// Ajoute un trait (un mur) depuis le dernier point du crayon.
+    private func addPenSegment(to q: Pt) {
+        guard let last = penPoints.last, last.dist(q) >= 2 else { return }
+        let w = Wall(a: last, b: q, thickness: editor.penThickness, height: editor.effectivePenHeight)
+        editor.edit { $0.walls.append(w) }
+        if penPoints.count >= 2, q.dist(penPoints[0]) < 0.5 {
+            endPen()   // contour fermé : c'est une pièce
+        } else {
+            penPoints.append(q)
+        }
+        typed = ""
+    }
+
+    func endPen() { penPoints = []; typed = ""; guides = []; needsDisplay = true }
+
+    /// Applique la longueur tapée dans la direction de la souris.
+    private func applyTyped() -> Bool {
+        let len = Double(typed.replacingOccurrences(of: ",", with: ".")) ?? 0
+        typed = ""
+        guard len > 0, let last = (editor.tool == .wall ? penPoints.last : roomPoints.last) else { return false }
+        var dir = (hover.map { infer($0, from: last, shift: NSEvent.modifierFlags.contains(.shift)) } ?? last + Pt(x: 1, y: 0)) - last
+        if dir.length < 0.001 { dir = Pt(x: 1, y: 0) }
+        let target = last + dir * (len / dir.length)
+        if editor.tool == .wall { addPenSegment(to: target) } else { roomPoints.append(target) }
+        needsDisplay = true
+        return true
+    }
+
     // MARK: dessin
 
     override func draw(_ dirtyRect: NSRect) {
@@ -142,12 +204,6 @@ final class PlanCanvas: NSView {
             drawWall(w, plan: plan, preview: true)
             drawDimension(a: from, b: to, side: 1, gap: w.thickness / 2, color: Palette.electric)
         }
-        if let h = hover, editor.tool == .wall || editor.tool == .room, case .none = drag {
-            let v = toView(snap(h))
-            Palette.electric.setStroke()
-            let c = NSBezierPath(ovalIn: CGRect(x: v.x - 4, y: v.y - 4, width: 8, height: 8))
-            c.lineWidth = 1.5; c.stroke()
-        }
         // coins : on voit qu'on peut les tirer
         if editor.tool == .select {
             var seen: [Pt] = []
@@ -164,13 +220,49 @@ final class PlanCanvas: NSView {
         drawHint(plan)
     }
 
+    private func drawPenPreview(_ plan: Plan) {
+        guard editor.tool == .wall || editor.tool == .room else { return }
+        let chain = editor.tool == .wall ? penPoints : roomPoints
+        guard let h = hover else { return }
+        let q = infer(h, from: chain.last, shift: NSEvent.modifierFlags.contains(.shift))
+        // lignes de repère
+        for (a, b) in guides {
+            let g = NSBezierPath(); g.move(to: toView(a)); g.line(to: toView(b))
+            g.setLineDash([5, 4], count: 2, phase: 0); g.lineWidth = 1
+            Palette.electric.withAlphaComponent(0.8).setStroke(); g.stroke()
+        }
+        // point visé
+        let v = toView(q)
+        let dot = NSBezierPath(ovalIn: CGRect(x: v.x - 4, y: v.y - 4, width: 8, height: 8))
+        Palette.electric.setFill(); dot.fill()
+        if editor.tool == .wall, let last = penPoints.last {
+            let w = Wall(a: last, b: q, thickness: editor.penThickness)
+            drawWall(w, plan: plan, preview: true)
+            drawDimension(a: last, b: q, side: 1, gap: w.thickness / 2, color: Palette.electric)
+            for (k, p) in penPoints.enumerated() {
+                let pv = toView(p), r: CGFloat = k == 0 && penPoints.count >= 3 ? 7 : 4
+                Palette.electric.setFill(); NSBezierPath(ovalIn: CGRect(x: pv.x - r, y: pv.y - r, width: 2 * r, height: 2 * r)).fill()
+            }
+        }
+        // longueur tapée
+        if !typed.isEmpty || !chain.isEmpty {
+            let txt = typed.isEmpty ? "tape une longueur…" : "Longueur : \(typed) cm  ↵"
+            let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: typed.isEmpty ? .regular : .bold),
+                                                        .foregroundColor: typed.isEmpty ? Palette.dim : NSColor.black]
+            let sz = (txt as NSString).size(withAttributes: attrs)
+            let r = CGRect(x: v.x + 14, y: v.y + 14, width: sz.width + 12, height: sz.height + 6)
+            (typed.isEmpty ? Palette.panel.withAlphaComponent(0.9) : Palette.electric).setFill()
+            NSBezierPath(roundedRect: r, xRadius: 4, yRadius: 4).fill()
+            (txt as NSString).draw(at: CGPoint(x: r.minX + 6, y: r.minY + 3), withAttributes: attrs)
+        }
+    }
+
     private func drawRoomPreview(_ plan: Plan) {
+        drawPenPreview(plan)
         guard editor.tool == .room else { return }
         var pts = roomPoints
         if let h = hover {
-            var q = snap(h)
-            if let last = pts.last { q = straighten(from: last, to: q, force: NSEvent.modifierFlags.contains(.shift)) }
-            pts.append(q)
+            pts.append(infer(h, from: pts.last, shift: NSEvent.modifierFlags.contains(.shift)))
         }
         for k in 0..<max(pts.count - 1, 0) {
             let w = Wall(a: pts[k], b: pts[k + 1], thickness: plan.type.defaultThickness)
@@ -195,7 +287,9 @@ final class PlanCanvas: NSView {
         } else if plan.walls.isEmpty {
             text = "Le plan est vide : outil Pièce (N) et clique chaque coin, ou clic droit → Pièce rectangulaire."
         } else if editor.tool == .wall {
-            text = "Clique-glisse pour tracer un mur. Double-clic pour arrêter."
+            text = penPoints.isEmpty
+                ? "Crayon (\(Editor.penStyles[editor.penStyle].name)) : clique le point de départ."
+                : "Clique le point suivant, ou tape une longueur puis Entrée. Entrée ou Échap pour arrêter. Reviens au départ pour fermer la pièce."
         } else if editor.tool.itemKind != nil && editor.tool != .lamp {
             text = "Clique sur un mur pour poser l'élément. Échap pour revenir à la sélection."
         } else if editor.tool == .lamp {
@@ -545,16 +639,18 @@ final class PlanCanvas: NSView {
                 drag = .pan(start: v, orig: offset)
             }
         case .room:
-            var q = snap(p)
-            if let last = roomPoints.last { q = straighten(from: last, to: q, force: event.modifierFlags.contains(.shift)) }
+            let q = infer(p, from: roomPoints.last, shift: event.modifierFlags.contains(.shift))
             if roomPoints.count >= 3 && (toView(q).distance(to: toView(roomPoints[0])) < 14 || event.clickCount == 2) {
                 finishRoom()
             } else if roomPoints.last.map({ $0.dist(q) > 4 }) ?? true {
                 roomPoints.append(q)
             }
         case .wall:
-            let s = snap(p)
-            drag = .drawWall(from: s, to: s)
+            downView = v
+            let q = infer(p, from: penPoints.last, shift: event.modifierFlags.contains(.shift))
+            if penPoints.isEmpty { penPoints = [q] }
+            else if event.clickCount == 2 { endPen() }
+            else { addPenSegment(to: q) }
         default:
             guard let kind = editor.tool.itemKind else { return }
             var item = Item.make(kind)
@@ -654,6 +750,13 @@ final class PlanCanvas: NSView {
     }
 
     override func mouseUp(with event: NSEvent) {
+        if editor.tool == .wall, let dv = downView {
+            let v = convert(event.locationInWindow, from: nil)
+            if v.distance(to: dv) > 12, !penPoints.isEmpty {
+                addPenSegment(to: infer(toPlan(v), from: penPoints.last, shift: event.modifierFlags.contains(.shift)))
+            }
+            downView = nil
+        }
         if case let .drawWall(from, to) = drag, from.dist(to) >= 5, let plan = editor.plan {
             let w = Wall(a: from, b: to, thickness: plan.type.defaultThickness, height: plan.walls.last?.height ?? plan.type.defaultHeight)
             editor.edit { $0.walls.append(w) }
@@ -679,17 +782,27 @@ final class PlanCanvas: NSView {
     }
 
     override func keyDown(with event: NSEvent) {
+        let drawing = (editor.tool == .wall && !penPoints.isEmpty) || (editor.tool == .room && !roomPoints.isEmpty)
+        if drawing, let ch = event.characters, !ch.isEmpty, ch.allSatisfy({ "0123456789,.".contains($0) }) {
+            typed += ch; needsDisplay = true; return
+        }
         switch event.keyCode {
-        case 51, 117: editor.deleteSelection()          // Effacer / Suppr
+        case 51, 117:  // Effacer / Suppr
+            if drawing && !typed.isEmpty { typed.removeLast() } else { editor.deleteSelection() }
         case 53:  // Échap
-            if !roomPoints.isEmpty { roomPoints = [] } else { editor.tool = .select; editor.selection = nil }
+            if !penPoints.isEmpty { endPen() }
+            else if !roomPoints.isEmpty { roomPoints = []; typed = "" }
+            else { editor.tool = .select; editor.selection = nil }
             drag = .none
-        case 36, 76: finishRoom()  // Entrée : fermer la pièce
+        case 36, 76:  // Entrée : longueur tapée, sinon fin du tracé
+            if !typed.isEmpty { _ = applyTyped() }
+            else if editor.tool == .wall { endPen() }
+            else { finishRoom() }
         default:
             switch event.charactersIgnoringModifiers {
             case "v": editor.tool = .select
             case "n": editor.tool = .room
-            case "m": editor.tool = .wall
+            case "m", "c": editor.tool = .wall
             case "p": editor.tool = .door
             case "f": editor.tool = .window
             case "e": editor.tool = .outlet
@@ -708,15 +821,19 @@ final class PlanCanvas: NSView {
     func finishRoom() {
         let pts = roomPoints
         roomPoints = []
+        typed = ""; guides = []
         needsDisplay = true
         guard pts.count >= 3 else { return }
-        let h = editor.plan?.walls.last?.height
-        editor.edit { $0.addPolygon(pts, height: h) }
+        let h = editor.effectivePenHeight, t = editor.penThickness
+        editor.edit { $0.addPolygon(pts, height: h, thickness: t) }
         editor.tool = .select
         editor.selection = nil
     }
 
-    func cancelRoom() { roomPoints = []; needsDisplay = true }
+    func cancelRoom() {
+        if editor.tool != .room && !roomPoints.isEmpty { roomPoints = []; needsDisplay = true }
+        if editor.tool != .wall && !penPoints.isEmpty { endPen() }
+    }
 
     private func addCorner(on w: Wall, at p: Pt) {
         let t = (w.project(p).t / 5).rounded() * 5

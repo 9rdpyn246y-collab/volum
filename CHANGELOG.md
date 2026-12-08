@@ -1,5 +1,11 @@
 # Journal des versions
 
+## v1.4 — 2026-12-08
+- Ajouté : le Crayon (M ou C), façon SketchUp. On clique point par point et chaque trait devient un mur. Revenir au point de départ ferme la pièce.
+- Ajouté : taper une longueur pendant le tracé (ex. 350 puis Entrée) pour un trait exact dans la direction de la souris. Ça marche aussi avec l'outil Pièce.
+- Ajouté : aimantation aux axes, aux coins et à l'alignement des coins, avec des lignes de repère jaunes en pointillés.
+- Ajouté : type de trait (mur porteur 20 cm, mur 15 cm, cloison 7 cm, muret, clôture), avec épaisseur et hauteur réglables à droite.
+
 ## v1.3 — 2026-12-08
 - Changé : plus de panneau à gauche. On change de plan avec le menu en haut à gauche ; l'arborescence plans › pièces › meubles s'affiche avec le bouton de barre latérale (⌘L). Clic droit dedans pour ajouter un plan.
 - Ajouté : outil Pièce (N) pour dessiner une pièce de forme libre, coin par coin. Les murs n'ont pas besoin d'être droits.

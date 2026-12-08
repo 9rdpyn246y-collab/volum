@@ -153,6 +153,27 @@ final class Inspector: NSView {
             stack.addArrangedSubview(note("Choisis un type de plan au milieu pour commencer."))
             return
         }
+        if editor.tool == .wall || editor.tool == .room {
+            stack.addArrangedSubview(title(editor.tool == .wall ? "Crayon" : "Pièce (forme libre)"))
+            let styles = Editor.penStyles.enumerated().map { (id: "\($0.offset)", name: $0.element.name, color: Optional<NSColor>.none) }
+            stack.addArrangedSubview(popupRow("Trait", ChoicePopup(styles, selected: "\(editor.penStyle)") { v in
+                self.editor.penStyle = Int(v) ?? 1
+            }))
+            stack.addArrangedSubview(row("Épaisseur", editor.penThickness) { v in guard v > 0.5 else { return }; self.editor.penThickness = v })
+            stack.addArrangedSubview(row("Hauteur", editor.effectivePenHeight) { v in guard v > 1 else { return }; self.editor.penHeight = v })
+            stack.addArrangedSubview(separator())
+            stack.addArrangedSubview(note(editor.tool == .wall ? """
+            Clique le point de départ, puis chaque point suivant : chaque trait devient un mur.
+            Tape une longueur (ex. 350) puis Entrée pour un trait exact dans la direction de la souris.
+            Le trait s'aimante aux axes et aux coins (pointillés jaunes). Maj = bien droit.
+            Reviens au point de départ pour fermer : ça fait une pièce.
+            Entrée ou Échap pour arrêter.
+            """ : """
+            Clique chaque coin de la pièce (ou tape une longueur puis Entrée).
+            Reclique sur le premier point, ou Entrée, pour fermer la pièce.
+            """))
+            return
+        }
         switch editor.selection {
         case .wall(let id)?:
             guard let w = plan.wall(id) else { break }

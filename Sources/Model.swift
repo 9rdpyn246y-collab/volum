@@ -145,10 +145,10 @@ struct Plan: Codable, Equatable {
     }
 
     /// Pose une pièce fermée à partir de ses coins (dans l'ordre).
-    mutating func addPolygon(_ pts: [Pt], height: Double? = nil) {
+    mutating func addPolygon(_ pts: [Pt], height: Double? = nil, thickness: Double? = nil) {
         guard pts.count >= 3 else { return }
         for k in pts.indices {
-            walls.append(Wall(a: pts[k], b: pts[(k + 1) % pts.count], thickness: type.defaultThickness, height: height ?? type.defaultHeight))
+            walls.append(Wall(a: pts[k], b: pts[(k + 1) % pts.count], thickness: thickness ?? type.defaultThickness, height: height ?? type.defaultHeight))
         }
     }
 
