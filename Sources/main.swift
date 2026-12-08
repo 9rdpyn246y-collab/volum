@@ -315,7 +315,7 @@ final class PlansSidebar: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate
     }
 }
 
-// MARK: - Écran d'accueil : choisir le type de plan
+// MARK: - Cartes de l'écran d'accueil (voir Home.swift)
 
 /// Une carte cliquable : icône au centre, titre et sous-titre centrés dessous.
 final class ChoiceCard: NSView {
@@ -370,47 +370,6 @@ final class ChoiceCard: NSView {
     override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
 }
 
-final class WelcomeView: NSView {
-    override init(frame: NSRect) {
-        super.init(frame: frame)
-        wantsLayer = true
-        layer?.backgroundColor = Palette.sheet.cgColor
-
-        let title = NSTextField(labelWithString: "Qu'est-ce que tu veux dessiner ?")
-        title.font = .systemFont(ofSize: 26, weight: .bold)
-        title.textColor = Palette.ink
-        let sub = NSTextField(labelWithString: "Choisis un type de plan. Tu pourras en ajouter d'autres ensuite (pièce par pièce).")
-        sub.textColor = Palette.dim
-
-        let cards = NSStackView()
-        cards.spacing = 16
-        let choices: [(PlanType, String, String)] = [
-            (.piece, "bed.double", "Une pièce\nta chambre, un bureau…"),
-            (.maison, "house", "Maison complète\ntoutes les pièces"),
-            (.exterieur, "tree", "Extérieur\njardin, terrasse, clôtures"),
-        ]
-        for (type, symbol, text) in choices {
-            let lines = text.components(separatedBy: "\n")
-            let card = ChoiceCard(symbol: symbol, title: lines[0], subtitle: lines.count > 1 ? lines[1] : "") {
-                NotificationCenter.default.post(name: .volumNewPlan, object: type.rawValue)
-            }
-            cards.addArrangedSubview(card)
-        }
-        cards.addArrangedSubview(ChoiceCard(symbol: "camera.viewfinder", title: "Depuis des photos", subtitle: "Claude dessine le plan") {
-            NotificationCenter.default.post(name: .volumPhotoPlan, object: nil)
-        })
-
-        let v = NSStackView(views: [title, sub, cards])
-        v.orientation = .vertical
-        v.spacing = 14
-        v.setCustomSpacing(30, after: sub)
-        v.translatesAutoresizingMaskIntoConstraints = false
-        addSubview(v)
-        NSLayoutConstraint.activate([v.centerXAnchor.constraint(equalTo: centerXAnchor), v.centerYAnchor.constraint(equalTo: centerYAnchor)])
-    }
-    required init?(coder: NSCoder) { fatalError("init(coder:) non utilisé") }
-}
-
 // MARK: - Fenêtre principale
 
 /// La vue 3D : tirer dedans fait tourner la caméra, pas la fenêtre.
@@ -440,7 +399,11 @@ final class MainController: NSObject, NSToolbarDelegate {
     var showingClaude = false
     let canvas = PlanCanvas()
     let scnView = VolumSCNView()
-    let welcome = WelcomeView()
+    let home = HomeView()
+    /// L'écran d'accueil est affiché (au lancement, ou menu Fichier → Accueil).
+    var showingHome = true {
+        didSet { if showingHome != oldValue { updateRightPanel(); refreshVisibility() } }
+    }
     let center = NSView()
     let toolPicker = NSSegmentedControl()
     let modePicker = NSSegmentedControl(labels: ["Plan 2D", "Vue 3D"], trackingMode: .selectOne, target: nil, action: nil)
@@ -507,13 +470,16 @@ final class MainController: NSObject, NSToolbarDelegate {
         NotificationCenter.default.addObserver(forName: .volumNewPlan, object: nil, queue: .main) { [weak self] n in
             self?.newPlanDialog(type: (n.object as? String).flatMap(PlanType.init(rawValue:)))
         }
+        home.onNewPlan = { [weak self] t in self?.homeNewPlan(type: t) }
+        home.onPhotoPlan = { [weak self] in self?.photoPlan(newProject: true) }
+        home.onOpenProject = { [weak self] dir in self?.openFromHome(dir) }
         projectPicker.target = self
         projectPicker.action = #selector(pickProject)
         projectPicker.translatesAutoresizingMaskIntoConstraints = false
         projectPicker.widthAnchor.constraint(equalToConstant: 150).isActive = true
         rebuildPlanPicker()
         rightWidth = right.widthAnchor.constraint(equalToConstant: 250)
-        for v in [canvas, scnView, welcome] {
+        for v in [canvas, scnView, home] {
             v.translatesAutoresizingMaskIntoConstraints = false
             center.addSubview(v)
             NSLayoutConstraint.activate([
@@ -545,7 +511,11 @@ final class MainController: NSObject, NSToolbarDelegate {
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.sidebarReloadScheduled = false; self.sidebar.reload() }
             }
             if self.editor.tool != .room { self.canvas.cancelRoom() }
-            if self.editor.plan?.id != lastPlanID { lastPlanID = self.editor.plan?.id; DispatchQueue.main.async { self.canvas.fit() } }
+            if self.editor.plan?.id != lastPlanID {
+                lastPlanID = self.editor.plan?.id
+                if lastPlanID != nil { self.showingHome = false }
+                DispatchQueue.main.async { self.canvas.fit() }
+            }
             self.inspector.reload()
             self.claudePanel.planChanged()
             self.toolPicker.selectedSegment = self.editor.tool.rawValue
@@ -556,6 +526,7 @@ final class MainController: NSObject, NSToolbarDelegate {
         }
         NotificationCenter.default.addObserver(forName: .volumFit, object: nil, queue: .main) { [weak self] _ in self?.fit() }
         refreshVisibility()
+        updateRightPanel()
     }
 
     // MARK: barre du haut de la fenêtre (outils intégrés à la barre de titre)
@@ -576,6 +547,13 @@ final class MainController: NSObject, NSToolbarDelegate {
     }
 
     static let projectID = NSToolbarItem.Identifier("projet")
+    static let homeID = NSToolbarItem.Identifier("accueil")
+    lazy var homeButton: NSButton = {
+        let b = ActionButton("", symbol: "house") { [weak self] in self?.showHome() }
+        b.bezelStyle = .texturedRounded
+        b.toolTip = "Accueil : projets récents (⇧⌘H)"
+        return b
+    }()
 
     func rebuildProjectPicker() {
         projectPicker.removeAllItems()
@@ -670,11 +648,15 @@ final class MainController: NSObject, NSToolbarDelegate {
         }
     }
 
-    @objc func photoPlan() {
+    @objc func photoPlan() { photoPlan(newProject: false) }
+
+    /// `newProject` : depuis l'accueil, le plan va dans un nouveau projet (sauf si le projet ouvert est vide).
+    func photoPlan(newProject: Bool) {
         PhotoPlan.start(in: root.window) { [weak self] plan in
             guard let self = self else { return }
             if self.showing3D { self.set3D(false) }
             let ed = self.editor
+            if newProject && !ed.project.plans.isEmpty { ed.openProject(Store.createProject(named: plan.name)) }
             ed.editProject { $0.plans.append(plan) }
             ed.currentIndex = ed.project.plans.count - 1
             ed.tool = .select
@@ -744,7 +726,7 @@ final class MainController: NSObject, NSToolbarDelegate {
     func updateRightPanel() {
         claudePanel.isHidden = !showingClaude
         inspector.isHidden = showingClaude || showing3D
-        let visible = showingClaude || !showing3D
+        let visible = !showingHome && (showingClaude || !showing3D)
         right.isHidden = !visible
         rightWidth.constant = showingClaude ? 330 : (visible ? 250 : 0)
     }
@@ -783,7 +765,7 @@ final class MainController: NSObject, NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [MainController.sidebarID, .flexibleSpace, MainController.toolsID, .flexibleSpace, MainController.fitID, MainController.modeID, MainController.claudeID]
+        [MainController.homeID, MainController.sidebarID, .flexibleSpace, MainController.toolsID, .flexibleSpace, MainController.fitID, MainController.modeID, MainController.claudeID]
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         toolbarDefaultItemIdentifiers(toolbar)
@@ -794,6 +776,7 @@ final class MainController: NSObject, NSToolbarDelegate {
         case MainController.toolsID: item.view = toolPicker; item.label = "Outils"
         case MainController.claudeID: item.view = claudeButton; item.label = "Claude"
         case MainController.sidebarID: item.view = sidebarButton; item.label = "Plans"
+        case MainController.homeID: item.view = homeButton; item.label = "Accueil"
         case MainController.planID: item.view = planPicker; item.label = "Plan"
         case MainController.projectID: item.view = projectPicker; item.label = "Projet"
         case MainController.fitID: item.view = fitButton; item.label = "Recentrer"
@@ -805,17 +788,53 @@ final class MainController: NSObject, NSToolbarDelegate {
 
     /// Cache les commandes de la barre du haut pendant l'intro (tout reste noir).
     func setChromeVisible(_ visible: Bool) {
-        for v in [toolPicker, fitButton, modePicker, claudeButton, sidebarButton] as [NSView] { v.isHidden = !visible }
+        for v in [toolPicker, fitButton, modePicker, claudeButton, sidebarButton, homeButton] as [NSView] { v.isHidden = !visible }
         root.window?.backgroundColor = visible ? Palette.panel : .black
     }
 
     func refreshVisibility() {
-        let hasPlan = editor.plan != nil
-        welcome.isHidden = hasPlan
-        canvas.isHidden = !hasPlan || showing3D
-        scnView.isHidden = !hasPlan || !showing3D
-        toolPicker.isEnabled = hasPlan && !showing3D
-        modePicker.isEnabled = hasPlan
+        let onHome = showingHome || editor.plan == nil
+        home.isHidden = !onHome
+        canvas.isHidden = onHome || showing3D
+        scnView.isHidden = onHome || !showing3D
+        toolPicker.isEnabled = !onHome && !showing3D
+        modePicker.isEnabled = !onHome
+        fitButton.isEnabled = !onHome
+    }
+
+    /// Revient à l'écran d'accueil (projets récents).
+    func showHome() {
+        if showing3D { set3D(false) }
+        editor.saveNow()
+        home.reload()
+        showingHome = true
+        updateRightPanel(); refreshVisibility()
+    }
+
+    /// Clic sur un projet récent : l'ouvre (ou revient simplement dessus s'il est déjà ouvert).
+    func openFromHome(_ dir: URL) {
+        if dir.standardizedFileURL != Store.currentDir.standardizedFileURL { editor.openProject(dir) }
+        if editor.plan != nil { showingHome = false } else { home.reload() }
+    }
+
+    /// Depuis l'accueil, un nouveau plan démarre un nouveau projet (sauf si le projet ouvert est vide).
+    /// Si on annule, le projet vide est retiré et on revient au projet d'avant.
+    func homeNewPlan(type: PlanType) {
+        let previous = Store.currentDir
+        var created: URL?
+        if !editor.project.plans.isEmpty {
+            created = Store.createProject(named: "Nouveau projet")
+            editor.openProject(created!)
+        }
+        newPlanDialog(type: type)
+        guard let c = created else { return }
+        if editor.project.plans.isEmpty {
+            editor.openProject(previous)
+            try? FileManager.default.removeItem(at: c)
+            home.reload()
+        } else if let name = editor.plan?.name {
+            _ = editor.renameProject(to: name)
+        }
     }
 
     func rebuild3D() {
@@ -911,6 +930,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         var steps: [(String, () -> Void)] = []
         func step(_ name: String, _ f: @escaping () -> Void) { steps.append((name, f)) }
         step("intro") { self.main.setChromeVisible(true) }
+        step("accueil") { self.main.home.reload(); self.main.home.display(); guard !self.main.home.isHidden else { print("SMOKE ÉCHEC accueil"); exit(11) } }
         step("arborescence") { self.main.toggleSidebar() }
         step("nouveau projet") { ed.newProject(named: "Test auto") }
         step("plan rectangle") { ed.addPlan(type: .piece, name: "Chambre", shape: .rectangle, width: 350, depth: 300, height: 250, extras: true) }
@@ -1017,6 +1037,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         step("annuler tout") { for _ in 0..<5 { ed.undo() } }
         step("autre projet") { if let d = Store.listProjects().first(where: { $0.lastPathComponent != "Test auto" }) { ed.openProject(d) } }
         step("retour projet") { if let d = Store.listProjects().first(where: { $0.lastPathComponent == "Test auto" }) { ed.openProject(d) } }
+        step("retour accueil") { self.main.showHome(); self.main.home.display(); guard self.main.right.isHidden, self.main.canvas.isHidden else { print("SMOKE ÉCHEC retour accueil"); exit(12) } }
+        step("ouvrir depuis l'accueil") {
+            if let d = Store.listProjects().first(where: { $0.lastPathComponent == "Test auto" }) { self.main.openFromHome(d) }
+            guard !self.main.showingHome else { print("SMOKE ÉCHEC ouvrir depuis l'accueil"); exit(13) }
+        }
         step("arbo off") { self.main.toggleSidebar() }
         var k = 0
         func next() {
@@ -1042,6 +1067,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func toggleClaudeMenu() { main.toggleClaude() }
     @objc func toggleSidebarMenu() { main.toggleSidebar() }
     @objc func newProjectMenu() { main.newProjectDialog() }
+    @objc func showHomeMenu() { main.showHome() }
     @objc func renameProjectMenu() { main.renameProjectDialog() }
     @objc func revealProject() { NSWorkspace.shared.activateFileViewerSelecting([Store.currentDir]) }
     @objc func openProjectMenu(_ sender: NSMenuItem) {
@@ -1243,6 +1269,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         openP.submenu = openMenu
         fileMenu.addItem(openP)
         fileMenu.addItem(withTitle: "Renommer le projet…", action: #selector(renameProjectMenu), keyEquivalent: "")
+        let homeItem = fileMenu.addItem(withTitle: "Accueil (projets récents)", action: #selector(showHomeMenu), keyEquivalent: "h")
+        homeItem.keyEquivalentModifierMask = [.command, .shift]
         fileMenu.addItem(.separator())
         let sv = fileMenu.addItem(withTitle: "Enregistrer le projet en fichier .volum…", action: #selector(saveVolumFile), keyEquivalent: "s")
         sv.keyEquivalentModifierMask = [.command, .shift]
