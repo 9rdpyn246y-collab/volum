@@ -192,7 +192,7 @@ enum MeshRoom {
         // Gros meubles : amas de points entre 10 cm et 2,10 m, loin des murs.
         var cells: [Cell: Double] = [:]
         let g = 0.1
-        for p in all where p.h > 0.1 && p.h < 2.1 && !isDense(p.h + floor) {
+        for p in all where p.h > 0.08 && p.h < 2.1 {
             let i = Int((p.x - minX) / cell), j = Int((p.z - minZ) / cell)
             guard [-4, 0, 4].allSatisfy({ di in [-4, 0, 4].allSatisfy { dj in region.contains(Cell(i: i + di, j: j + dj)) } }) else { continue }
             let key = Cell(i: Int((p.x - minX) / g), j: Int((p.z - minZ) / g))
@@ -339,8 +339,11 @@ enum MeshRoom {
         let doors: String = p.items.filter { $0.kind == .door }.map { String(format: "%.0f", $0.width) }.joined(separator: ", ")
         let furn: String = p.furniture.map { "\($0.model) \(safeInt($0.width))x\(safeInt($0.depth))" }.joined(separator: ", ")
         print("SMOKE maillage murs : \(walls) · portes : \(doors) · meubles : \(furn)")
-        let expected: [Double] = [500, 250, 200, 150, 300, 400]
-        let wallsOK: Bool = p.walls.count == 6 && p.walls.allSatisfy { w in expected.contains { abs(w.length - $0) < 12 } }
+        // murs sur l'axe (5 cm derrière la surface) : 510, 260, 200, 150, 310, 410 ; surface intérieure 17 m²
+        let expected: [Double] = [510, 260, 200, 150, 310, 410]
+        let area: Double = Rooms.find(in: p).first?.area ?? 0
+        print("SMOKE maillage surface : \(area)")
+        let wallsOK: Bool = p.walls.count == 6 && p.walls.allSatisfy { w in expected.contains { abs(w.length - $0) < 12 } } && abs(area - 17) < 0.8
         let doorOK: Bool = p.items.contains { $0.kind == .door }
         let bedOK: Bool = p.furniture.contains { $0.model == "lit-140" }
         return wallsOK && doorOK && bedOK ? p : nil
