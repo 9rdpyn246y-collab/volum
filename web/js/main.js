@@ -1,0 +1,564 @@
+// Volum web — l'app : intro, accueil, éditeur (outils, réglages, plan 2D, vue 3D), fichiers, mises à jour.
+import { editor, Store, newProject, importProject, exportProject } from './editor.js';
+import { PlanCanvas, drawThumb } from './plan.js';
+import { playIntro } from './intro.js';
+import {
+  P, add, mul, dist, wallLength, wallDir, ITEM_KINDS, PLAN_TYPES, findRooms, fmtCm, fmtArea, splitWall, deleteWall, makePlan, addRectangle, uid,
+} from './model.js';
+import * as Cat from './catalog.js';
+
+const $ = (s, el = document) => el.querySelector(s);
+const h = (tag, attrs = {}, ...kids) => {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === 'class') e.className = v;
+    else if (k.startsWith('on')) e.addEventListener(k.slice(2), v);
+    else if (v === true) e.setAttribute(k, '');
+    else if (v !== false && v != null) e.setAttribute(k, v);
+  }
+  for (const c of kids.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(c));
+  return e;
+};
+const svg = (inner) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.innerHTML = inner; return s; };
+
+// ---------- icônes ----------
+const ICONS = {
+  select: '<path d="M5 3l14 8-6 1.5L10 19z"/>',
+  room: '<rect x="4" y="5" width="16" height="14" rx="1"/><path d="M4 9h3M17 19v-3"/>',
+  wall: '<path d="M4 20l3.5-1L19 7.5 16.5 5 5 16.5z"/><path d="M14.5 7l2.5 2.5"/>',
+  door: '<path d="M5 20h14M7 20V4h7v16"/><path d="M14 4l4 2v14"/><circle cx="12" cy="12.5" r=".6"/>',
+  window: '<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M12 4v16M4 12h16"/>',
+  outlet: '<rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9.5" cy="12" r="1"/><circle cx="14.5" cy="12" r="1"/>',
+  lightSwitch: '<rect x="6" y="3" width="12" height="18" rx="3"/><rect x="9.5" y="7" width="5" height="10" rx="1.5"/><path d="M9.5 12h5"/>',
+  lamp: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+  furniture: '<path d="M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3"/><path d="M3 11h18v5H3zM5 16v3M19 16v3"/>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>',
+  piece: '<rect x="4" y="5" width="16" height="14" rx="1"/><path d="M4 12h5M15 19v-4"/>',
+  maison: '<path d="M3 11 12 4l9 7"/><path d="M5 10v10h14V10"/><path d="M10 20v-5h4v5"/>',
+  exterieur: '<path d="M12 3l5 8h-3l4 6H6l4-6H7z"/><path d="M12 17v4"/>',
+  import: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
+};
+
+const TOOLS = [
+  { id: 'select', label: 'Sélection', key: 'V' },
+  { id: 'room', label: 'Pièce (rectangle)', key: 'N' },
+  { id: 'wall', label: 'Crayon (mur par mur)', key: 'M' },
+  { id: 'door', label: 'Porte', key: 'P' },
+  { id: 'window', label: 'Fenêtre', key: 'F' },
+  { id: 'outlet', label: 'Prise', key: 'E' },
+  { id: 'lightSwitch', label: 'Interrupteur', key: 'I' },
+  { id: 'lamp', label: 'Lampe', key: 'L' },
+  { id: 'furniture', label: 'Meubles', key: 'B' },
+];
+
+const HINTS = {
+  room: 'Fais glisser pour tracer une pièce rectangulaire.',
+  wall: 'Clique pour poser chaque coin. Double-clic ou Échap pour finir. Tape une longueur puis <b>Entrée</b>.',
+  door: 'Clique sur un mur pour poser une porte.',
+  window: 'Clique sur un mur pour poser une fenêtre.',
+  outlet: 'Clique sur un mur, du côté où tu veux la prise.',
+  lightSwitch: 'Clique sur un mur, du côté où tu veux l\'interrupteur.',
+  lamp: 'Clique où tu veux la lampe au plafond.',
+  furniture: 'Clique sur le plan pour poser le meuble.',
+};
+
+let VERSION = { version: '', sha: '' };
+let plan2d, scene3d, view = localStorage.getItem('volum.view') || 'split';
+
+// ---------- bulles d'aide ----------
+const tip = h('div', { class: 'tip', hidden: true });
+document.body.append(tip);
+document.addEventListener('pointerover', (e) => {
+  const t = e.target.closest?.('[data-tip]');
+  if (!t || e.pointerType === 'touch') { tip.hidden = true; return; }
+  tip.innerHTML = '';
+  tip.append(t.dataset.tip);
+  if (t.dataset.key) tip.append(h('kbd', {}, t.dataset.key));
+  tip.hidden = false;
+  const r = t.getBoundingClientRect();
+  const tw = tip.offsetWidth;
+  tip.style.left = Math.max(6, Math.min(innerWidth - tw - 6, r.left + r.width / 2 - tw / 2)) + 'px';
+  tip.style.top = r.bottom + 6 + 'px';
+});
+document.addEventListener('pointerdown', () => { tip.hidden = true; });
+
+// ---------- boîte de dialogue ----------
+function dialog(title, text, fields, okLabel = 'OK') {
+  return new Promise((resolve) => {
+    const back = $('#dialog');
+    back.innerHTML = '';
+    const inputs = {};
+    const box = h('form', { class: 'dialog' }, h('h3', {}, title), text ? h('p', {}, text) : null);
+    for (const f of fields) {
+      let input;
+      if (f.type === 'select') input = h('select', {}, f.options.map(([v, l]) => h('option', { value: v, selected: v === f.value }, l)));
+      else input = h('input', { type: f.type || 'text', value: f.value ?? '', min: f.min, step: f.step || 'any' });
+      inputs[f.id] = input;
+      box.append(h('div', { class: 'field' }, h('label', {}, f.label),
+        f.type === 'select' ? input : h('div', { class: 'num' }, input, f.unit ? h('span', { class: 'unit' }, f.unit) : null)));
+    }
+    const close = (v) => { back.hidden = true; back.innerHTML = ''; resolve(v); };
+    box.append(h('div', { class: 'actions' },
+      h('button', { type: 'button', class: 'btn', onclick: () => close(null) }, 'Annuler'),
+      h('button', { type: 'submit', class: 'btn primary' }, okLabel)));
+    box.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const out = {};
+      for (const f of fields) out[f.id] = f.type === 'number' ? parseFloat(String(inputs[f.id].value).replace(',', '.')) : inputs[f.id].value;
+      close(out);
+    });
+    back.onclick = (e) => { if (e.target === back) close(null); };
+    back.append(box);
+    back.hidden = false;
+    const first = box.querySelector('input,select'); if (first) { first.focus(); first.select?.(); }
+  });
+}
+const confirmBox = (title, text, ok) => dialog(title, text, [], ok).then((v) => !!v);
+
+// ---------- accueil ----------
+function showHome() {
+  $('#app').hidden = true;
+  $('#home').hidden = false;
+  editor.project = null;
+  const nc = $('#new-cards'); nc.innerHTML = '';
+  const kinds = [
+    ['piece', 'Une pièce', 'Ta chambre, un salon…'],
+    ['maison', 'Maison complète', 'Plusieurs pièces, murs épais'],
+    ['exterieur', 'Extérieur', 'Jardin, terrasse, clôtures'],
+  ];
+  for (const [type, name, meta] of kinds) {
+    nc.append(h('button', { class: 'card', onclick: () => startNew(type) },
+      h('div', { class: 'art' }, svg(ICONS[type])),
+      h('div', { class: 'body' }, h('div', { class: 'name' }, name), h('div', { class: 'meta' }, meta))));
+  }
+  nc.append(h('button', { class: 'card', onclick: () => $('#file-input').click() },
+    h('div', { class: 'art' }, svg(ICONS.import)),
+    h('div', { class: 'body' }, h('div', { class: 'name' }, 'Ouvrir un fichier'), h('div', { class: 'meta' }, 'Projet .volum de l\'app Mac ou du web'))));
+
+  const rc = $('#recent-cards'); rc.innerHTML = '';
+  const list = Store.list();
+  if (!list.length) rc.append(h('div', { class: 'empty' }, 'Pas encore de projet. Commence un plan ci-dessus.'));
+  for (const it of list) {
+    const p = Store.load(it.id); if (!p) continue;
+    const cv = h('canvas', { class: 'thumb' });
+    const card = h('div', { class: 'card', role: 'button', tabindex: 0, onclick: () => editor.open(p) },
+      cv,
+      h('div', { class: 'body' }, h('div', { class: 'name' }, p.name),
+        h('div', { class: 'meta' }, `${p.plans.length} plan${p.plans.length > 1 ? 's' : ''} · ${new Date(p.updated).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`)),
+      h('button', { class: 'del', 'data-tip': 'Supprimer', onclick: async (e) => {
+        e.stopPropagation();
+        if (await confirmBox('Supprimer « ' + p.name + ' » ?', 'Le projet sera effacé de ce navigateur.', 'Supprimer')) { Store.remove(p.id); showHome(); }
+      } }, svg(ICONS.trash)));
+    rc.append(card);
+    requestAnimationFrame(() => drawThumb(cv, p.plans[0]));
+  }
+  $('#home-foot').textContent = 'Tes projets restent dans ce navigateur. Pour les garder ou les passer sur un autre ordinateur (ou sur le Mac) : menu ⋯ → Enregistrer en .volum.' + (VERSION.version ? '  ·  Volum v' + VERSION.version : '');
+}
+
+async function startNew(type) {
+  const fields = [{ id: 'name', label: 'Nom', value: type === 'piece' ? 'Ma chambre' : type === 'maison' ? 'Ma maison' : 'Mon jardin' }];
+  if (type !== 'maison') {
+    fields.push({ id: 'w', label: 'Largeur', type: 'number', value: type === 'piece' ? 350 : 1000, unit: 'cm', min: 50 });
+    fields.push({ id: 'd', label: 'Longueur', type: 'number', value: type === 'piece' ? 300 : 800, unit: 'cm', min: 50 });
+  }
+  const text = type === 'maison' ? 'Tu dessineras les pièces avec l\'outil Pièce ou le crayon.' : 'Une pièce de ces dimensions est posée pour commencer. Tu pourras tout changer.';
+  const r = await dialog('Nouveau plan : ' + PLAN_TYPES[type].label.toLowerCase(), text, fields, 'Créer');
+  if (!r) return;
+  const rect = type !== 'maison' && r.w > 0 && r.d > 0 ? { w: r.w, d: r.d } : null;
+  const p = newProject(r.name || 'Projet', type, rect);
+  p.plans[0].name = r.name || p.plans[0].name;
+  editor.open(p);
+}
+
+// ---------- éditeur ----------
+function buildTools() {
+  const nav = $('#tools'); nav.innerHTML = '';
+  for (const t of TOOLS) {
+    nav.append(h('button', { class: 'icon-btn', 'data-tool': t.id, 'data-tip': t.label, 'data-key': t.key, onclick: (e) => pickTool(t.id, e.currentTarget) }, svg(ICONS[t.id])));
+  }
+}
+function pickTool(id, anchor) {
+  if (id === 'furniture') { openFurniture(anchor || $('[data-tool=furniture]')); return; }
+  closeFurniture();
+  if (id !== 'select') editor.select(null);
+  editor.setTool(id);
+}
+
+function openFurniture(anchor) {
+  const pop = $('#furniture-pop');
+  if (!pop.hidden) { closeFurniture(); return; }
+  pop.innerHTML = '';
+  for (const c of Cat.CATEGORIES) {
+    pop.append(h('div', { class: 'cat' }, c));
+    for (const m of Cat.MODELS.filter((x) => x.category === c)) {
+      pop.append(h('button', { onclick: () => { closeFurniture(); editor.placing = m; editor.select(null); editor.setTool('furniture'); editor.placing = m; updateHint(); } },
+        m.name, h('span', {}, `${m.width} × ${m.depth} × ${m.height}`)));
+    }
+  }
+  const r = anchor.getBoundingClientRect();
+  pop.hidden = false;
+  pop.style.top = r.bottom + 8 + 'px';
+  pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, r.left - 20)) + 'px';
+}
+function closeFurniture() { $('#furniture-pop').hidden = true; }
+document.addEventListener('pointerdown', (e) => {
+  if (!e.target.closest('#furniture-pop') && !e.target.closest('[data-tool=furniture]')) closeFurniture();
+  if (!e.target.closest('.menu-wrap')) $('#menu').hidden = true;
+});
+
+function refreshToolbar() {
+  for (const b of document.querySelectorAll('[data-tool]')) b.classList.toggle('on', b.dataset.tool === editor.tool);
+  $('#btn-undo').disabled = !editor.undoStack.length;
+  $('#btn-redo').disabled = !editor.redoStack.length;
+}
+function updateHint(typed) {
+  const el = $('#hint');
+  let txt = HINTS[editor.tool];
+  if (editor.tool === 'furniture' && editor.placing) txt = `Clique sur le plan pour poser : <b>${editor.placing.name}</b>. Échap pour annuler.`;
+  if (editor.tool === 'wall' && typed) txt = `Longueur : <b>${typed} cm</b> — Entrée pour valider`;
+  el.innerHTML = txt || '';
+  el.hidden = !txt || view === '3d';
+}
+
+function setView(v) {
+  view = v; localStorage.setItem('volum.view', v);
+  $('.workspace').dataset.view = v;
+  for (const b of document.querySelectorAll('#view-seg button')) b.classList.toggle('on', b.dataset.view === v);
+  updateHint();
+  ensure3D();
+  scene3d?.setVisible(v !== 'plan');
+  if (v !== 'plan') rebuild3D(true);
+  requestAnimationFrame(() => { plan2d.resize(); });
+}
+
+let s3dPromise = null;
+function ensure3D() {
+  if (view === 'plan' || s3dPromise) return s3dPromise;
+  s3dPromise = import('./scene3d.js').then(({ Scene3D }) => {
+    scene3d = new Scene3D($('#view3d'));
+    scene3d.setVisible(view !== 'plan');
+    rebuild3D(true);
+  }).catch((e) => { console.error(e); $('#view3d').append(h('p', { class: 'empty', style: 'padding:20px' }, 'La 3D ne peut pas s\'afficher sur ce navigateur (WebGL indisponible).')); });
+  return s3dPromise;
+}
+let t3d = null;
+function rebuild3D(now = false) {
+  if (!scene3d || view === 'plan' || !editor.plan) return;
+  clearTimeout(t3d);
+  t3d = setTimeout(() => scene3d.build(editor.plan), now ? 0 : 120);
+}
+
+// ---------- inspecteur ----------
+function numField(label, value, unit, onchange, { min = 0, step = 1 } = {}) {
+  const input = h('input', { type: 'number', value: Math.round(value * 10) / 10, min, step });
+  const commit = () => { const v = parseFloat(String(input.value).replace(',', '.')); if (!Number.isNaN(v)) onchange(v); };
+  input.addEventListener('change', commit);
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { commit(); input.blur(); } e.stopPropagation(); });
+  return h('div', { class: 'field' }, h('label', {}, label), h('div', { class: 'num' }, input, h('span', { class: 'unit' }, unit)));
+}
+function swatches(list, current, onpick) {
+  return h('div', { class: 'swatches' }, list.map((c) => h('button', { class: 'swatch' + (c.id === current ? ' on' : ''), style: `background:${c.hex}`, 'data-tip': c.name, onclick: () => onpick(c.id) })));
+}
+function selectField(label, value, options, onchange) {
+  const s = h('select', { onchange: (e) => onchange(e.target.value) }, options.map(([v, l]) => h('option', { value: v, selected: v === value }, l)));
+  return h('div', { class: 'field' }, h('label', {}, label), s);
+}
+
+/** Change la longueur d'un mur : son bout b bouge, les murs accrochés suivent. */
+function setWallLength(w, L) {
+  const old = { ...w.b };
+  const nb = add(w.a, mul(wallDir(w), Math.max(L, 5)));
+  for (const o of editor.plan.walls) for (const k of ['a', 'b']) if (o !== w && dist(o[k], old) < 2) o[k] = { ...nb };
+  w.b = nb;
+}
+
+function renderInspector() {
+  const el = $('#inspector'); el.innerHTML = '';
+  const plan = editor.plan; if (!plan) return;
+  const sel = editor.selected();
+  el.classList.toggle('empty-sel', !sel);
+  const ch = (fn) => editor.change(fn);
+
+  if (!sel) {
+    el.append(h('h3', {}, plan.name), h('div', { class: 'sub' }, PLAN_TYPES[plan.type].label));
+    const rooms = findRooms(plan);
+    el.append(h('div', { class: 'group-title' }, 'Mesures'));
+    if (rooms.length) rooms.forEach((r, k) => el.append(h('div', { class: 'stat' }, h('span', {}, rooms.length > 1 ? 'Pièce ' + (k + 1) : 'Surface au sol'), h('b', {}, fmtArea(r.area)))));
+    else el.append(h('div', { class: 'stat' }, h('span', {}, 'Surface'), h('b', {}, 'pièce non fermée')));
+    el.append(h('div', { class: 'stat' }, h('span', {}, 'Murs'), h('b', {}, String(plan.walls.length))));
+    const count = (k) => plan.items.filter((i) => i.kind === k).length;
+    el.append(h('div', { class: 'stat' }, h('span', {}, 'Portes / fenêtres'), h('b', {}, count('door') + ' / ' + count('window'))));
+    el.append(h('div', { class: 'stat' }, h('span', {}, 'Prises / interr. / lampes'), h('b', {}, `${count('outlet')} / ${count('lightSwitch')} / ${count('lamp')}`)));
+    el.append(h('div', { class: 'stat' }, h('span', {}, 'Meubles'), h('b', {}, String(plan.furniture.length))));
+    const hMax = plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : PLAN_TYPES[plan.type].height;
+    el.append(h('div', { class: 'group-title' }, 'Tous les murs'));
+    el.append(numField('Hauteur', hMax, 'cm', (v) => ch((p) => p.walls.forEach((w) => { w.height = Math.max(v, 10); })), { min: 10 }));
+    el.append(h('div', { class: 'group-title' }, 'Sol'));
+    el.append(swatches(Cat.FLOORS, plan.floor.split('#')[0], (id) => ch((p) => { p.floor = id; })));
+    el.append(h('div', { class: 'group-title' }, 'Couleur des murs'));
+    el.append(swatches(Cat.WALL_COLORS, plan.wallColor, (id) => ch((p) => { p.wallColor = id; })));
+    el.append(h('div', { class: 'group-title' }, 'Affichage'));
+    const chk = (label, on, fn) => { const c = h('input', { type: 'checkbox', checked: on, onchange: (e) => { fn(e.target.checked); plan2d.draw(); } }); return h('label', { class: 'check' }, c, label); };
+    el.append(chk('Cotes des murs', editor.showDims, (v) => { editor.showDims = v; }));
+    el.append(chk('Surfaces des pièces', editor.showAreas, (v) => { editor.showAreas = v; }));
+    el.append(h('p', { class: 'muted small', style: 'margin-top:18px' }, 'Clique sur un mur, une porte, une prise ou un meuble pour régler ses mesures.'));
+    return;
+  }
+
+  const del = h('button', { class: 'btn danger', onclick: () => deleteSelection() }, 'Supprimer');
+  if (editor.sel.kind === 'wall') {
+    const w = sel;
+    el.append(h('h3', {}, 'Mur'), h('div', { class: 'sub' }, 'Tire un bout pour l\'allonger : les murs accrochés suivent.'));
+    el.append(numField('Longueur', wallLength(w), 'cm', (v) => ch(() => setWallLength(w, v)), { min: 5 }));
+    el.append(numField('Hauteur', w.height, 'cm', (v) => ch(() => { w.height = Math.max(v, 10); }), { min: 10 }));
+    el.append(numField('Épaisseur', w.thickness, 'cm', (v) => ch(() => { w.thickness = Math.min(Math.max(v, 2), 100); }), { min: 2 }));
+    el.append(h('div', { class: 'group-title' }, 'Couleur de ce mur'));
+    el.append(swatches([{ id: '', name: 'Comme les autres', hex: 'linear-gradient(135deg,#fff 45%,#d33 46%,#d33 54%,#fff 55%)' }, ...Cat.WALL_COLORS], w.color || '', (id) => ch(() => { if (id) w.color = id; else delete w.color; })));
+    el.querySelector('.swatch').style.background = 'linear-gradient(135deg,#fff 45%,#d33 46%,#d33 54%,#fff 55%)';
+    el.append(h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !w.hideDim, onchange: (e) => ch(() => { if (e.target.checked) delete w.hideDim; else w.hideDim = true; }) }), 'Afficher la cote'));
+    el.append(h('div', { class: 'btn-row' },
+      h('button', { class: 'btn', onclick: () => ch((p) => { splitWall(p, w.id, wallLength(w) / 2); }) }, 'Couper en deux'), del));
+  } else if (editor.sel.kind === 'item') {
+    const i = sel, k = ITEM_KINDS[i.kind];
+    el.append(h('h3', {}, k.label));
+    const w = editor.plan.walls.find((x) => x.id === i.wallID);
+    if (i.kind === 'door' || i.kind === 'window') {
+      el.append(h('div', { class: 'sub' }, 'Fais-la glisser le long du mur.'));
+      el.append(numField('Largeur', i.width, 'cm', (v) => ch(() => { i.width = Math.max(v, 20); }), { min: 20 }));
+      el.append(numField('Hauteur', i.height, 'cm', (v) => ch(() => { i.height = Math.max(v, 20); }), { min: 20 }));
+      if (i.kind === 'window') el.append(numField('Allège (du sol)', i.elevation, 'cm', (v) => ch(() => { i.elevation = Math.max(v, 0); })));
+    } else if (i.kind === 'lamp') {
+      el.append(h('div', { class: 'sub' }, 'Lampe au plafond.'));
+      el.append(numField('Hauteur', i.elevation, 'cm', (v) => ch(() => { i.elevation = Math.max(v, 20); })));
+      el.append(numField('Diamètre', i.width, 'cm', (v) => ch(() => { i.width = Math.max(v, 5); }), { min: 5 }));
+    } else {
+      el.append(h('div', { class: 'sub' }, 'Fais-la glisser le long du mur, ou de l\'autre côté.'));
+      el.append(numField('Hauteur du sol', i.elevation, 'cm', (v) => ch(() => { i.elevation = Math.max(v, 0); })));
+    }
+    if (w) el.append(numField('Depuis le début du mur', i.t, 'cm', (v) => ch(() => { i.t = Math.min(Math.max(v, 0), wallLength(w)); })));
+    const row = h('div', { class: 'btn-row' });
+    if (k.onWall && i.kind !== 'window') row.append(h('button', { class: 'btn', onclick: () => ch(() => { i.side = -i.side; }) }, i.kind === 'door' ? 'Ouvrir de l\'autre côté' : 'Changer de côté'));
+    row.append(del);
+    el.append(row);
+  } else {
+    const f = sel;
+    el.append(h('h3', {}, f.name), h('div', { class: 'sub' }, 'Fais-le glisser. R pour pivoter de 90°.'));
+    el.append(numField('Largeur', f.width, 'cm', (v) => ch(() => { f.width = Math.max(v, 1); }), { min: 1 }));
+    el.append(numField('Profondeur', f.depth, 'cm', (v) => ch(() => { f.depth = Math.max(v, 1); }), { min: 1 }));
+    el.append(numField('Hauteur', f.height, 'cm', (v) => ch(() => { f.height = Math.max(v, 1); }), { min: 1 }));
+    el.append(numField('Rotation', f.rotation || 0, '°', (v) => ch(() => { f.rotation = ((v % 360) + 360) % 360; }), { min: -360 }));
+    el.append(h('div', { class: 'group-title' }, 'Couleur'));
+    el.append(swatches(Cat.COLORS, f.color, (id) => ch(() => { f.color = id; })));
+    el.append(h('div', { class: 'btn-row' },
+      h('button', { class: 'btn', onclick: () => rotateSel() }, 'Pivoter 90°'),
+      h('button', { class: 'btn', onclick: () => duplicateSel() }, 'Dupliquer'), del));
+  }
+}
+
+function deleteSelection() {
+  const s = editor.sel; if (!s) return;
+  editor.change((p) => {
+    if (s.kind === 'wall') deleteWall(p, s.id);
+    else if (s.kind === 'item') p.items = p.items.filter((i) => i.id !== s.id);
+    else p.furniture = p.furniture.filter((f) => f.id !== s.id);
+  });
+  editor.select(null);
+}
+function rotateSel() { const f = editor.selected(); if (f && editor.sel.kind === 'furniture') editor.change(() => { f.rotation = ((f.rotation || 0) + 90) % 360; }); }
+function duplicateSel() {
+  const f = editor.selected(); if (!f || editor.sel.kind !== 'furniture') return;
+  editor.change((p) => { const c = { ...f, id: uid(), pos: P(f.pos.x + 30, f.pos.y + 30) }; p.furniture.push(c); editor.sel = { kind: 'furniture', id: c.id }; });
+}
+
+// ---------- plans du projet, menu ----------
+function refreshTitles() {
+  const p = editor.project; if (!p) return;
+  $('#project-name').value = p.name;
+  const s = $('#plan-select'); s.innerHTML = '';
+  p.plans.forEach((pl, k) => s.append(h('option', { value: k, selected: k === editor.planIndex }, pl.name)));
+  s.append(h('option', { value: 'new' }, '+ Nouveau plan…'));
+  document.title = p.name + ' — Volum';
+}
+
+async function addPlan() {
+  const r = await dialog('Nouveau plan dans ce projet', 'Pratique pour faire pièce par pièce.', [
+    { id: 'name', label: 'Nom', value: 'Pièce ' + (editor.project.plans.length + 1) },
+    { id: 'type', label: 'Type', type: 'select', value: 'piece', options: Object.entries(PLAN_TYPES).map(([k, v]) => [k, v.label]) },
+    { id: 'w', label: 'Largeur', type: 'number', value: 350, unit: 'cm' },
+    { id: 'd', label: 'Longueur', type: 'number', value: 300, unit: 'cm' },
+  ], 'Créer');
+  if (!r) { refreshTitles(); return; }
+  const pl = makePlan(r.name || 'Plan', r.type);
+  if (r.w > 0 && r.d > 0 && r.type !== 'maison') addRectangle(pl, r.w, r.d);
+  editor.project.plans.push(pl);
+  editor.setPlan(editor.project.plans.length - 1);
+  Store.save(editor.project);
+}
+
+function download(name, data, type) {
+  const a = h('a', { href: URL.createObjectURL(new Blob([data], { type })), download: name });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+}
+const safe = (s) => (s || 'Volum').replace(/[\\/:*?"<>|]/g, '-');
+
+function buildMenu() {
+  const m = $('#menu'); m.innerHTML = '';
+  const item = (label, fn, key) => h('button', { onclick: () => { m.hidden = true; fn(); } }, label, key ? h('span', {}, key) : null);
+  m.append(
+    h('div', { class: 'lbl' }, 'Projet'),
+    item('Accueil', showHome),
+    item('Enregistrer en .volum…', () => download(safe(editor.project.name) + '.volum', exportProject(editor.project), 'application/json'), 'Ctrl/⌘ S'),
+    item('Ouvrir un .volum…', () => $('#file-input').click(), 'Ctrl/⌘ O'),
+    item('Exporter le plan en image (PNG)', exportPNG),
+    h('hr'),
+    h('div', { class: 'lbl' }, 'Plan'),
+    item('Nouveau plan…', addPlan),
+    item('Renommer ce plan…', async () => {
+      const r = await dialog('Renommer le plan', '', [{ id: 'name', label: 'Nom', value: editor.plan.name }]);
+      if (r?.name) editor.change((p) => { p.name = r.name; }, { snap: false });
+    }),
+    item('Supprimer ce plan', async () => {
+      if (editor.project.plans.length < 2) { await dialog('Impossible', 'Un projet garde au moins un plan.', [], 'OK'); return; }
+      if (await confirmBox('Supprimer « ' + editor.plan.name + ' » ?', 'Ce plan sera effacé.', 'Supprimer')) {
+        editor.project.plans.splice(editor.planIndex, 1); editor.setPlan(0); Store.save(editor.project);
+      }
+    }),
+    h('hr'),
+    item('Raccourcis clavier', showShortcuts),
+    h('div', { class: 'lbl' }, 'Volum ' + (VERSION.version ? 'v' + VERSION.version : 'web')),
+  );
+}
+
+function exportPNG() {
+  const cv = $('#plan');
+  const was = editor.sel; editor.sel = null; plan2d.render();
+  cv.toBlob((b) => { download(safe(editor.plan.name) + '.png', b, 'image/png'); editor.sel = was; plan2d.draw(); });
+}
+
+function showShortcuts() {
+  const rows = [...TOOLS.map((t) => [t.key, t.label]), ['Suppr / Retour arrière', 'Supprimer l\'élément choisi'], ['R', 'Pivoter le meuble choisi'],
+    ['Échap', 'Finir le tracé / revenir à la sélection'], ['Ctrl/⌘ Z', 'Annuler'], ['Maj Ctrl/⌘ Z', 'Rétablir'], ['1 / 2 / 3', 'Plan / Les deux / 3D'],
+    ['Molette, pincer', 'Zoomer'], ['Glisser dans le vide, clic droit', 'Déplacer la feuille']];
+  const back = $('#dialog'); back.innerHTML = '';
+  const box = h('div', { class: 'dialog' }, h('h3', {}, 'Raccourcis'),
+    ...rows.map(([k, l]) => h('div', { class: 'stat' }, h('span', {}, l), h('b', {}, k))),
+    h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => { back.hidden = true; } }, 'OK')));
+  back.append(box); back.hidden = false; back.onclick = (e) => { if (e.target === back) back.hidden = true; };
+}
+
+// ---------- fichiers ----------
+$('#file-input').addEventListener('change', async (e) => {
+  const f = e.target.files[0]; e.target.value = '';
+  if (!f) return;
+  try {
+    const p = importProject(JSON.parse(await f.text()), f.name.replace(/\.(volum|json)$/i, ''));
+    editor.open(p);
+  } catch (err) {
+    await dialog('Ouverture impossible', 'Ce fichier n\'est pas un projet Volum (.volum). ' + (err.message || ''), [], 'OK');
+  }
+});
+
+// ---------- clavier ----------
+addEventListener('keydown', (e) => {
+  if ($('#app').hidden || !$('#dialog').hidden) return;
+  if (e.target.matches('input, select, textarea')) return;
+  const mod = e.metaKey || e.ctrlKey;
+  if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? editor.redo() : editor.undo(); return; }
+  if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); editor.redo(); return; }
+  if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); download(safe(editor.project.name) + '.volum', exportProject(editor.project), 'application/json'); return; }
+  if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); $('#file-input').click(); return; }
+  if (mod) return;
+  if (plan2d.key(e)) { e.preventDefault(); return; }
+  if (e.key === ' ') { plan2d.spaceDown = true; return; }
+  if (e.key === 'Escape') { closeFurniture(); editor.setTool('select'); editor.select(null); return; }
+  if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelection(); return; }
+  if (e.key === 'r' || e.key === 'R') { if (editor.sel?.kind === 'furniture') { rotateSel(); return; } }
+  if (['1', '2', '3'].includes(e.key)) { setView({ 1: 'plan', 2: 'split', 3: '3d' }[e.key]); return; }
+  const t = TOOLS.find((x) => x.key === e.key.toUpperCase());
+  if (t) pickTool(t.id);
+});
+addEventListener('keyup', (e) => { if (e.key === ' ' && plan2d) plan2d.spaceDown = false; });
+
+// ---------- mises à jour : la page vérifie si une nouvelle version est en ligne ----------
+async function fetchVersion() {
+  try {
+    const r = await fetch('version.json?t=' + Date.now(), { cache: 'no-store' });
+    if (r.ok) return await r.json();
+  } catch { /* hors ligne */ }
+  return null;
+}
+async function checkUpdate() {
+  const v = await fetchVersion();
+  if (!v || !VERSION.sha || v.sha === VERSION.sha) return;
+  $('#update-text').textContent = v.version && v.version !== VERSION.version
+    ? `Volum v${v.version} est en ligne (tu as la v${VERSION.version}).`
+    : 'Une nouvelle version de Volum est en ligne.';
+  $('#update-bar').hidden = false;
+}
+$('#update-btn').addEventListener('click', () => { if (editor.project) Store.save(editor.project); location.reload(); });
+
+// ---------- démarrage ----------
+async function start() {
+  VERSION = (await fetchVersion()) || VERSION;
+  buildTools();
+  plan2d = new PlanCanvas($('#plan'), { onLength: (typed) => updateHint(typed) });
+
+  editor.on((what) => {
+    if (what === 'open') {
+      $('#home').hidden = true; $('#app').hidden = false;
+      editor.setTool('select');
+      buildMenu(); refreshTitles(); setView(view);
+      requestAnimationFrame(() => { plan2d.resize(); plan2d.fit(); if (scene3d) { scene3d.framed = false; rebuild3D(true); } });
+    }
+    if (what === 'plan') { refreshTitles(); if (scene3d) scene3d.framed = false; rebuild3D(true); }
+    if (what === 'tool') { refreshToolbar(); updateHint(); }
+    if (['open', 'plan', 'select', 'change'].includes(what)) { renderInspector(); refreshToolbar(); }
+    if (what === 'change') { refreshTitles(); rebuild3D(); }
+    if (what === 'live') rebuild3D();
+  });
+
+  $('#btn-home').onclick = () => { if (editor.project) Store.save(editor.project); showHome(); };
+  $('#btn-undo').onclick = () => editor.undo();
+  $('#btn-redo').onclick = () => editor.redo();
+  $('#btn-fit').onclick = () => plan2d.fit();
+  $('#btn-frame').onclick = () => scene3d?.frame();
+  $('#btn-menu').onclick = () => { $('#menu').hidden = !$('#menu').hidden; };
+  for (const b of document.querySelectorAll('#view-seg button')) b.onclick = () => setView(b.dataset.view);
+  $('#project-name').addEventListener('change', (e) => { editor.project.name = e.target.value.trim() || 'Projet'; Store.save(editor.project); refreshTitles(); });
+  $('#project-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
+  $('#plan-select').addEventListener('change', (e) => { if (e.target.value === 'new') addPlan(); else editor.setPlan(+e.target.value); });
+  $('#home-import').onclick = () => $('#file-input').click();
+
+  const skipIntro = new URLSearchParams(location.search).has('nointro') || sessionStorage.getItem('volum.intro');
+  if (!skipIntro) { showHome(); await playIntro(VERSION.version); sessionStorage.setItem('volum.intro', '1'); }
+  else showHome();
+
+  // ?demo : ouvre directement un projet d'exemple
+  if (new URLSearchParams(location.search).has('demo')) editor.open(demoProject());
+
+  setInterval(checkUpdate, 60 * 1000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+  addEventListener('beforeunload', () => { if (editor.project) Store.save(editor.project); });
+}
+
+/** Petite chambre d'exemple (pour la démo). */
+function demoProject() {
+  const p = newProject('Chambre exemple', 'piece', { w: 380, d: 320 });
+  const pl = p.plans[0]; pl.name = 'Chambre';
+  const [top, right, bottom, left] = pl.walls;
+  const it = (kind, wall, t, extra = {}) => { const i = { id: uid(), kind, wallID: wall.id, t, pos: P(0, 0), side: -1, ...ITEM_DEFAULTS[kind], ...extra }; pl.items.push(i); };
+  it('door', bottom, 60, { side: -1 });
+  it('window', top, 200, {});
+  it('outlet', left, 80); it('outlet', right, 250); it('lightSwitch', bottom, 120);
+  pl.items.push({ id: uid(), kind: 'lamp', wallID: null, t: 0, pos: P(190, 160), side: 1, ...ITEM_DEFAULTS.lamp });
+  const put = (id, x, y, rot = 0) => { const m = Cat.model(id); pl.furniture.push({ id: uid(), model: m.id, name: m.name, shape: m.shape, pos: P(x, y), rotation: rot, width: m.width, depth: m.depth, height: m.height, color: m.color }); };
+  put('lit-140', 120, 105); put('chevet', 25, 30); put('bureau-120', 310, 260, 180); put('chaise-bureau', 310, 215, 180); put('armoire-2', 345, 105, 90); put('tapis', 140, 230);
+  return p;
+}
+const ITEM_DEFAULTS = {
+  door: { width: 83, height: 204, elevation: 0 }, window: { width: 120, height: 115, elevation: 95 },
+  outlet: { width: 8, height: 8, elevation: 30 }, lightSwitch: { width: 8, height: 8, elevation: 110 }, lamp: { width: 30, height: 20, elevation: 230 },
+};
+
+start();

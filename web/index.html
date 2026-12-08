@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Volum — plans, cotes et 3D</title>
+  <meta name="description" content="Volum : dessine le plan d'une pièce ou d'une maison avec les cotes, puis vois-la en 3D, directement dans le navigateur.">
+  <meta name="theme-color" content="#1C2A48">
+  <link rel="icon" type="image/png" href="icon.png">
+  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="stylesheet" href="style.css">
+  <script type="importmap">{ "imports": { "three": "./vendor/three.module.min.js" } }</script>
+</head>
+<body>
+  <!-- Accueil -->
+  <section id="home" hidden>
+    <div class="home-inner">
+      <div class="home-head">
+        <img src="icon.png" alt="" class="home-logo">
+        <div>
+          <h1>Volum</h1>
+          <p class="muted">Plans, cotes et 3D, dans ton navigateur.</p>
+        </div>
+      </div>
+      <h2>Commencer un plan</h2>
+      <div class="cards" id="new-cards"></div>
+      <div class="recent-head">
+        <h2>Projets récents</h2>
+        <button class="link" id="home-import">Ouvrir un fichier .volum…</button>
+      </div>
+      <div class="cards" id="recent-cards"></div>
+      <p class="muted small" id="home-foot"></p>
+    </div>
+  </section>
+
+  <!-- Éditeur -->
+  <section id="app" hidden>
+    <header class="topbar">
+      <button class="icon-btn" id="btn-home" data-tip="Accueil"><svg viewBox="0 0 24 24"><path d="M3 11 12 4l9 7M5 10v10h5v-6h4v6h5V10"/></svg></button>
+      <div class="titles">
+        <input id="project-name" class="title-input" spellcheck="false" aria-label="Nom du projet">
+        <select id="plan-select" aria-label="Plan"></select>
+      </div>
+      <div class="sep"></div>
+      <nav class="tools" id="tools"></nav>
+      <div class="spacer"></div>
+      <div class="seg" id="view-seg">
+        <button data-view="plan">Plan</button>
+        <button data-view="split">Les deux</button>
+        <button data-view="3d">3D</button>
+      </div>
+      <div class="sep"></div>
+      <button class="icon-btn" id="btn-undo" data-tip="Annuler (Ctrl/⌘ Z)"><svg viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/></svg></button>
+      <button class="icon-btn" id="btn-redo" data-tip="Rétablir (Maj Ctrl/⌘ Z)"><svg viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H10a6 6 0 0 0 0 12h3"/></svg></button>
+      <div class="menu-wrap">
+        <button class="icon-btn" id="btn-menu" data-tip="Menu"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>
+        <div class="menu" id="menu" hidden></div>
+      </div>
+    </header>
+    <main class="workspace" data-view="plan">
+      <div class="pane plan-pane">
+        <canvas id="plan"></canvas>
+        <div class="hint" id="hint" hidden></div>
+        <div class="zoom">
+          <button class="icon-btn" id="btn-fit" data-tip="Tout voir"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+        </div>
+      </div>
+      <div class="pane view3d" id="view3d">
+        <div class="zoom"><button class="icon-btn" id="btn-frame" data-tip="Recentrer la 3D"><svg viewBox="0 0 24 24"><path d="M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z"/><path d="M4 7.5 12 12l8-4.5M12 12v9"/></svg></button></div>
+      </div>
+      <aside class="inspector" id="inspector"></aside>
+    </main>
+    <div class="popover" id="furniture-pop" hidden></div>
+  </section>
+
+  <div class="update-bar" id="update-bar" hidden>
+    <span id="update-text">Une nouvelle version de Volum est en ligne.</span>
+    <button id="update-btn">Rafraîchir</button>
+  </div>
+  <div class="dialog-back" id="dialog" hidden></div>
+  <input type="file" id="file-input" accept=".volum,.json,application/json" hidden>
+
+  <script type="module" src="js/main.js"></script>
+</body>
+</html>

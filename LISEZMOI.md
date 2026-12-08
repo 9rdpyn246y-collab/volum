@@ -4,6 +4,12 @@
 
 Volum sert à faire le plan d'une pièce, d'une maison ou d'un extérieur, avec les cotes, puis à le voir en 3D.
 
+## Version web
+
+Volum marche aussi dans le navigateur (Mac, Windows, tablette) : https://9rdpyn246y-collab.github.io/volum/
+
+Les projets restent dans le navigateur. Menu ⋯ → **Enregistrer en .volum** pour les garder ou les ouvrir sur le Mac (et inversement).
+
 ## Installer sur ton Mac
 
 Colle cette ligne dans le Terminal :
