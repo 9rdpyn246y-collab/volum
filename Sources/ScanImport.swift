@@ -172,8 +172,10 @@ enum ScanImport {
         onPlan(p)
         let a = NSAlert()
         a.messageText = "Scan importé : « \(p.name) »"
-        a.informativeText = msg + "\n\nVérifie quelques cotes au mètre : le scan est en général juste à 1 ou 2 cm près."
-        a.runModal()
+        a.informativeText = msg + "\n\nVérifie quelques cotes au mètre : le scan est en général juste à 1 ou 2 cm près.\n\nLe scan ne garde pas les couleurs. Ajoute quelques photos de la pièce et Claude reprendra les vraies couleurs des murs, du sol et des meubles."
+        a.addButton(withTitle: "Ajouter des photos pour les couleurs…")
+        a.addButton(withTitle: "Plus tard")
+        if a.runModal() == .alertFirstButtonReturn { RealColors.start(in: NSApp.mainWindow) }
     }
 
     static func importFile(_ url: URL, type: PlanType = .piece) -> (Plan?, String) {

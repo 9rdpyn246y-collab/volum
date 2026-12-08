@@ -60,7 +60,7 @@ enum Catalog {
         FurnitureModel(id: "transat", name: "Transat", category: "Extérieur", shape: .bed, width: 65, depth: 190, height: 35, color: "beige"),
     ]
 
-    static func model(_ id: String) -> FurnitureModel? { models.first { $0.id == id } }
+    static func model(_ id: String) -> FurnitureModel? { models.first { $0.id == id } ?? Library.model(id) }
 }
 
 struct Furniture: Codable, Equatable {
@@ -150,9 +150,26 @@ enum Materials {
         FloorMaterial(id: "pelouse", name: "Pelouse", base: c(0x5C8C4D), pattern: .grass),
     ]
 
-    static func wall(_ id: String?) -> NamedColor { walls.first { $0.id == id } ?? walls[0] }
-    static func color(_ id: String) -> NamedColor { colors.first { $0.id == id } ?? colors[0] }
-    static func floor(_ id: String) -> FloorMaterial { floors.first { $0.id == id } ?? floors[0] }
+    static func wall(_ id: String?) -> NamedColor {
+        if let id = id, let c = hex(id) { return NamedColor(id: id, name: "Couleur réelle", color: c) }
+        return walls.first { $0.id == id } ?? walls[0]
+    }
+    /// « #RRGGBB » → couleur (couleurs réelles relevées sur les photos, objets perso).
+    static func hex(_ s: String) -> NSColor? {
+        guard s.hasPrefix("#"), s.count == 7, let v = UInt32(s.dropFirst(), radix: 16) else { return nil }
+        return c(v)
+    }
+    static func color(_ id: String) -> NamedColor {
+        if let c = hex(id) { return NamedColor(id: id, name: "Couleur réelle", color: c) }
+        return colors.first { $0.id == id } ?? colors[0]
+    }
+    /// Sol : « parquet-clair » ou, avec sa vraie couleur, « parquet-clair#9A7450 ».
+    static func floor(_ id: String) -> FloorMaterial {
+        let parts = id.split(separator: "#", maxSplits: 1).map(String.init)
+        let base = floors.first { $0.id == parts.first } ?? floors[0]
+        if parts.count == 2, let c = hex("#" + parts[1]) { return FloorMaterial(id: id, name: base.name + " (couleur réelle)", base: c, pattern: base.pattern) }
+        return base
+    }
 
     private static var textureCache: [String: NSImage] = [:]
 

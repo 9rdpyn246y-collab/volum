@@ -13,6 +13,36 @@
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NAUpdateRepo</key><string>9rdpyn246y-collab/volum</string>
     <key>NABuildSHA</key><string></string>
+    <key>CFBundleDocumentTypes</key>
+    <array>
+        <dict>
+            <key>CFBundleTypeName</key><string>Projet Volum</string>
+            <key>CFBundleTypeRole</key><string>Editor</string>
+            <key>LSHandlerRank</key><string>Owner</string>
+            <key>LSItemContentTypes</key><array><string>local.volum.projet</string></array>
+        </dict>
+        <dict>
+            <key>CFBundleTypeName</key><string>Objet Volum</string>
+            <key>CFBundleTypeRole</key><string>Viewer</string>
+            <key>LSHandlerRank</key><string>Owner</string>
+            <key>LSItemContentTypes</key><array><string>local.volum.objet</string></array>
+        </dict>
+    </array>
+    <key>UTExportedTypeDeclarations</key>
+    <array>
+        <dict>
+            <key>UTTypeIdentifier</key><string>local.volum.projet</string>
+            <key>UTTypeDescription</key><string>Projet Volum</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+            <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>volum</string></array></dict>
+        </dict>
+        <dict>
+            <key>UTTypeIdentifier</key><string>local.volum.objet</string>
+            <key>UTTypeDescription</key><string>Objet Volum</string>
+            <key>UTTypeConformsTo</key><array><string>public.data</string></array>
+            <key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>volumobjet</string></array></dict>
+        </dict>
+    </array>
     <key>NSHighResolutionCapable</key><true/>
     <key>NSPrincipalClass</key><string>NSApplication</string>
 </dict>

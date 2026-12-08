@@ -32,6 +32,27 @@ enum FurnitureMesh {
             } }
         }
 
+        // Objets perso : absents de la bibliothèque → mode dégradé (boîte grise) ; meubles « boîte » → boîte avec la photo.
+        if Library.isCustom(f.model) {
+            if Library.object(f.model) == nil {
+                let g = SCNBox(width: m(W), height: m(H), length: m(D), chamferRadius: 0)
+                let mat = Scene3D.material(NSColor(white: 0.6, alpha: 1), roughness: 0.9, transparency: 0.55)
+                g.materials = [mat]
+                let n = SCNNode(geometry: g); n.position = SCNVector3(0, m(H / 2), 0)
+                node.addChildNode(n)
+                return node
+            }
+            if [.cabinet, .shelf, .fridge, .nightstand].contains(f.shape), let img = Library.image(f.model) {
+                let g = SCNBox(width: m(W), height: m(H), length: m(D), chamferRadius: m(0.5))
+                let face = Scene3D.material(.white, roughness: 0.6)
+                face.diffuse.contents = img
+                g.materials = [face, main, main, main, main, main]   // devant (+z) = la photo
+                let n = SCNNode(geometry: g); n.position = SCNVector3(0, m(H / 2), 0)
+                node.addChildNode(n)
+                return node
+            }
+        }
+
         switch f.shape {
         case .bed:
             let base = min(H * 0.6, 30.0)

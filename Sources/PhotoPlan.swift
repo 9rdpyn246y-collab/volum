@@ -93,7 +93,7 @@ enum PhotoPlan {
         let meuble: [String: Any] = ["type": "object", "properties": [
             "modele": ["type": "string", "enum": Catalog.models.map(\.id)],
             "x": num, "y": num, "rotation": num, "largeur": num, "profondeur": num, "hauteur": num,
-            "couleur": ["type": "string", "enum": Materials.colors.map(\.id)],
+            "couleur": ["type": "string", "description": "Vraie couleur du meuble, #RRGGBB."],
             "nom": ["type": "string"],
         ] as [String: Any], "required": ["modele", "x", "y"]]
         return ["name": "dessiner_plan",
@@ -106,7 +106,8 @@ enum PhotoPlan {
                     "elements": ["type": "array", "items": element],
                     "meubles": ["type": "array", "items": meuble],
                     "sol": ["type": "string", "enum": Materials.floors.map(\.id)],
-                    "couleur_murs": ["type": "string", "enum": Materials.walls.map(\.id)],
+                    "sol_couleur": ["type": "string", "description": "Vraie couleur du sol, #RRGGBB."],
+                    "couleur_murs": ["type": "string", "description": "Vraie couleur des murs, #RRGGBB (teinte réelle, corrigée de la lumière)."],
                     "remarques": ["type": "string", "description": "En français, 1 à 3 phrases courtes : ce qui est estimé ou incertain, à vérifier au mètre."],
                 ] as [String: Any], "required": ["coins", "remarques"]]]
     }
@@ -121,6 +122,7 @@ enum PhotoPlan {
         Lampes au plafond : x, y. Hauteur du sol : prise ~30, interrupteur ~110, allège de fenêtre ~95.
         Meubles : pos = centre ; à rotation 0, largeur sur x et profondeur sur y, le dos (tête de lit, dossier, dos d'armoire) côté haut (−y). Contre le mur du bas : 180 ; de gauche : 270 ; de droite : 90.
         Prends les meubles du catalogue qui ressemblent le plus, avec leurs vraies dimensions estimées.
+        Relève aussi les vraies couleurs (murs, sol, chaque meuble) en #RRGGBB, corrigées de la lumière et des ombres.
         Hauteur sous plafond : \(Int(r.ceiling)) cm.
         """
         switch r.source {
@@ -238,7 +240,8 @@ enum PhotoPlan {
         let thick = dbl(input["epaisseur_murs"]).map { min(max($0, 5), 40) } ?? r.type.defaultThickness
         plan.addPolygon(pts, height: height, thickness: thick)
         if let s = input["sol"] as? String, Materials.floors.contains(where: { $0.id == s }) { plan.floor = s }
-        if let s = input["couleur_murs"] as? String, Materials.walls.contains(where: { $0.id == s }) { plan.wallColor = s }
+        if let s = RealColors.valid(input["couleur_murs"]) { plan.wallColor = s }
+        if let s = RealColors.valid(input["sol_couleur"]) { plan.floor = String(plan.floor.split(separator: "#").first ?? "") + s }
 
         let kinds: [String: ItemKind] = ["porte": .door, "fenetre": .window, "prise": .outlet, "interrupteur": .lightSwitch, "lampe": .lamp]
         for e in elements {
@@ -269,7 +272,7 @@ enum PhotoPlan {
             if let v = dbl(m["largeur"]), v > 1 { f.width = v }
             if let v = dbl(m["profondeur"]), v > 1 { f.depth = v }
             if let v = dbl(m["hauteur"]), v > 1 { f.height = v }
-            if let v = m["couleur"] as? String, Materials.colors.contains(where: { $0.id == v }) { f.color = v }
+            if let v = RealColors.valid(m["couleur"]) { f.color = v }
             if let v = m["nom"] as? String, !v.isEmpty { f.name = v }
             plan.furniture.append(f)
         }

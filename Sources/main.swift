@@ -764,6 +764,8 @@ final class MainController: NSObject, NSToolbarDelegate {
             head.submenu = sub
             menu.addItem(head)
         }
+        menu.addItem(.separator())
+        menu.addItem(LibraryMenu.make(target: target, action: action))
         return menu
     }
 
@@ -894,6 +896,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         main.setChromeVisible(false)
         MarcIntro.play(in: main.root, appName: "\(appName)  ·  v\(currentVersion)") { [weak self] in
             self?.main.setChromeVisible(true)
+            if let self = self { let l = self.pendingOpen; self.pendingOpen = []; l.forEach(self.openDocument) }
         }
         if ProcessInfo.processInfo.environment["VOLUM_SMOKE"] != nil { runSmokeTest(); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + MarcIntro.duration + 1) { MarcUpdater.check(userInitiated: false) }
@@ -961,6 +964,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             ed.editProject { $0.plans.append(plan) }
             ed.currentIndex = ed.project.plans.count - 1
+        }
+        step("objets perso + .volum + couleurs") {
+            let o = CustomObject(id: "perso-test0001", name: "Armoire test", shape: .cabinet, width: 100, depth: 58, height: 201, color: "#C0A080")
+            let img = NSImage(size: NSSize(width: 40, height: 40)); img.lockFocus(); NSColor.brown.setFill(); NSRect(x: 0, y: 0, width: 40, height: 40).fill(); img.unlockFocus()
+            Library.save(o, image: img)
+            guard Catalog.model("perso-test0001") != nil, Library.averageColor(img).hasPrefix("#") else { print("SMOKE ÉCHEC bibliothèque"); exit(5) }
+            ed.addFurniture(o.model)
+            var ghost = Furniture(from: o.model, at: Pt(x: 50, y: 50)); ghost.model = "perso-absent99"; ghost.name = "Objet absent"
+            ed.edit { $0.furniture.append(ghost) }
+            self.main.set3D(true); self.main.rebuild3D(); self.main.set3D(false)
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("test.volum")
+            do { try VolumFormat.save(ed.project, name: "Test fichier", to: url, embedObjects: true) } catch { print("SMOKE ÉCHEC .volum \(error)"); exit(6) }
+            guard let d = try? Data(contentsOf: url), let f = try? JSONDecoder().decode(VolumFile.self, from: d), f.objects.count == 1,
+                  VolumFormat.missingObjects(f.project) == ["Objet absent"] else { print("SMOKE ÉCHEC relecture .volum"); exit(7) }
+            let (_, imgs) = CustomObjectMaker.pageText("<html><head><meta property=\"og:image\" content=\"https://x/y.jpg\"><script>var a=1</script></head><body><p>Largeur 100 cm</p></body></html>")
+            guard imgs == ["https://x/y.jpg"] else { print("SMOKE ÉCHEC page"); exit(8) }
+            let msg = RealColors.apply(["murs": "#d8c7a8", "sol_type": "parquet-clair", "sol_couleur": "#9A7450", "meubles": [["id": String(o.id.prefix(3)), "couleur": "#112233"]], "remarques": "ok"])
+            print("SMOKE couleurs : \(msg)")
+            guard ed.plan?.wallColor == "#D8C7A8", ed.plan?.floor == "parquet-clair#9A7450" else { print("SMOKE ÉCHEC couleurs"); exit(9) }
+            self.main.set3D(true); self.main.rebuild3D(); self.main.set3D(false)
+            Library.remove("perso-test0001")
         }
         step("outils") { for t in Tool.allCases { ed.tool = t; self.main.canvas.display() }; ed.tool = .select }
         step("menus") {
@@ -1043,6 +1067,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(ph)
         menu.addItem(NSMenuItem(title: "Nouveau plan depuis un scan iPhone (USDZ)…", action: #selector(scanPlanMenu), keyEquivalent: ""))
         menu.addItem(.separator())
+        menu.addItem(NSMenuItem(title: "Reprendre les vraies couleurs (photos)…", action: Editor.shared.plan == nil ? nil : #selector(realColorsMenu), keyEquivalent: ""))
+        menu.addItem(.separator())
         let ed = Editor.shared
         if ed.project.plans.isEmpty {
             let it = NSMenuItem(title: "Aucun plan dans ce projet", action: nil, keyEquivalent: "")
@@ -1066,6 +1092,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: "Afficher / masquer les plans et pièces", action: #selector(toggleSidebarMenu), keyEquivalent: "l")
     }
     @objc func photoPlanMenu() { main.photoPlan() }
+    @objc func realColorsMenu() { if main.showing3D { main.set3D(false) }; RealColors.start(in: window) }
+    @objc func newCustomObject() {
+        CustomObjectMaker.start(in: window) { [weak self] o in
+            if self?.main.showing3D == true { self?.main.set3D(false) }
+            Editor.shared.addFurniture(o.model)
+        }
+    }
+    @objc func importCustomObject() { Library.importObjects() }
+    @objc func exportCustomObject() { if let o = Library.pick("Exporter un objet", button: "Exporter…") { Library.exportObject(o) } }
+    @objc func deleteCustomObject() {
+        guard let o = Library.pick("Supprimer un objet de « Mes objets »", button: "Supprimer") else { return }
+        Library.remove(o.id)
+        Editor.shared.notify()
+    }
+    @objc func saveVolumFile() { VolumFormat.exportCurrent() }
+    @objc func openVolumFile() { if main.showing3D { main.set3D(false) }; VolumFormat.openPanel() }
+    func application(_ sender: NSApplication, openFile filename: String) -> Bool {
+        let u = URL(fileURLWithPath: filename)
+        if main == nil { pendingOpen.append(u); return true }
+        openDocument(u)
+        return true
+    }
+    var pendingOpen: [URL] = []
+    func openDocument(_ u: URL) {
+        if u.pathExtension.lowercased() == "volumobjet" {
+            if let d = try? Data(contentsOf: u), let f = try? JSONDecoder().decode(CustomObjectFile.self, from: d) {
+                Library.install(f); MarcUpdater.showAlert("Objet ajouté à « Mes objets »", f.object.name)
+            }
+        } else {
+            if main.showing3D { main.set3D(false) }
+            VolumFormat.open(u)
+        }
+    }
     @objc func scanPlanMenu() { main.scanPlan() }
     @objc func switchPlan(_ sender: NSMenuItem) {
         let ed = Editor.shared
@@ -1177,6 +1236,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         openP.submenu = openMenu
         fileMenu.addItem(openP)
         fileMenu.addItem(withTitle: "Renommer le projet…", action: #selector(renameProjectMenu), keyEquivalent: "")
+        fileMenu.addItem(.separator())
+        let sv = fileMenu.addItem(withTitle: "Enregistrer le projet en fichier .volum…", action: #selector(saveVolumFile), keyEquivalent: "s")
+        sv.keyEquivalentModifierMask = [.command, .shift]
+        fileMenu.addItem(withTitle: "Ouvrir un fichier .volum…", action: #selector(openVolumFile), keyEquivalent: "")
+        fileMenu.addItem(.separator())
         fileMenu.addItem(withTitle: "Afficher le projet dans le Finder", action: #selector(revealProject), keyEquivalent: "")
         fileMenu.addItem(.separator())
         fileMenu.addItem(withTitle: "Importer des plans (.json)…", action: #selector(importProject), keyEquivalent: "o")
