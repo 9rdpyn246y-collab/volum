@@ -179,9 +179,9 @@ enum MeshRoom {
                 if !low[k] && !mid[k] {
                     var e = k
                     while e + 1 < bins - 1 && !low[e + 1] && !mid[e + 1] { e += 1 }
-                    let width = Double(e - k + 1) * 10
+                    let width = Double(e - k + 1) * 10 + 10   // les cases du bord du trou sont à moitié pleines
                     if width >= 55 && width <= 200 {
-                        var d = Item.make(.door); d.wallID = w.id; d.width = width; d.t = (Double(k) + Double(e + 1)) * 5
+                        var d = Item.make(.door); d.wallID = w.id; d.width = min(width, L - 10); d.t = (Double(k) + Double(e + 1)) * 5
                         plan.items.append(d); doors += 1
                     }
                     k = e + 1
