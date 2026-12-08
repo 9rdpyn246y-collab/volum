@@ -1,5 +1,9 @@
 # Journal des versions
 
+## v1.9.1 — 2026-12-08
+- Import du zip « All Data » : le modèle 3D du scan n'a pas de textures, mais les photos prises pendant le scan sont dans le zip. Volum en garde 8, réparties sur tout le scan, avec le plan.
+- Juste après l'import, le bouton « Reprendre les vraies couleurs » envoie ces photos à Claude, qui remet les vraies couleurs des murs, du sol et des meubles. Plus besoin d'ajouter des photos à la main.
+
 ## v1.9 — 2026-12-08
 - Nouveau : export PDF (Fichier → Exporter en PDF…, ⌘P). On coche ce qui apparaît : cotes, surfaces, portes et fenêtres, couleur des sols, meubles et leurs noms, prises, interrupteurs, lampes, quadrillage. Le plan ouvert ou tous les plans (une page chacun), en A4 ou A3, avec cartouche et légende.
 - Retiré du menu Fichier : import et export des plans en .json (remplacés par le format .volum et le PDF).

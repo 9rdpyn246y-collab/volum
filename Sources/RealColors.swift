@@ -113,6 +113,10 @@ enum RealColors {
             }
             if !names.isEmpty { ed.edit(undoable: false) { $0.photos += names } }
         }
+        runWithWait(in: window, photos: urls)
+    }
+
+    static func runWithWait(in window: NSWindow?, photos urls: [URL]) {
         let wait = WaitPanel(text: "Claude relève les couleurs de la pièce…")
         window?.beginSheet(wait)
         run(photos: urls) { msg in

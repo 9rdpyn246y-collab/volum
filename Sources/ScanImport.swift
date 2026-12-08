@@ -173,10 +173,16 @@ enum ScanImport {
         onPlan(p)
         let a = NSAlert()
         a.messageText = "Scan importé : « \(p.name) »"
-        a.informativeText = msg + "\n\nVérifie quelques cotes au mètre : le scan est en général juste à 1 ou 2 cm près.\n\nLe scan ne garde pas les couleurs. Ajoute quelques photos de la pièce et Claude reprendra les vraies couleurs des murs, du sol et des meubles."
-        a.addButton(withTitle: "Ajouter des photos pour les couleurs…")
+        let hasPhotos = !p.photos.isEmpty
+        a.informativeText = msg + "\n\nVérifie quelques cotes au mètre : le scan est en général juste à 1 ou 2 cm près.\n\n"
+            + (hasPhotos ? "Le modèle 3D du scan n'a pas de couleurs, mais les photos prises pendant le scan, oui : Claude peut y relever les vraies couleurs des murs, du sol et des meubles."
+                         : "Le scan ne garde pas les couleurs. Ajoute quelques photos de la pièce et Claude reprendra les vraies couleurs des murs, du sol et des meubles.")
+        a.addButton(withTitle: hasPhotos ? "Reprendre les vraies couleurs" : "Ajouter des photos pour les couleurs…")
         a.addButton(withTitle: "Plus tard")
-        if a.runModal() == .alertFirstButtonReturn { RealColors.start(in: NSApp.mainWindow) }
+        if a.runModal() == .alertFirstButtonReturn {
+            if hasPhotos { RealColors.runWithWait(in: NSApp.mainWindow, photos: p.photos.map { Store.photosDir.appendingPathComponent($0) }) }
+            else { RealColors.start(in: NSApp.mainWindow) }
+        }
     }
 
     // MARK: le fichier room.json de RoomPlan (export « All Data » de 3D Scanner App : dossier roomplan/)
@@ -233,11 +239,11 @@ enum ScanImport {
         return (plan, (names.isEmpty ? "" : "Pièces du scan : " + names.joined(separator: ", ") + ". ") + msg)
     }
 
-    /// Cherche roomplan/room.json dans le zip « All Data » de 3D Scanner App.
-    static func roomJSON(inZip url: URL) -> Data? {
+    /// Lance unzip et rend ce qu'il écrit.
+    static func unzip(_ args: [String]) -> Data? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
-        p.arguments = ["-p", url.path, "*roomplan/room.json"]
+        p.arguments = args
         let pipe = Pipe()
         p.standardOutput = pipe
         p.standardError = Pipe()
@@ -245,6 +251,30 @@ enum ScanImport {
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
         return data.isEmpty ? nil : data
+    }
+
+    /// Les photos couleur prises pendant le scan (frame_XXXXX.jpg) : on en garde `count`, réparties sur tout le scan,
+    /// copiées dans le dossier Photos du projet. Rend leurs noms.
+    static func scanPhotos(inZip url: URL, count: Int = 8) -> [String] {
+        guard let list = unzip(["-Z1", url.path]).flatMap({ String(data: $0, encoding: .utf8) }) else { return [] }
+        let frames = list.split(separator: "\n").map(String.init)
+            .filter { !$0.hasPrefix("__MACOSX") && ($0 as NSString).lastPathComponent.hasPrefix("frame_") && $0.lowercased().hasSuffix(".jpg") }
+            .sorted()
+        guard !frames.isEmpty else { return [] }
+        let n = min(count, frames.count)
+        var names: [String] = []
+        for k in 0..<n {
+            let f = frames[min(frames.count - 1, (k * frames.count + frames.count / 2) / n)]
+            guard let d = unzip(["-p", url.path, f]) else { continue }
+            let name = UUID().uuidString + ".jpg"
+            if (try? d.write(to: Store.photosDir.appendingPathComponent(name))) != nil { names.append(name) }
+        }
+        return names
+    }
+
+    /// Cherche roomplan/room.json dans le zip « All Data » de 3D Scanner App.
+    static func roomJSON(inZip url: URL) -> Data? {
+        unzip(["-p", url.path, "*roomplan/room.json"])
     }
 
     static func importFile(_ url: URL, type: PlanType = .piece) -> (Plan?, String) {
@@ -258,6 +288,11 @@ enum ScanImport {
             else { data = try? Data(contentsOf: url) }
             guard let d = data, let res = importRoomJSON(d, name: name, type: type) else {
                 return (nil, "Je ne trouve pas le relevé RoomPlan (roomplan/room.json) dans ce fichier. Exporte « All Data » depuis 3D Scanner App, avec un scan fait en mode RoomPlan.")
+            }
+            // Les photos prises pendant le scan restent avec le plan : elles servent aux vraies couleurs et à Claude.
+            if ext == "zip", var plan = res.0 {
+                plan.photos += scanPhotos(inZip: url)
+                return (plan, res.1 + (plan.photos.isEmpty ? "" : " \(plan.photos.count) photos du scan sont gardées avec le plan."))
             }
             return res
         }
