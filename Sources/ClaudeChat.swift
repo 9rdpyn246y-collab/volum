@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 // MARK: - Clé API (gardée sur ce Mac, dans un fichier lisible seulement par toi)
 
 enum APIKeyStore {
-    private static var url: URL { Store.url.deletingLastPathComponent().appendingPathComponent(".cle-api") }
+    private static var url: URL { Store.supportDir.appendingPathComponent(".cle-api") }
     static var key: String? {
         get {
             guard let s = try? String(contentsOf: url, encoding: .utf8) else { return nil }

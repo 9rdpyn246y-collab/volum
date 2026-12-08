@@ -1,5 +1,11 @@
 # Journal des versions
 
+## v1.5 — 2026-12-08
+- Ajouté : les projets. Un projet regroupe plusieurs plans et leurs photos, dans un dossier visible : Documents/Volum/<nom du projet>/.
+- Ajouté : menu des projets en haut de la fenêtre, et Fichier → Nouveau projet (⇧⌘N), Ouvrir un projet, Renommer le projet, Afficher le projet dans le Finder.
+- Changé : les plans déjà faits sont déplacés tout seuls dans le projet « Mon projet » (l'ancien fichier est gardé en copie de sécurité).
+- Changé : « Importer / Exporter les plans (.json) » remplacent les anciens « Ouvrir / Exporter le projet ».
+
 ## v1.4 — 2026-12-08
 - Ajouté : le Crayon (M ou C), façon SketchUp. On clique point par point et chaque trait devient un mur. Revenir au point de départ ferme la pièce.
 - Ajouté : taper une longueur pendant le tracé (ex. 350 puis Entrée) pour un trait exact dans la direction de la souris. Ça marche aussi avec l'outil Pièce.

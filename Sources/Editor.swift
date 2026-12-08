@@ -140,6 +140,30 @@ final class Editor {
 
     func saveNow() { Store.save(project) }
 
+    // MARK: projets
+
+    /// Ouvre un autre projet (le projet en cours est enregistré avant).
+    func openProject(_ dir: URL) {
+        saveNow()
+        Store.currentDir = dir
+        project = Store.load()
+        undoStack.removeAll(); redoStack.removeAll()
+        selection = nil
+        currentIndex = project.plans.isEmpty ? nil : 0
+        notify(structure: true)
+    }
+
+    func newProject(named name: String) {
+        openProject(Store.createProject(named: name))
+    }
+
+    func renameProject(to name: String) -> Bool {
+        saveNow()
+        let ok = Store.rename(to: name)
+        notify(structure: true)
+        return ok
+    }
+
     func undo() {
         guard let p = undoStack.popLast() else { NSSound.beep(); return }
         redoStack.append(project)

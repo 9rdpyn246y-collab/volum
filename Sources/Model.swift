@@ -186,22 +186,105 @@ struct Project: Codable {
 }
 
 /// Garde le projet sur le disque (~/Library/Application Support/Volum/projet.json).
+/// Où sont gardés les projets : un dossier par projet dans ~/Documents/Volum/<nom>/,
+/// avec projet.json (les plans) et Photos/ (les photos des pièces).
 enum Store {
-    static var url: URL {
-        let base = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("Volum", isDirectory: true)
-        try? FileManager.default.createDirectory(at: base, withIntermediateDirectories: true)
-        return base.appendingPathComponent("projet.json")
+    static let fm = FileManager.default
+
+    /// ~/Library/Application Support/Volum (réglages, clé API, ancien emplacement des plans).
+    static var supportDir: URL {
+        let d = fm.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0].appendingPathComponent("Volum", isDirectory: true)
+        try? fm.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
     }
+
+    /// ~/Documents/Volum : le dossier de tous les projets.
+    static var projectsRoot: URL {
+        let d = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Volum", isDirectory: true)
+        try? fm.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+
+    private static var _current: URL?
+    /// Le dossier du projet ouvert.
+    static var currentDir: URL {
+        get {
+            if let c = _current { return c }
+            migrateIfNeeded()
+            if let path = UserDefaults.standard.string(forKey: "VolumProjetOuvert"), fm.fileExists(atPath: path) {
+                _current = URL(fileURLWithPath: path, isDirectory: true)
+            } else if let first = listProjects().first {
+                _current = first
+            } else {
+                _current = createProject(named: "Mon projet")
+            }
+            return _current!
+        }
+        set {
+            _current = newValue
+            UserDefaults.standard.set(newValue.path, forKey: "VolumProjetOuvert")
+        }
+    }
+
+    static var projectName: String { currentDir.lastPathComponent }
+    static var url: URL { currentDir.appendingPathComponent("projet.json") }
+
+    /// Dossier des photos de pièces du projet ouvert.
+    static var photosDir: URL {
+        let d = currentDir.appendingPathComponent("Photos", isDirectory: true)
+        try? fm.createDirectory(at: d, withIntermediateDirectories: true)
+        return d
+    }
+
+    static func listProjects() -> [URL] {
+        let items = (try? fm.contentsOfDirectory(at: projectsRoot, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])) ?? []
+        return items.filter { fm.fileExists(atPath: $0.appendingPathComponent("projet.json").path) }
+            .sorted { $0.lastPathComponent.localizedCaseInsensitiveCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    static func cleanName(_ name: String) -> String {
+        let n = name.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "-").trimmingCharacters(in: .whitespaces)
+        return n.isEmpty ? "Projet" : n
+    }
+
+    /// Crée un dossier de projet vide (nom rendu unique) et le rend.
+    @discardableResult
+    static func createProject(named name: String) -> URL {
+        let base = cleanName(name)
+        var dir = projectsRoot.appendingPathComponent(base, isDirectory: true)
+        var k = 2
+        while fm.fileExists(atPath: dir.path) { dir = projectsRoot.appendingPathComponent("\(base) \(k)", isDirectory: true); k += 1 }
+        try? fm.createDirectory(at: dir.appendingPathComponent("Photos"), withIntermediateDirectories: true)
+        let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
+        try? e.encode(Project()).write(to: dir.appendingPathComponent("projet.json"))
+        return dir
+    }
+
+    /// Les plans de la v1.4 et avant étaient dans Application Support : on les déplace dans « Mon projet ».
+    private static func migrateIfNeeded() {
+        let old = supportDir.appendingPathComponent("projet.json")
+        guard fm.fileExists(atPath: old.path) else { return }
+        let dir = createProject(named: "Mon projet")
+        try? fm.removeItem(at: dir.appendingPathComponent("projet.json"))
+        try? fm.copyItem(at: old, to: dir.appendingPathComponent("projet.json"))
+        let oldPhotos = supportDir.appendingPathComponent("Photos")
+        if let photos = try? fm.contentsOfDirectory(at: oldPhotos, includingPropertiesForKeys: nil) {
+            for p in photos { try? fm.copyItem(at: p, to: dir.appendingPathComponent("Photos").appendingPathComponent(p.lastPathComponent)) }
+        }
+        // on garde une copie de l'ancien fichier, renommée, au cas où
+        try? fm.moveItem(at: old, to: supportDir.appendingPathComponent("projet-ancien-v1.4.json"))
+        UserDefaults.standard.set(dir.path, forKey: "VolumProjetOuvert")
+    }
+
+    static func rename(to name: String) -> Bool {
+        let target = projectsRoot.appendingPathComponent(cleanName(name), isDirectory: true)
+        guard !fm.fileExists(atPath: target.path) else { return false }
+        do { try fm.moveItem(at: currentDir, to: target); currentDir = target; return true } catch { return false }
+    }
+
     static func load() -> Project {
         guard let d = try? Data(contentsOf: url), let p = try? JSONDecoder().decode(Project.self, from: d) else { return Project() }
         return p
-    }
-    /// Dossier des photos de pièces.
-    static var photosDir: URL {
-        let d = url.deletingLastPathComponent().appendingPathComponent("Photos", isDirectory: true)
-        try? FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
-        return d
     }
     static func save(_ p: Project) {
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]

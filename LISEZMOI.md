@@ -43,7 +43,17 @@ Volum se construit, s'installe dans Applications et s'ouvre. La première fois, 
 | ⌘E | Exporter une image |
 | ⌘⌃F | Plein écran |
 
-Tes plans sont gardés automatiquement.
+## Où sont mes plans ?
+
+Tout est enregistré automatiquement, projet par projet, dans **Documents/Volum/** :
+
+```
+Documents/Volum/<nom du projet>/projet.json   ← les plans
+Documents/Volum/<nom du projet>/Photos/       ← les photos des pièces
+```
+
+On change de projet avec le menu en haut à gauche, ou Fichier → Nouveau projet / Ouvrir un projet / Afficher le projet dans le Finder.
+La clé API de Claude reste dans `~/Library/Application Support/Volum/`.
 
 ## Partager (.dmg)
 

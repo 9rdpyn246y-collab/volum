@@ -303,6 +303,7 @@ final class MainController: NSObject, NSToolbarDelegate {
     var showingSidebar = false
     private var sidebarReloadScheduled = false
     let planPicker = NSPopUpButton(frame: .zero, pullsDown: false)
+    let projectPicker = NSPopUpButton(frame: .zero, pullsDown: false)
     lazy var sidebarButton: NSButton = {
         let b = ActionButton("", symbol: "sidebar.left") { [weak self] in self?.toggleSidebar() }
         b.bezelStyle = .texturedRounded
@@ -377,6 +378,10 @@ final class MainController: NSObject, NSToolbarDelegate {
         NotificationCenter.default.addObserver(forName: .volumNewPlan, object: nil, queue: .main) { [weak self] n in
             self?.newPlanDialog(type: (n.object as? String).flatMap(PlanType.init(rawValue:)))
         }
+        projectPicker.target = self
+        projectPicker.action = #selector(pickProject)
+        projectPicker.translatesAutoresizingMaskIntoConstraints = false
+        projectPicker.widthAnchor.constraint(equalToConstant: 150).isActive = true
         rebuildPlanPicker()
         rightWidth = right.widthAnchor.constraint(equalToConstant: 250)
         for v in [canvas, scnView, welcome] {
@@ -441,7 +446,70 @@ final class MainController: NSObject, NSToolbarDelegate {
         if showingSidebar { sidebar.reload() }
     }
 
+    static let projectID = NSToolbarItem.Identifier("projet")
+
+    func rebuildProjectPicker() {
+        projectPicker.removeAllItems()
+        let projects = Store.listProjects()
+        for p in projects {
+            projectPicker.addItem(withTitle: p.lastPathComponent)
+            projectPicker.lastItem?.representedObject = p
+            projectPicker.lastItem?.image = NSImage(systemSymbolName: "folder", accessibilityDescription: nil)
+        }
+        projectPicker.menu?.addItem(.separator())
+        for (title, tag) in [("Nouveau projet…", -1), ("Renommer le projet…", -3), ("Afficher dans le Finder", -2)] {
+            projectPicker.addItem(withTitle: title); projectPicker.lastItem?.tag = tag
+        }
+        if let i = projects.firstIndex(where: { $0.standardizedFileURL == Store.currentDir.standardizedFileURL }) { projectPicker.selectItem(at: i) }
+        projectPicker.toolTip = "Projet : " + Store.currentDir.path
+    }
+
+    @objc func pickProject() {
+        let item = projectPicker.selectedItem
+        switch item?.tag {
+        case -1: rebuildProjectPicker(); newProjectDialog()
+        case -2: rebuildProjectPicker(); NSWorkspace.shared.activateFileViewerSelecting([Store.currentDir])
+        case -3: rebuildProjectPicker(); renameProjectDialog()
+        default:
+            if let dir = item?.representedObject as? URL, dir.standardizedFileURL != Store.currentDir.standardizedFileURL {
+                if showing3D { set3D(false) }
+                editor.openProject(dir)
+            }
+        }
+    }
+
+    func newProjectDialog() {
+        let a = NSAlert()
+        a.messageText = "Nouveau projet"
+        a.informativeText = "Un projet regroupe plusieurs plans et leurs photos, dans Documents/Volum."
+        let f = NSTextField(string: "")
+        f.placeholderString = "ex. Appartement Angoulême"
+        f.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
+        a.accessoryView = f
+        a.addButton(withTitle: "Créer"); a.addButton(withTitle: "Annuler")
+        a.window.initialFirstResponder = f
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        let name = f.stringValue.trimmingCharacters(in: .whitespaces)
+        if showing3D { set3D(false) }
+        editor.newProject(named: name.isEmpty ? "Nouveau projet" : name)
+    }
+
+    func renameProjectDialog() {
+        let a = NSAlert()
+        a.messageText = "Renommer le projet"
+        let f = NSTextField(string: Store.projectName)
+        f.frame = NSRect(x: 0, y: 0, width: 280, height: 24)
+        a.accessoryView = f
+        a.addButton(withTitle: "Renommer"); a.addButton(withTitle: "Annuler")
+        a.window.initialFirstResponder = f
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        if !editor.renameProject(to: f.stringValue) {
+            MarcUpdater.showAlert("Impossible de renommer", "Un projet porte déjà ce nom, ou le nom n'est pas valide.")
+        }
+    }
+
     func rebuildPlanPicker() {
+        rebuildProjectPicker()
         planPicker.removeAllItems()
         for p in editor.project.plans { planPicker.addItem(withTitle: p.name) }
         if editor.project.plans.isEmpty { planPicker.addItem(withTitle: "Aucun plan") ; planPicker.lastItem?.isEnabled = false }
@@ -547,7 +615,7 @@ final class MainController: NSObject, NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [MainController.sidebarID, MainController.planID, .flexibleSpace, MainController.toolsID, MainController.furnitureID, .flexibleSpace, MainController.fitID, MainController.modeID, MainController.claudeID]
+        [MainController.sidebarID, MainController.projectID, MainController.planID, .flexibleSpace, MainController.toolsID, MainController.furnitureID, .flexibleSpace, MainController.fitID, MainController.modeID, MainController.claudeID]
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         toolbarDefaultItemIdentifiers(toolbar)
@@ -568,6 +636,7 @@ final class MainController: NSObject, NSToolbarDelegate {
         case MainController.claudeID: item.view = claudeButton; item.label = "Claude"
         case MainController.sidebarID: item.view = sidebarButton; item.label = "Plans"
         case MainController.planID: item.view = planPicker; item.label = "Plan"
+        case MainController.projectID: item.view = projectPicker; item.label = "Projet"
         case MainController.fitID: item.view = fitButton; item.label = "Recentrer"
         case MainController.modeID: item.view = modePicker; item.label = "Vue"
         default: return nil
@@ -577,7 +646,7 @@ final class MainController: NSObject, NSToolbarDelegate {
 
     /// Cache les commandes de la barre du haut pendant l'intro (tout reste noir).
     func setChromeVisible(_ visible: Bool) {
-        for v in [toolPicker, fitButton, modePicker, claudeButton, sidebarButton, planPicker] as [NSView] { v.isHidden = !visible }
+        for v in [toolPicker, fitButton, modePicker, claudeButton, sidebarButton, planPicker, projectPicker] as [NSView] { v.isHidden = !visible }
         furnitureItem?.isEnabled = visible
         root.window?.backgroundColor = visible ? Palette.panel : .black
     }
@@ -628,7 +697,7 @@ final class MainController: NSObject, NSToolbarDelegate {
 
 // MARK: - Application
 
-final class AppDelegate: NSObject, NSApplicationDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     var window: NSWindow!
     var main: MainController!
 
@@ -679,6 +748,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func recentrer() { main.fit() }
     @objc func toggleClaudeMenu() { main.toggleClaude() }
     @objc func toggleSidebarMenu() { main.toggleSidebar() }
+    @objc func newProjectMenu() { main.newProjectDialog() }
+    @objc func renameProjectMenu() { main.renameProjectDialog() }
+    @objc func revealProject() { NSWorkspace.shared.activateFileViewerSelecting([Store.currentDir]) }
+    @objc func openProjectMenu(_ sender: NSMenuItem) {
+        guard let dir = sender.representedObject as? URL else { return }
+        if main.showing3D { main.set3D(false) }
+        Editor.shared.openProject(dir)
+    }
+    /// La liste « Ouvrir un projet » est refaite à chaque ouverture du menu.
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        for p in Store.listProjects() {
+            let it = NSMenuItem(title: p.lastPathComponent, action: #selector(openProjectMenu(_:)), keyEquivalent: "")
+            it.representedObject = p
+            it.state = p.standardizedFileURL == Store.currentDir.standardizedFileURL ? .on : .off
+            menu.addItem(it)
+        }
+    }
     @objc func zoomIn() { main.canvas.zoom(by: 1.25) }
     @objc func zoomOut() { main.canvas.zoom(by: 0.8) }
     @objc func deleteSelection() { Editor.shared.deleteSelection() }
@@ -750,6 +837,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         let fileItem = NSMenuItem(); mainMenu.addItem(fileItem)
         let fileMenu = NSMenu(title: "Fichier")
+        let np = fileMenu.addItem(withTitle: "Nouveau projet…", action: #selector(newProjectMenu), keyEquivalent: "n")
+        np.keyEquivalentModifierMask = [.command, .shift]
+        let openP = NSMenuItem(title: "Ouvrir un projet", action: nil, keyEquivalent: "")
+        let openMenu = NSMenu(title: "Ouvrir un projet")
+        openMenu.delegate = self
+        openP.submenu = openMenu
+        fileMenu.addItem(openP)
+        fileMenu.addItem(withTitle: "Renommer le projet…", action: #selector(renameProjectMenu), keyEquivalent: "")
+        fileMenu.addItem(withTitle: "Afficher le projet dans le Finder", action: #selector(revealProject), keyEquivalent: "")
+        fileMenu.addItem(.separator())
         for (k, t) in PlanType.allCases.enumerated() {
             let it = NSMenuItem(title: "Nouveau plan : \(t.label)", action: #selector(newPlan(_:)), keyEquivalent: k == 0 ? "n" : "")
             it.representedObject = t.rawValue
@@ -758,8 +855,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         fileMenu.addItem(.separator())
         fileMenu.addItem(withTitle: "Afficher / masquer les plans et pièces", action: #selector(toggleSidebarMenu), keyEquivalent: "l")
         fileMenu.addItem(.separator())
-        fileMenu.addItem(withTitle: "Ouvrir un projet…", action: #selector(importProject), keyEquivalent: "o")
-        fileMenu.addItem(withTitle: "Exporter le projet…", action: #selector(exportProject), keyEquivalent: "s")
+        fileMenu.addItem(withTitle: "Importer des plans (.json)…", action: #selector(importProject), keyEquivalent: "o")
+        fileMenu.addItem(withTitle: "Exporter les plans (.json)…", action: #selector(exportProject), keyEquivalent: "s")
         fileMenu.addItem(withTitle: "Exporter une image…", action: #selector(exportImage), keyEquivalent: "e")
         fileMenu.addItem(.separator())
         fileMenu.addItem(withTitle: "Fermer", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
