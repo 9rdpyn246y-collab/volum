@@ -116,13 +116,20 @@ final class Editor {
     func edit(undoable: Bool = true, _ change: (inout Plan) -> Void) {
         guard let i = currentIndex, project.plans.indices.contains(i) else { return }
         if undoable { snapshot() }
-        change(&project.plans[i])
+        // On modifie une copie puis on la remet : le code appelé pendant la modification
+        // peut relire editor.plan sans provoquer de plantage (conflit d'accès Swift).
+        var copy = project.plans[i]
+        change(&copy)
+        guard project.plans.indices.contains(i) else { return }
+        project.plans[i] = copy
         changed()
     }
 
     func editProject(_ change: (inout Project) -> Void) {
         snapshot()
-        change(&project)
+        var copy = project
+        change(&copy)
+        project = copy
         changed(structure: true)
     }
 

@@ -764,6 +764,7 @@ final class PlanCanvas: NSView {
                 plan.furniture[k].pos = Pt(x: (c.x / 5).rounded() * 5, y: (c.y / 5).rounded() * 5)
             }
         case let .moveItem(id):
+            let snapped = snap(p)
             editor.edit(undoable: false) { plan in
                 guard let k = plan.items.firstIndex(where: { $0.id == id }) else { return }
                 var it = plan.items[k]
@@ -779,7 +780,7 @@ final class PlanCanvas: NSView {
                         }
                     }
                 } else {
-                    it.pos = self.snap(p)
+                    it.pos = snapped
                 }
                 plan.items[k] = it
             }

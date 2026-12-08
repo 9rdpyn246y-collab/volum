@@ -888,6 +888,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         step("arbo après sélection") { self.main.sidebar.reload() }
         step("longueur mur") { if let w = ed.plan?.walls.first { ed.setWallLength(w.id, 500) } }
         step("longueur mur 2") { if let w = ed.plan?.walls.first { ed.setWallLength(w.id, 2) } }
+        step("édition qui relit le plan (plantage v1.5.4)") {
+            ed.edit(undoable: false) { p in _ = ed.plan?.walls.count; p.walls = p.walls }
+            ed.editProject { p in _ = ed.plan?.name; p.plans = p.plans }
+        }
         step("outils") { for t in Tool.allCases { ed.tool = t; self.main.canvas.display() }; ed.tool = .select }
         step("menus") {
             for m in NSApp.mainMenu?.items.compactMap(\.submenu) ?? [] {
