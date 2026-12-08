@@ -1,5 +1,10 @@
 # Journal des versions
 
+## v1.7 — 2026-12-08
+- Nouveau : plan depuis un scan iPhone. Menu Plan → « Nouveau plan depuis un scan iPhone (USDZ)… ».
+- Lit les fichiers USDZ faits avec RoomPlan d'Apple (par exemple 3D Scanner App en mode RoomPlan) : murs avec leurs vraies longueurs et hauteurs, portes, fenêtres, ouvertures et meubles (lit, armoire, canapé, table, chaise, WC, baignoire…).
+- Une lampe est posée au centre de chaque pièce. Prises et interrupteurs : à ajouter à la main (le scan ne les voit pas).
+
 ## v1.6 — 2026-12-08
 - Nouveau : créer un plan à partir de photos. Menu Plan → « Nouveau plan depuis des photos… » (⌥⌘N), ou la carte « Depuis des photos » de l'accueil.
 - Photos de la pièce sous plusieurs angles, ou photo d'un plan papier / d'un croquis (les cotes écrites dessus sont reprises).
