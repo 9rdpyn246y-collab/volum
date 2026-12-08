@@ -6,6 +6,59 @@ import { wallLength, wallDir, wallNormal, wallPoint, bounds, findRooms, ITEM_KIN
 import * as Cat from './catalog.js';
 
 const m = (cm) => cm / 100;
+const WALK_EYE = 160, WALK_RADIUS = 22;
+
+function pointIn(p, poly) {
+  let inside = false;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i], b = poly[j];
+    if ((a.y > p.y) !== (b.y > p.y) && p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x) inside = !inside;
+  }
+  return inside;
+}
+
+/** Départ de la visite : derrière la première porte, sinon au centre de la plus grande pièce. */
+export function walkStart(plan) {
+  const rooms = findRooms(plan).sort((a, b) => b.area - a.area);
+  const door = plan.items.find((i) => i.kind === 'door');
+  const w = door && plan.walls.find((x) => x.id === door.wallID);
+  if (w) {
+    for (const side of [1, -1]) {
+      const n = wallNormal(w), c = wallPoint(w, door.t);
+      const p = { x: c.x + n.x * side * (w.thickness / 2 + 60), y: c.y + n.y * side * (w.thickness / 2 + 60) };
+      if (rooms.some((r) => pointIn(p, r.pts))) return { pos: p, yaw: Math.atan2(-n.x * side, -n.y * side) };
+    }
+  }
+  if (rooms.length) {
+    const pts = rooms[0].pts; const c = pts.reduce((s, p) => ({ x: s.x + p.x / pts.length, y: s.y + p.y / pts.length }), { x: 0, y: 0 });
+    return { pos: c, yaw: 0 };
+  }
+  const b = bounds(plan) || { min: { x: 0, y: 0 }, max: { x: 0, y: 0 } };
+  return { pos: { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2 }, yaw: 0 };
+}
+
+function cross(p1, p2, q1, q2) {
+  const o = (a, b, c) => (b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x);
+  return (o(q1, q2, p1) > 0) !== (o(q1, q2, p2) > 0) && (o(p1, p2, q1) > 0) !== (o(p1, p2, q2) > 0);
+}
+function proj(w, p) {
+  const L = Math.max(wallLength(w), 1e-4), d = { x: (w.b.x - w.a.x) / L, y: (w.b.y - w.a.y) / L };
+  const t = Math.min(Math.max((p.x - w.a.x) * d.x + (p.y - w.a.y) * d.y, 0), L);
+  return { t, dist: Math.hypot(w.a.x + d.x * t - p.x, w.a.y + d.y * t - p.y) };
+}
+/** On ne traverse pas les murs, sauf par une porte (même règle que l'app Mac). */
+export function canWalk(plan, a, b) {
+  for (const w of plan.walls) {
+    if (wallLength(w) <= 1) continue;
+    const pr = proj(w, b), limit = w.thickness / 2 + WALK_RADIUS, crosses = cross(a, b, w.a, w.b);
+    if (!(pr.dist < limit || crosses)) continue;
+    if (plan.items.some((i) => i.kind === 'door' && i.wallID === w.id && Math.abs(pr.t - i.t) < i.width / 2 - 8)) continue;
+    const pa = proj(w, a).dist;
+    if (!crosses && pa < limit && pr.dist > pa) continue;
+    return false;
+  }
+  return true;
+}
 
 const matCache = new Map();
 function mat(hex, { rough = 0.8, opacity = 1, emissive = null } = {}) {
@@ -75,7 +128,12 @@ export class Scene3D {
     this.controls.maxPolarAngle = Math.PI * 0.495;
     this.controls.addEventListener('change', () => this.render());
 
-    this.scene.add(new THREE.HemisphereLight('#ffffff', '#b9a98f', 1.3));
+    this.hemi = new THREE.HemisphereLight('#ffffff', '#b9a98f', 1.3);
+    this.scene.add(this.hemi);
+    this.hour = Math.min(Math.max(parseFloat(localStorage.getItem('volum.heure')) || 15, 6), 22);
+    this.walking = false;
+    this.keys = new Set();
+    this.lampLights = [];
     this.sun = new THREE.DirectionalLight('#fff6e8', 1.9);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -87,8 +145,13 @@ export class Scene3D {
     this.framed = false;
 
     new ResizeObserver(() => this.resize()).observe(container);
-    const loop = () => { this._raf = requestAnimationFrame(loop); if (this.visible && this.controls.update()) this.render(); };
+    const loop = () => {
+      this._raf = requestAnimationFrame(loop);
+      if (!this.visible) return;
+      if (this.walking) { if (this.tick()) this.render(); } else if (this.controls.update()) this.render();
+    };
     loop();
+    this.bindWalk();
   }
 
   resize() {
@@ -121,6 +184,8 @@ export class Scene3D {
     this.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     this.root.clear();
     const R = this.root;
+    this.plan = plan;
+    this.lampLights = [];
     const outdoor = plan.type === 'exterieur';
     const b = bounds(plan) || { min: { x: 0, y: 0 }, max: { x: 400, y: 400 } };
     this.b = b;
@@ -184,7 +249,9 @@ export class Scene3D {
         solid(o.t0, o.t1, 0, y0);
         solid(o.t0, o.t1, y1, H);
         const ow = m(o.t1 - o.t0), oh = m(y1 - y0);
-        if (o.i.kind === 'door') {
+        if (o.i.kind === 'door' && this.walking) {
+          // en visite, les portes sont ouvertes
+        } else if (o.i.kind === 'door') {
           const [x, y, z] = at((o.t0 + o.t1) / 2, (y0 + y1) / 2);
           box(ow - 0.01, oh - 0.005, 0.04, doorMat, x, y, z, rot);
           const [hx, hy, hz] = at(o.t1 - 8, y0 + 100, (T / 2 + 1) * o.i.side);
@@ -216,7 +283,7 @@ export class Scene3D {
         ring.rotation.x = Math.PI / 2; ring.position.set(x, top - 0.008, z); R.add(ring);
         if (lights++ < 10) {
           const l = new THREE.SpotLight('#FFE6B0', 2.2, 6, Math.PI / 3, 0.6, 1.6);
-          l.position.set(x, top - 0.03, z); l.target.position.set(x, 0, z); R.add(l); R.add(l.target);
+          l.position.set(x, top - 0.03, z); l.target.position.set(x, 0, z); l.castShadow = lights <= 4; l.shadow.mapSize.set(512, 512); l.shadow.bias = -0.001; l.userData.base = l.intensity; this.lampLights.push(l); R.add(l); R.add(l.target);
         }
         continue;
       }
@@ -230,7 +297,7 @@ export class Scene3D {
         shade.position.set(x, y, z); R.add(shade);
         const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), mat('#FFF3B0', { emissive: '#FFE27A' }));
         bulb.position.set(x, y - m(i.height) / 2 + 0.03, z); R.add(bulb);
-        if (lights++ < 6) { const l = new THREE.PointLight('#FFE6B0', 1.6, 6, 1.6); l.position.set(x, y - 0.12, z); R.add(l); }
+        if (lights++ < 6) { const l = new THREE.PointLight('#FFE6B0', 1.6, 6, 1.6); l.position.set(x, y - 0.12, z); l.userData.base = l.intensity; this.lampLights.push(l); R.add(l); }
         continue;
       }
       const w = plan.walls.find((x) => x.id === i.wallID); if (!w) continue;
@@ -252,14 +319,136 @@ export class Scene3D {
     for (const f of plan.furniture) R.add(furnitureMesh(f, box));
 
     // ---- soleil et ombres sur toute la scène ----
+    // ---- plafond (en visite) ----
+    if (this.walking && !outdoor) {
+      for (const r of rooms) {
+        const shape = new THREE.Shape(r.pts.map((p) => new THREE.Vector2(m(p.x), -m(p.y))));
+        const geo = new THREE.ShapeGeometry(shape); geo.rotateX(-Math.PI / 2);
+        const hh = Math.max(...r.walls.map((w) => w.height));
+        const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#F6F6F4', roughness: 0.95, side: THREE.DoubleSide }));
+        mesh.position.y = m(hh) + 0.002; mesh.castShadow = true; mesh.receiveShadow = true; R.add(mesh);
+      }
+    }
+
+    this.applyHour();
+    if (this.walking) this.placeCam();
+    else if (!this.framed) { this.framed = true; this.resize(); this.frame(); }
+    this.render();
+  }
+
+  // ---------- lumière selon l'heure (même calcul que l'app Mac : View3D.sun) ----------
+  setHour(h) { this.hour = h; localStorage.setItem('volum.heure', String(h)); this.applyHour(); this.render(); }
+
+  applyHour() {
+    const b = this.b || { min: { x: 0, y: 0 }, max: { x: 400, y: 400 } };
     const cx = m((b.min.x + b.max.x) / 2), cz = m((b.min.y + b.max.y) / 2);
     const size = Math.max(m(b.max.x - b.min.x), m(b.max.y - b.min.y), 3) + 2;
-    this.sun.position.set(cx + size * 0.35, size * 2.4, cz + size * 0.6);
-    this.sun.target.position.set(cx, 0, cz);
-    const sc = this.sun.shadow.camera; sc.left = -size; sc.right = size; sc.top = size; sc.bottom = -size; sc.near = 0.1; sc.far = size * 5; sc.updateProjectionMatrix();
+    const t = (this.hour - 7) / 13;
+    const day = new THREE.Color('#EDF2FA'), dusk = new THREE.Color('#FACC9E'), night = new THREE.Color('#1A2138');
+    let boost = 1;
+    if (t <= 0 || t >= 1) {
+      this.sun.visible = false;
+      this.hemi.intensity = 0.25; this.hemi.color.set('#8C9ED9');
+      this.scene.background = night; boost = 2;
+    } else {
+      const s = Math.sin(Math.PI * t), low = 1 - Math.min(s * 2.2, 1);
+      const elev = Math.max(s * 58 * Math.PI / 180, 0.08), az = Math.PI / 2 - Math.PI * t;
+      // direction d'où vient la lumière : est (+x) le matin, sud (+z) à midi, ouest (−x) le soir
+      const dx = Math.sin(az) * Math.cos(elev), dz = Math.cos(az) * Math.cos(elev), dy = Math.sin(elev);
+      const d = size * 2.5;
+      this.sun.visible = true;
+      this.sun.position.set(cx + dx * d, dy * d, cz + dz * d);
+      this.sun.target.position.set(cx, 0, cz);
+      this.sun.intensity = 0.6 + 2.0 * s;
+      this.sun.color.copy(new THREE.Color('#FFF8EB').lerp(new THREE.Color('#FFB87A'), low));
+      this.hemi.intensity = 0.5 + 0.9 * s; this.hemi.color.set('#ffffff');
+      this.scene.background = low > 0.6 ? day.clone().lerp(dusk, (low - 0.6) / 0.4) : day;
+      if (low > 0.7) boost = 1.3;
+      const sc = this.sun.shadow.camera; sc.left = -size; sc.right = size; sc.top = size; sc.bottom = -size; sc.near = 0.1; sc.far = size * 6; sc.updateProjectionMatrix();
+    }
+    for (const l of this.lampLights) l.intensity = (l.userData.base || 1) * boost;
+  }
 
-    if (!this.framed) { this.framed = true; this.resize(); this.frame(); }
-    this.render();
+  // ---------- visite à hauteur d'yeux ----------
+  startWalk() {
+    if (!this.plan) return;
+    this.walking = true;
+    this.controls.enabled = false;
+    const st = walkStart(this.plan);
+    this.pos = st.pos; this.yaw = st.yaw; this.pitch = -0.05;
+    this.camera.fov = 68; this.camera.near = 0.03; this.camera.updateProjectionMatrix();
+    this.build(this.plan);
+    this.el.focus?.();
+  }
+
+  stopWalk() {
+    this.walking = false; this.keys.clear();
+    this.controls.enabled = true;
+    this.camera.fov = 45; this.camera.near = 0.05; this.camera.updateProjectionMatrix();
+    if (this.plan) this.build(this.plan);
+    this.frame();
+  }
+
+  placeCam() {
+    this.camera.position.set(m(this.pos.x), m(WALK_EYE), m(this.pos.y));
+    this.camera.rotation.order = 'YXZ';
+    this.camera.rotation.set(this.pitch, this.yaw, 0);
+  }
+
+  /** Une image de marche. Rend vrai si la caméra a bougé. */
+  tick() {
+    if (!this.keys.size || !this.plan) return false;
+    const k = this.keys, step = 2.2 * (k.has('shift') ? 2 : 1);
+    let f = 0, sd = 0;
+    if (k.has('arrowup') || k.has('z') || k.has('w')) f += 1;
+    if (k.has('arrowdown') || k.has('s')) f -= 1;
+    if (k.has('q') || k.has('a')) sd -= 1;
+    if (k.has('d')) sd += 1;
+    if (k.has('arrowleft')) this.yaw += 0.035;
+    if (k.has('arrowright')) this.yaw -= 0.035;
+    this.move(f * step, sd * step);
+    this.placeCam();
+    return true;
+  }
+
+  move(fw, side) {
+    const fx = -Math.sin(this.yaw), fy = -Math.cos(this.yaw), rx = Math.cos(this.yaw), ry = -Math.sin(this.yaw);
+    const mv = { x: fx * fw + rx * side, y: fy * fw + ry * side };
+    if (!mv.x && !mv.y) return;
+    const p = this.pos;
+    for (const t of [{ x: p.x + mv.x, y: p.y + mv.y }, { x: p.x + mv.x, y: p.y }, { x: p.x, y: p.y + mv.y }]) {
+      if (canWalk(this.plan, p, t)) { this.pos = t; return; }
+    }
+  }
+
+  bindWalk() {
+    const name = (e) => (e.key.length === 1 ? e.key.toLowerCase() : e.key.toLowerCase());
+    window.addEventListener('keydown', (e) => {
+      if (!this.walking || e.target.closest?.('input,select,textarea')) return;
+      if (e.key === 'Escape') { this.onExit?.(); return; }
+      this.keys.add(name(e)); if (e.shiftKey) this.keys.add('shift');
+      if (e.key.startsWith('Arrow') || 'zqsdwa'.includes(name(e))) e.preventDefault();
+    });
+    window.addEventListener('keyup', (e) => { this.keys.delete(name(e)); if (!e.shiftKey) this.keys.delete('shift'); });
+    window.addEventListener('blur', () => this.keys.clear());
+    const cv = this.renderer.domElement;
+    let last = null;
+    cv.addEventListener('pointerdown', (e) => { if (!this.walking) return; last = { x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' }; cv.setPointerCapture(e.pointerId); });
+    cv.addEventListener('pointermove', (e) => {
+      if (!this.walking || !last) return;
+      const dx = e.clientX - last.x, dy = e.clientY - last.y; last.x = e.clientX; last.y = e.clientY;
+      this.yaw -= dx * 0.005;
+      if (last.touch) this.move(dy * 1.2, 0);              // au doigt : glisser vers le bas = avancer
+      else this.pitch = Math.min(Math.max(this.pitch - dy * 0.004, -1.2), 1.2);
+      this.placeCam(); this.render();
+    });
+    const up = () => { last = null; };
+    cv.addEventListener('pointerup', up); cv.addEventListener('pointercancel', up);
+    cv.addEventListener('wheel', (e) => {
+      if (!this.walking) return;
+      e.preventDefault();
+      this.move(-e.deltaY * 0.6, e.deltaX * 0.6); this.placeCam(); this.render();
+    }, { passive: false });
   }
 
   dispose() { cancelAnimationFrame(this._raf); this.renderer.dispose(); }

@@ -222,6 +222,7 @@ function updateHint(typed) {
 }
 
 function setView(v) {
+  if (v === 'plan' && scene3d?.walking) { scene3d.stopWalk(); updateWalkBar(); }
   view = v; localStorage.setItem('volum.view', v);
   $('.workspace').dataset.view = v;
   for (const b of document.querySelectorAll('#view-seg button')) b.classList.toggle('on', b.dataset.view === v);
@@ -238,10 +239,38 @@ function ensure3D() {
   s3dPromise = import('./scene3d.js').then(({ Scene3D }) => {
     scene3d = new Scene3D($('#view3d'));
     scene3d.setVisible(view !== 'plan');
+    scene3d.onExit = () => toggleWalk();
+    build3DBar();
     rebuild3D(true);
   }).catch((e) => { console.error(e); $('#view3d').append(h('p', { class: 'empty', style: 'padding:20px' }, 'La 3D ne peut pas s\'afficher sur ce navigateur (WebGL indisponible).')); });
   return s3dPromise;
 }
+// barre posée sur la 3D : visite à hauteur d'yeux + heure du jour
+function hourText(h) { const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return mm ? `${hh} h ${String(mm).padStart(2, '0')}` : `${hh} h`; }
+function build3DBar() {
+  const label = h('b', { style: 'font-variant-numeric:tabular-nums;min-width:44px;display:inline-block' }, hourText(scene3d.hour));
+  const slider = h('input', { type: 'range', min: 6, max: 22, step: 0.25, value: scene3d.hour, style: 'width:130px', title: 'Heure du jour : la lumière du soleil entre par les fenêtres',
+    oninput: (e) => { const v = parseFloat(e.target.value); label.textContent = hourText(v); scene3d.setHour(v); } });
+  const btn = h('button', { class: 'btn primary', id: 'btn-walk', onclick: () => toggleWalk() }, 'Visiter');
+  const hint = h('span', { class: 'muted small', id: 'walk-hint' }, '');
+  const bar = h('div', { id: 'bar3d', style: 'position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:12px;padding:6px 12px;box-shadow:0 4px 18px rgba(0,0,0,.08);z-index:5;max-width:calc(100% - 24px)' },
+    btn, h('span', { title: 'Heure' }, '☀︎'), slider, label, hint);
+  $('#view3d').append(bar);
+  updateWalkBar();
+}
+function updateWalkBar() {
+  const b = $('#btn-walk'); if (!b) return;
+  const on = !!scene3d?.walking;
+  b.textContent = on ? 'Sortir de la visite' : 'Visiter';
+  $('#walk-hint').textContent = on ? (matchMedia('(pointer: coarse)').matches ? 'Glisser pour tourner et avancer' : 'Z Q S D ou flèches pour marcher · glisser pour regarder · Maj = plus vite · Échap = sortir') : 'Visite la pièce à hauteur d\'yeux';
+}
+function toggleWalk() {
+  if (!scene3d || !editor.plan) return;
+  if (scene3d.walking) scene3d.stopWalk();
+  else { if (view === 'plan') setView('3d'); scene3d.plan = editor.plan; scene3d.startWalk(); }
+  updateWalkBar();
+}
+
 let t3d = null;
 function rebuild3D(now = false) {
   if (!scene3d || view === 'plan' || !editor.plan) return;
@@ -450,6 +479,7 @@ function buildMenu() {
       }
     }),
     item('Vérifier la norme électrique (NF C 15-100)…', showNorms),
+    item('Visite 3D à hauteur d\'yeux', async () => { if (view === 'plan') setView('3d'); await ensure3D(); toggleWalk(); }),
     h('hr'),
     item('Raccourcis clavier', showShortcuts),
     h('div', { class: 'lbl' }, 'Volum ' + (VERSION.version ? 'v' + VERSION.version : 'web')),
@@ -508,6 +538,7 @@ $('#file-input').addEventListener('change', async (e) => {
 addEventListener('keydown', (e) => {
   if ($('#app').hidden || !$('#dialog').hidden) return;
   if (e.target.matches('input, select, textarea')) return;
+  if (scene3d?.walking) return;   // en visite 3D, le clavier sert à marcher
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? editor.redo() : editor.undo(); return; }
   if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); editor.redo(); return; }

@@ -1,5 +1,11 @@
 # Journal des versions
 
+## v1.11 — 2026-12-08
+- Nouveau : visite 3D à hauteur d'yeux. En vue 3D, bouton « Visiter » en bas (ou Présentation → Visite 3D, ⌘3). On marche avec Z Q S D ou les flèches, on regarde en glissant la souris, Maj pour aller plus vite, Échap pour sortir. On ne traverse pas les murs, on passe par les portes (ouvertes pendant la visite). Le plafond est posé.
+- Nouveau : la lumière selon l'heure. Un curseur de 6 h à 22 h place le soleil (lever à l'est, midi au sud, coucher à l'ouest) : la lumière entre par les fenêtres avec des ombres, chaude le matin et le soir ; la nuit, ce sont les lampes et les spots qui éclairent.
+- Rendu plus réaliste : ombres douces du soleil et des spots, ombres de contact dans les coins.
+- Site web : la même visite (au doigt sur tablette : glisser pour tourner et avancer) et le même curseur d'heure.
+
 ## v1.10 — 2026-12-08
 - Nouveau : la norme électrique NF C 15-100 dans le plan. Volum vérifie chaque pièce : nombre minimum de prises (chambre 3, séjour 5 à 7 selon la surface, cuisine 6, salle de bain 1…), point lumineux au plafond, interrupteur à côté de chaque porte, hauteurs (prises à 5 cm du sol au moins, interrupteurs entre 90 et 130 cm), et pas de prise ni d'interrupteur à moins de 60 cm de la douche ou de la baignoire.
 - Les points à revoir s'affichent en petits triangles orange (ou rouges si c'est interdit) sur le plan ; le texte apparaît au survol. Plan → Vérifier la norme électrique (⇧⌘K) donne la liste.
