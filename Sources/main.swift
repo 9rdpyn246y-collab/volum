@@ -659,6 +659,17 @@ final class MainController: NSObject, NSToolbarDelegate {
     }
 
     /// « Nouveau plan depuis des photos » : Claude dessine le plan à partir des photos.
+    @objc func scanPlan() {
+        ScanImport.start { [weak self] plan in
+            guard let self = self else { return }
+            if self.showing3D { self.set3D(false) }
+            let ed = self.editor
+            ed.editProject { $0.plans.append(plan) }
+            ed.currentIndex = ed.project.plans.count - 1
+            ed.tool = .select
+        }
+    }
+
     @objc func photoPlan() {
         PhotoPlan.start(in: root.window) { [weak self] plan in
             guard let self = self else { return }
@@ -936,6 +947,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ed.editProject { $0.plans.append(plan) }
             ed.currentIndex = ed.project.plans.count - 1
         }
+        step("import scan iPhone (fichier test)") {
+            let url = FileManager.default.temporaryDirectory.appendingPathComponent("Scan test.usda")
+            try? ScanImport.sampleUSDA().write(to: url, atomically: true, encoding: .utf8)
+            let (plan, msg) = ScanImport.importFile(url)
+            print("SMOKE scan : \(msg)")
+            if let plan = plan {
+                print("SMOKE scan murs : " + plan.walls.map { String(format: "%.0f", $0.length) }.joined(separator: ", ") + " · pièces : \(Rooms.find(in: plan).count)")
+            }
+            guard let plan = plan, plan.walls.count == 4, plan.items.filter({ $0.kind.isOpening }).count == 2, plan.furniture.count == 1,
+                  plan.walls.allSatisfy({ abs($0.length - 400) < 3 || abs($0.length - 300) < 3 }) else {
+                print("SMOKE ÉCHEC import scan"); exit(4)
+            }
+            ed.editProject { $0.plans.append(plan) }
+            ed.currentIndex = ed.project.plans.count - 1
+        }
         step("outils") { for t in Tool.allCases { ed.tool = t; self.main.canvas.display() }; ed.tool = .select }
         step("menus") {
             for m in NSApp.mainMenu?.items.compactMap(\.submenu) ?? [] {
@@ -1015,6 +1041,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let ph = NSMenuItem(title: "Nouveau plan depuis des photos…", action: #selector(photoPlanMenu), keyEquivalent: "n")
         ph.keyEquivalentModifierMask = [.command, .option]
         menu.addItem(ph)
+        menu.addItem(NSMenuItem(title: "Nouveau plan depuis un scan iPhone (USDZ)…", action: #selector(scanPlanMenu), keyEquivalent: ""))
         menu.addItem(.separator())
         let ed = Editor.shared
         if ed.project.plans.isEmpty {
@@ -1039,6 +1066,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: "Afficher / masquer les plans et pièces", action: #selector(toggleSidebarMenu), keyEquivalent: "l")
     }
     @objc func photoPlanMenu() { main.photoPlan() }
+    @objc func scanPlanMenu() { main.scanPlan() }
     @objc func switchPlan(_ sender: NSMenuItem) {
         let ed = Editor.shared
         if ed.project.plans.indices.contains(sender.tag) { ed.currentIndex = sender.tag }
