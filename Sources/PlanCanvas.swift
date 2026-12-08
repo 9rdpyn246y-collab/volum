@@ -33,6 +33,16 @@ final class PlanCanvas: NSView {
     private var drag: Drag = .none
     private var hover: Pt?
     var showAreas = true
+    /// Réglages de l'export PDF : quand ils sont là, on dessine pour l'impression (pas de sélection, pas d'aide).
+    struct PrintOptions {
+        var dims = true, areas = true, furniture = true, furnitureNames = true, openings = true
+        var outlets = true, switches = true, lamps = true, grid = false, floorColor = true
+    }
+    var printing: PrintOptions?
+    /// Plan à dessiner à la place du plan ouvert (export PDF de tous les plans).
+    var planOverride: Plan?
+    private var shownPlan: Plan? { planOverride ?? editor.plan }
+    private var sel: Selection? { printing == nil ? editor.selection : nil }
     /// Toutes les cotes visibles ou non (réglage gardé d'une ouverture à l'autre).
     var showDims: Bool = !UserDefaults.standard.bool(forKey: "VolumCotesMasquees") {
         didSet { UserDefaults.standard.set(!showDims, forKey: "VolumCotesMasquees"); needsDisplay = true }
@@ -74,12 +84,12 @@ final class PlanCanvas: NSView {
     private func cm(_ px: CGFloat) -> Double { Double(px / scale) }
 
     /// Recentre le plan dans la fenêtre.
-    func fit() {
-        guard let plan = editor.plan, let b = plan.bounds, bounds.width > 50 else {
+    func fit(margin: CGFloat = 80) {
+        guard let plan = shownPlan, let b = plan.bounds, bounds.width > 50 else {
             scale = 1.5; offset = CGPoint(x: 80, y: 80); needsDisplay = true; return
         }
         let w = max(b.max.x - b.min.x, 100), h = max(b.max.y - b.min.y, 100)
-        scale = min((bounds.width - 160) / CGFloat(w), (bounds.height - 160) / CGFloat(h))
+        scale = min((bounds.width - 2 * margin) / CGFloat(w), (bounds.height - 2 * margin) / CGFloat(h))
         scale = min(max(scale, 0.1), 8)
         offset = CGPoint(x: bounds.midX - CGFloat((b.min.x + b.max.x) / 2) * scale,
                          y: bounds.midY - CGFloat((b.min.y + b.max.y) / 2) * scale)
@@ -221,8 +231,9 @@ final class PlanCanvas: NSView {
         Palette.sheet.setFill()
         bounds.fill()
         dimLabels = []
-        drawGrid()
-        guard let plan = editor.plan else { return }
+        if printing?.grid ?? true { drawGrid() }
+        guard let plan = shownPlan else { return }
+        let pr = printing
 
         // sol des pièces fermées, avec leur surface
         let rooms = Rooms.find(in: plan)
@@ -231,16 +242,24 @@ final class PlanCanvas: NSView {
             let path = NSBezierPath()
             for (k, p) in r.inner.enumerated() { if k == 0 { path.move(to: toView(p)) } else { path.line(to: toView(p)) } }
             path.close()
-            floorColor.withAlphaComponent(0.16).setFill(); path.fill()
+            if pr?.floorColor ?? true { floorColor.withAlphaComponent(0.16).setFill(); path.fill() }
         }
-        for f in plan.furniture { drawFurniture(f) }
+        if pr?.furniture ?? true { for f in plan.furniture { drawFurniture(f) } }
         for w in plan.walls { drawWall(w, plan: plan) }
-        for w in plan.walls { drawOpenings(on: w, plan: plan) }
-        for w in plan.walls where showDims && w.hideDim != true {
+        if pr?.openings ?? true { for w in plan.walls { drawOpenings(on: w, plan: plan) } }
+        for w in plan.walls where (pr?.dims ?? showDims) && w.hideDim != true {
             if let r = drawDimension(a: w.a, b: w.b, side: 1, gap: w.thickness / 2, color: Palette.text) { dimLabels.append((r, w.id)) }
         }
-        for i in plan.items { drawItem(i, plan: plan) }
-        for r in rooms where showAreas { drawRoomLabel(r) }
+        for i in plan.items {
+            if let pr = pr {
+                if i.kind == .outlet && !pr.outlets { continue }
+                if i.kind == .lightSwitch && !pr.switches { continue }
+                if i.kind == .lamp && !pr.lamps { continue }
+            }
+            drawItem(i, plan: plan)
+        }
+        for r in rooms where pr?.areas ?? showAreas { drawRoomLabel(r) }
+        if pr != nil { drawScaleBar(); return }
 
         if case let .drawWall(from, to) = drag {
             let w = Wall(a: from, b: to, thickness: plan.type.defaultThickness)
@@ -366,7 +385,7 @@ final class PlanCanvas: NSView {
     }
 
     private func drawFurniture(_ f: Furniture) {
-        let selected = editor.selection == .furniture(f.id)
+        let selected = sel == .furniture(f.id)
         let col = Materials.color(f.color).color
         func poly(_ pts: [Pt]) -> NSBezierPath {
             let path = NSBezierPath()
@@ -412,7 +431,7 @@ final class PlanCanvas: NSView {
         }
         detail.stroke()
         // nom au centre
-        guard px(min(f.width, f.depth)) > 26 else { return }
+        guard px(min(f.width, f.depth)) > 26, printing?.furnitureNames ?? true else { return }
         let c = toView(f.pos)
         let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10, weight: .semibold), .foregroundColor: Palette.ink]
         let label = (f.name.components(separatedBy: " ").first ?? f.name) as NSString
@@ -450,7 +469,7 @@ final class PlanCanvas: NSView {
     }
 
     private func drawWall(_ w: Wall, plan: Plan, preview: Bool = false) {
-        let selected = editor.selection == .wall(w.id)
+        let selected = sel == .wall(w.id)
         let path = wallPolygon(w, from: 0, to: w.length, extend: true)
         (preview ? Palette.accent.withAlphaComponent(0.5) : (selected ? Palette.accent : Palette.ink)).setFill()
         path.fill()
@@ -469,7 +488,7 @@ final class PlanCanvas: NSView {
             let t0 = max(i.t - i.width / 2, 0), t1 = min(i.t + i.width / 2, w.length)
             let gap = wallPolygon(w, from: t0, to: t1, extend: false)
             Palette.sheet.setFill(); gap.fill()
-            let selected = editor.selection == .item(i.id)
+            let selected = sel == .item(i.id)
             let color = selected ? Palette.accent : Palette.ink
             color.setStroke()
             let n = w.normal * (w.thickness / 2)
@@ -503,7 +522,7 @@ final class PlanCanvas: NSView {
     }
 
     private func drawItem(_ i: Item, plan: Plan) {
-        let selected = editor.selection == .item(i.id)
+        let selected = sel == .item(i.id)
         let color = selected ? Palette.accent : Palette.electric
         switch i.kind {
         case .door, .window: return
