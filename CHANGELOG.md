@@ -1,5 +1,14 @@
 # Journal des versions
 
+## v1.3 — 2026-12-08
+- Changé : plus de panneau à gauche. On change de plan avec le menu en haut à gauche ; l'arborescence plans › pièces › meubles s'affiche avec le bouton de barre latérale (⌘L). Clic droit dedans pour ajouter un plan.
+- Ajouté : outil Pièce (N) pour dessiner une pièce de forme libre, coin par coin. Les murs n'ont pas besoin d'être droits.
+- Ajouté : double-clic sur un mur pour y ajouter un coin, puis on tire le coin. Les coins sont visibles et se tirent à la souris.
+- Ajouté : clic droit sur le plan pour ajouter une pièce, un coin, une porte, une fenêtre, une prise, une lampe ou un meuble à cet endroit.
+- Ajouté : fenêtre « Nouveau plan » avec nom, forme (rectangle, en L, libre) et mesures. La pièce est créée avec porte, fenêtre, lampe, prise et interrupteur.
+- Ajouté : une aide s'affiche en haut du plan selon ce que tu fais.
+- Outils de la barre du haut en icônes (le nom s'affiche au survol).
+
 ## v1.2 — 2026-12-08
 - Ajouté : bouton « Claude » (⌘K). Une conversation avec Claude qui connaît ton plan : murs, cotes, éléments, meubles et surfaces.
 - Claude peut modifier le plan lui-même : ajouter, déplacer ou enlever des meubles, des murs, des portes, des fenêtres, des prises et des lampes, et changer les matières. Un bouton permet d'annuler tous ses changements d'un coup.

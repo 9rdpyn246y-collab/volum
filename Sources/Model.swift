@@ -144,6 +144,31 @@ struct Plan: Codable, Equatable {
         }
     }
 
+    /// Pose une pièce fermée à partir de ses coins (dans l'ordre).
+    mutating func addPolygon(_ pts: [Pt], height: Double? = nil) {
+        guard pts.count >= 3 else { return }
+        for k in pts.indices {
+            walls.append(Wall(a: pts[k], b: pts[(k + 1) % pts.count], thickness: type.defaultThickness, height: height ?? type.defaultHeight))
+        }
+    }
+
+    /// Coupe un mur en deux au point situé à t cm de son début (les éléments suivent la bonne moitié).
+    mutating func split(wall id: UUID, at t: Double) -> Pt? {
+        guard let k = walls.firstIndex(where: { $0.id == id }) else { return nil }
+        let w = walls[k]
+        guard t > 5, t < w.length - 5 else { return nil }
+        let p = w.point(at: t)
+        var first = w; first.b = p
+        var second = w; second.id = UUID(); second.a = p
+        walls[k] = first
+        walls.insert(second, at: k + 1)
+        for i in items.indices where items[i].wallID == id && items[i].t > t {
+            items[i].wallID = second.id
+            items[i].t -= t
+        }
+        return p
+    }
+
     /// Les coins de l'ensemble (pour centrer la vue).
     var bounds: (min: Pt, max: Pt)? {
         var pts = walls.flatMap { [$0.a, $0.b] }

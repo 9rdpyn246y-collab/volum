@@ -8,10 +8,11 @@ enum Selection: Equatable {
 }
 
 enum Tool: Int, CaseIterable {
-    case select, wall, door, window, outlet, lightSwitch, lamp
+    case select, room, wall, door, window, outlet, lightSwitch, lamp
     var label: String {
         switch self {
         case .select: return "Sélection"
+        case .room: return "Pièce"
         case .wall: return "Mur"
         case .door: return "Porte"
         case .window: return "Fenêtre"
@@ -23,6 +24,7 @@ enum Tool: Int, CaseIterable {
     var symbol: String {
         switch self {
         case .select: return "cursorarrow"
+        case .room: return "skew"
         case .wall: return "line.diagonal"
         case .door: return "door.left.hand.open"
         case .window: return "window.casement"
@@ -34,6 +36,7 @@ enum Tool: Int, CaseIterable {
     var shortcut: String {
         switch self {
         case .select: return "V"
+        case .room: return "N"
         case .wall: return "M"
         case .door: return "P"
         case .window: return "F"
@@ -147,18 +150,40 @@ final class Editor {
 
     // MARK: plans
 
-    func addPlan(type: PlanType, name: String? = nil, withRoom: Bool = true) {
-        let n = name ?? nextName(for: type)
+    enum RoomShape: Int { case rectangle, lShape, free }
+
+    /// Crée un plan. Une forme (rectangle ou en L) est posée avec ses mesures ; avec `extras`, une porte, une fenêtre et une lampe.
+    func addPlan(type: PlanType, name: String? = nil, shape: RoomShape = .rectangle,
+                 width: Double? = nil, depth: Double? = nil, height: Double? = nil, extras: Bool = true) {
+        let n = (name?.isEmpty == false ? name! : nextName(for: type))
         var p = Plan(name: n, type: type)
-        if withRoom {
-            switch type {
-            case .piece: p.addRectangle(width: 350, depth: 300)
-            case .maison: p.addRectangle(width: 1000, depth: 800)
-            case .exterieur: p.addRectangle(width: 1500, depth: 1200)
-            }
+        let w = width ?? (type == .piece ? 350 : type == .maison ? 1000 : 1500)
+        let d = depth ?? (type == .piece ? 300 : type == .maison ? 800 : 1200)
+        let h = height ?? type.defaultHeight
+        var pts: [Pt] = []
+        switch shape {
+        case .rectangle: pts = [Pt(x: 0, y: 0), Pt(x: w, y: 0), Pt(x: w, y: d), Pt(x: 0, y: d)]
+        case .lShape: pts = [Pt(x: 0, y: 0), Pt(x: w, y: 0), Pt(x: w, y: d / 2), Pt(x: w / 2, y: d / 2), Pt(x: w / 2, y: d), Pt(x: 0, y: d)]
+        case .free: pts = []
+        }
+        p.addPolygon(pts, height: h)
+        if extras && !pts.isEmpty && type != .exterieur {
+            // porte sur le mur du bas (le dernier mur avant le mur de gauche), fenêtre en haut, lampe au centre
+            let bottom = p.walls[p.walls.count - 2]
+            var door = Item.make(.door); door.wallID = bottom.id
+            door.t = min(bottom.length - door.width / 2 - 10, max(door.width / 2 + 10, bottom.length - 30 - door.width / 2))
+            var win = Item.make(.window); win.wallID = p.walls[0].id; win.t = p.walls[0].length / 2
+            win.width = min(120, p.walls[0].length * 0.4)
+            var lamp = Item.make(.lamp); lamp.pos = Rooms.centroid(Array(pts.prefix(shape == .lShape ? 6 : 4)))
+            if shape == .lShape { lamp.pos = Pt(x: w / 4, y: d / 4) }
+            lamp.elevation = max(h - 20, 10)
+            var outlet = Item.make(.outlet); outlet.wallID = p.walls[1].id; outlet.t = p.walls[1].length / 2; outlet.side = -1
+            var sw = Item.make(.lightSwitch); sw.wallID = bottom.id; sw.t = max(door.t - door.width / 2 - 15, 5); sw.side = -1
+            p.items += [door, win, lamp, outlet, sw]
         }
         editProject { $0.plans.append(p) }
         currentIndex = project.plans.count - 1
+        tool = shape == .free ? .room : .select
     }
 
     func nextName(for type: PlanType) -> String {

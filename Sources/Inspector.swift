@@ -321,5 +321,6 @@ final class Inspector: NSView {
 }
 
 extension Notification.Name {
+    static let volumNewPlan = Notification.Name("VolumNewPlan")
     static let volumFit = Notification.Name("VolumFit")
 }

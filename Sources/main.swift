@@ -5,130 +5,189 @@ import UniformTypeIdentifiers
 
 let appName = "Volum"
 
-// MARK: - Liste des plans (à gauche)
+// MARK: - Arborescence (à gauche, masquée par défaut) : plans › pièces et meubles
 
-final class PlansSidebar: NSView, NSTableViewDataSource, NSTableViewDelegate, NSTextFieldDelegate {
+final class PlanNode: NSObject {
+    enum Kind { case plan(Int), room(String), furnitureGroup(Int), furniture(UUID) }
+    let kind: Kind
+    let title: String
+    let subtitle: String
+    var children: [PlanNode] = []
+    init(_ kind: Kind, _ title: String, _ subtitle: String = "") { self.kind = kind; self.title = title; self.subtitle = subtitle }
+}
+
+final class PlansSidebar: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate {
     private let editor = Editor.shared
-    private let table = NSTableView()
+    private let outline = NSOutlineView()
+    private var roots: [PlanNode] = []
     private var reloading = false
+    var onNewPlan: (() -> Void)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.backgroundColor = Palette.panel.cgColor
 
-        let header = NSTextField(labelWithString: "MES PLANS")
+        let header = NSTextField(labelWithString: "PLANS ET PIÈCES")
         header.font = .systemFont(ofSize: 11, weight: .bold)
         header.textColor = Palette.dim
 
         let col = NSTableColumn(identifier: .init("nom"))
         col.resizingMask = .autoresizingMask
-        table.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
-        table.addTableColumn(col)
-        table.headerView = nil
-        table.backgroundColor = .clear
-        table.rowHeight = 40
-        table.style = .sourceList
-        table.dataSource = self
-        table.delegate = self
+        outline.addTableColumn(col)
+        outline.outlineTableColumn = col
+        outline.headerView = nil
+        outline.backgroundColor = .clear
+        outline.style = .sourceList
+        outline.rowHeight = 30
+        outline.indentationPerLevel = 12
+        outline.columnAutoresizingStyle = .uniformColumnAutoresizingStyle
+        outline.dataSource = self
+        outline.delegate = self
+        outline.target = self
+        outline.doubleAction = #selector(rename)
+
+        let menu = NSMenu()
+        let newItem = NSMenuItem(title: "Nouveau plan…", action: #selector(newPlan), keyEquivalent: ""); newItem.target = self
+        let renameItem = NSMenuItem(title: "Renommer…", action: #selector(rename), keyEquivalent: ""); renameItem.target = self
+        let delItem = NSMenuItem(title: "Supprimer", action: #selector(remove), keyEquivalent: ""); delItem.target = self
+        menu.items = [newItem, .separator(), renameItem, delItem]
+        outline.menu = menu
+
         let scroll = NSScrollView()
-        scroll.documentView = table
+        scroll.documentView = outline
         scroll.drawsBackground = false
         scroll.hasVerticalScroller = true
+        let hint = NSTextField(labelWithString: "Clic droit pour ajouter un plan.")
+        hint.font = .systemFont(ofSize: 10); hint.textColor = Palette.dim
 
-        let add = NSButton(image: NSImage(systemSymbolName: "plus", accessibilityDescription: "Nouveau plan")!, target: self, action: #selector(addMenu(_:)))
-        add.bezelStyle = .texturedRounded
-        add.toolTip = "Nouveau plan"
-        let del = NSButton(image: NSImage(systemSymbolName: "minus", accessibilityDescription: "Supprimer le plan")!, target: self, action: #selector(remove))
-        del.bezelStyle = .texturedRounded
-        del.toolTip = "Supprimer le plan"
-        let buttons = NSStackView(views: [add, del])
-
-        for v in [header, scroll, buttons] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v) }
+        for v in [header, scroll, hint] as [NSView] { v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v) }
         NSLayoutConstraint.activate([
             header.topAnchor.constraint(equalTo: topAnchor, constant: 14),
             header.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
             scroll.topAnchor.constraint(equalTo: header.bottomAnchor, constant: 8),
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
-            scroll.bottomAnchor.constraint(equalTo: buttons.topAnchor, constant: -8),
-            buttons.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 10),
-            buttons.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
+            scroll.bottomAnchor.constraint(equalTo: hint.topAnchor, constant: -6),
+            hint.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            hint.bottomAnchor.constraint(equalTo: bottomAnchor, constant: -10),
         ])
         reload()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) non utilisé") }
 
+    private func build() {
+        roots = editor.project.plans.enumerated().map { (i, plan) in
+            let node = PlanNode(.plan(i), plan.name, plan.type.label)
+            let rooms = Rooms.find(in: plan)
+            for (k, r) in rooms.enumerated() {
+                let area = String(format: "%.2f m²", r.area).replacingOccurrences(of: ".", with: ",")
+                node.children.append(PlanNode(.room("\(k)"), rooms.count > 1 ? "Zone \(k + 1)" : "Pièce", area))
+            }
+            if !plan.furniture.isEmpty {
+                let g = PlanNode(.furnitureGroup(i), "Meubles", "\(plan.furniture.count)")
+                g.children = plan.furniture.map { PlanNode(.furniture($0.id), $0.name, "\(Int($0.width)) × \(Int($0.depth))") }
+                node.children.append(g)
+            }
+            return node
+        }
+    }
+
     func reload() {
         reloading = true
-        table.reloadData()
-        if let i = editor.currentIndex { table.selectRowIndexes([i], byExtendingSelection: false) } else { table.deselectAll(nil) }
+        build()
+        outline.reloadData()
+        if let i = editor.currentIndex, roots.indices.contains(i) {
+            outline.expandItem(roots[i])
+            let row = outline.row(forItem: roots[i])
+            if row >= 0 { outline.selectRowIndexes([row], byExtendingSelection: false) }
+        }
         reloading = false
     }
 
-    func numberOfRows(in tableView: NSTableView) -> Int { editor.project.plans.count }
+    func outlineView(_ o: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
+        (item as? PlanNode)?.children.count ?? roots.count
+    }
+    func outlineView(_ o: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
+        (item as? PlanNode)?.children[index] ?? roots[index]
+    }
+    func outlineView(_ o: NSOutlineView, isItemExpandable item: Any) -> Bool {
+        !((item as? PlanNode)?.children.isEmpty ?? true)
+    }
 
-    func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
-        let plan = editor.project.plans[row]
-        let cell = NSTableCellView()
+    func outlineView(_ o: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
+        guard let n = item as? PlanNode else { return nil }
         let symbol: String
-        switch plan.type {
-        case .piece: symbol = "bed.double"
-        case .maison: symbol = "house"
-        case .exterieur: symbol = "tree"
+        switch n.kind {
+        case .plan(let i):
+            switch editor.project.plans[i].type {
+            case .piece: symbol = "bed.double"
+            case .maison: symbol = "house"
+            case .exterieur: symbol = "tree"
+            }
+        case .room: symbol = "square.dashed"
+        case .furnitureGroup: symbol = "sofa"
+        case .furniture: symbol = "cube"
         }
+        let cell = NSTableCellView()
         let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
         icon.contentTintColor = Palette.accentLight
-        let name = NSTextField(string: plan.name)
-        name.isBordered = false; name.drawsBackground = false
-        name.font = .systemFont(ofSize: 13, weight: .medium); name.textColor = .white
-        name.tag = row; name.delegate = self
-        let sub = NSTextField(labelWithString: plan.type.label)
-        sub.font = .systemFont(ofSize: 10); sub.textColor = Palette.dim
-        let texts = NSStackView(views: [name, sub]); texts.orientation = .vertical; texts.alignment = .leading; texts.spacing = 0
-        let h = NSStackView(views: [icon, texts]); h.spacing = 8
+        let t = NSTextField(labelWithString: n.title)
+        t.font = .systemFont(ofSize: 12, weight: { if case .plan = n.kind { return .semibold }; return .regular }())
+        t.textColor = .white
+        t.lineBreakMode = .byTruncatingTail
+        let st = NSTextField(labelWithString: n.subtitle)
+        st.font = .systemFont(ofSize: 10); st.textColor = Palette.dim
+        let h = NSStackView(views: [icon, t, NSView(), st]); h.spacing = 6
         h.translatesAutoresizingMaskIntoConstraints = false
         cell.addSubview(h)
         NSLayoutConstraint.activate([
-            h.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 4),
-            h.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -4),
+            h.leadingAnchor.constraint(equalTo: cell.leadingAnchor, constant: 2),
+            h.trailingAnchor.constraint(equalTo: cell.trailingAnchor, constant: -6),
             h.centerYAnchor.constraint(equalTo: cell.centerYAnchor),
         ])
         return cell
     }
 
-    func tableViewSelectionDidChange(_ notification: Notification) {
-        guard !reloading else { return }
-        let r = table.selectedRow
-        if r >= 0 && r != editor.currentIndex { editor.currentIndex = r }
-    }
-
-    // renommer en double-cliquant sur le nom
-    func controlTextDidEndEditing(_ obj: Notification) {
-        guard let f = obj.object as? NSTextField else { return }
-        editor.renamePlan(at: f.tag, to: f.stringValue.trimmingCharacters(in: .whitespaces))
-    }
-
-    @objc func addMenu(_ sender: NSButton) {
-        let menu = NSMenu()
-        for t in PlanType.allCases {
-            let item = NSMenuItem(title: t.label, action: #selector(addPlan(_:)), keyEquivalent: "")
-            item.representedObject = t.rawValue
-            item.target = self
-            menu.addItem(item)
+    private func planIndex(of n: PlanNode) -> Int? {
+        var cur: PlanNode? = n
+        while let c = cur {
+            if case .plan(let i) = c.kind { return i }
+            cur = outline.parent(forItem: c) as? PlanNode
         }
-        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: sender.bounds.height + 4), in: sender)
+        return nil
     }
 
-    @objc func addPlan(_ sender: NSMenuItem) {
-        guard let raw = sender.representedObject as? String, let t = PlanType(rawValue: raw) else { return }
-        editor.addPlan(type: t)
+    func outlineViewSelectionDidChange(_ notification: Notification) {
+        guard !reloading, let n = outline.item(atRow: outline.selectedRow) as? PlanNode, let i = planIndex(of: n) else { return }
+        if i != editor.currentIndex { editor.currentIndex = i }
+        if case .furniture(let id) = n.kind { editor.selection = .furniture(id) }
+    }
+
+    private var clickedPlan: Int? {
+        let row = outline.clickedRow >= 0 ? outline.clickedRow : outline.selectedRow
+        guard let n = outline.item(atRow: row) as? PlanNode else { return editor.currentIndex }
+        return planIndex(of: n)
+    }
+
+    @objc func newPlan() { onNewPlan?() }
+
+    @objc func rename() {
+        guard let i = clickedPlan, editor.project.plans.indices.contains(i) else { return }
+        let a = NSAlert()
+        a.messageText = "Renommer le plan"
+        let f = NSTextField(string: editor.project.plans[i].name)
+        f.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+        a.accessoryView = f
+        a.addButton(withTitle: "Renommer"); a.addButton(withTitle: "Annuler")
+        a.window.initialFirstResponder = f
+        if a.runModal() == .alertFirstButtonReturn { editor.renamePlan(at: i, to: f.stringValue.trimmingCharacters(in: .whitespaces)) }
     }
 
     @objc func remove() {
-        guard let i = editor.currentIndex, let plan = editor.plan else { return }
+        guard let i = clickedPlan, editor.project.plans.indices.contains(i) else { return }
         let a = NSAlert()
-        a.messageText = "Supprimer « \(plan.name) » ?"
+        a.messageText = "Supprimer « \(editor.project.plans[i].name) » ?"
         a.informativeText = "Tu pourras l'annuler avec ⌘Z."
         a.addButton(withTitle: "Supprimer")
         a.addButton(withTitle: "Annuler")
@@ -200,7 +259,7 @@ final class WelcomeView: NSView {
         let title = NSTextField(labelWithString: "Qu'est-ce que tu veux dessiner ?")
         title.font = .systemFont(ofSize: 26, weight: .bold)
         title.textColor = .white
-        let sub = NSTextField(labelWithString: "Choisis un type de plan. Tu pourras en ajouter d'autres à gauche (pièce par pièce).")
+        let sub = NSTextField(labelWithString: "Choisis un type de plan. Tu pourras en ajouter d'autres ensuite (pièce par pièce).")
         sub.textColor = Palette.dim
 
         let cards = NSStackView()
@@ -213,7 +272,7 @@ final class WelcomeView: NSView {
         for (type, symbol, text) in choices {
             let lines = text.components(separatedBy: "\n")
             let card = ChoiceCard(symbol: symbol, title: lines[0], subtitle: lines.count > 1 ? lines[1] : "") {
-                Editor.shared.addPlan(type: type)
+                NotificationCenter.default.post(name: .volumNewPlan, object: type.rawValue)
             }
             cards.addArrangedSubview(card)
         }
@@ -240,6 +299,16 @@ final class MainController: NSObject, NSToolbarDelegate {
     let editor = Editor.shared
     let root = NSView()
     let sidebar = PlansSidebar()
+    var sidebarWidth: NSLayoutConstraint!
+    var showingSidebar = false
+    private var sidebarReloadScheduled = false
+    let planPicker = NSPopUpButton(frame: .zero, pullsDown: false)
+    lazy var sidebarButton: NSButton = {
+        let b = ActionButton("", symbol: "sidebar.left") { [weak self] in self?.toggleSidebar() }
+        b.bezelStyle = .texturedRounded
+        b.toolTip = "Afficher les plans et les pièces"
+        return b
+    }()
     let inspector = Inspector()
     let claudePanel = ClaudePanel()
     let right = NSView()
@@ -265,7 +334,12 @@ final class MainController: NSObject, NSToolbarDelegate {
         toolPicker.segmentCount = Tool.allCases.count
         toolPicker.trackingMode = .selectOne
         for t in Tool.allCases {
-            toolPicker.setLabel(t.label, forSegment: t.rawValue)
+            if let img = NSImage(systemSymbolName: t.symbol, accessibilityDescription: t.label) {
+                toolPicker.setImage(img, forSegment: t.rawValue)
+                toolPicker.setWidth(34, forSegment: t.rawValue)
+            } else {
+                toolPicker.setLabel(t.label, forSegment: t.rawValue)
+            }
             toolPicker.setToolTip("\(t.label) (\(t.shortcut))", forSegment: t.rawValue)
         }
         toolPicker.selectedSegment = 0
@@ -293,6 +367,17 @@ final class MainController: NSObject, NSToolbarDelegate {
             ])
         }
         claudePanel.isHidden = true
+        sidebarWidth = sidebar.widthAnchor.constraint(equalToConstant: 0)
+        sidebar.isHidden = true
+        sidebar.onNewPlan = { [weak self] in self?.newPlanDialog(type: nil) }
+        planPicker.target = self
+        planPicker.action = #selector(pickPlan)
+        planPicker.translatesAutoresizingMaskIntoConstraints = false
+        planPicker.widthAnchor.constraint(equalToConstant: 170).isActive = true
+        NotificationCenter.default.addObserver(forName: .volumNewPlan, object: nil, queue: .main) { [weak self] n in
+            self?.newPlanDialog(type: (n.object as? String).flatMap(PlanType.init(rawValue:)))
+        }
+        rebuildPlanPicker()
         rightWidth = right.widthAnchor.constraint(equalToConstant: 250)
         for v in [canvas, scnView, welcome] {
             v.translatesAutoresizingMaskIntoConstraints = false
@@ -306,7 +391,7 @@ final class MainController: NSObject, NSToolbarDelegate {
             sidebar.topAnchor.constraint(equalTo: root.topAnchor),
             sidebar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             sidebar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
-            sidebar.widthAnchor.constraint(equalToConstant: 200),
+            sidebarWidth,
             center.topAnchor.constraint(equalTo: root.topAnchor),
             center.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: 1),
             center.trailingAnchor.constraint(equalTo: right.leadingAnchor, constant: -1),
@@ -320,7 +405,12 @@ final class MainController: NSObject, NSToolbarDelegate {
         var lastPlanID = editor.plan?.id
         editor.observers.append { [weak self] structure in
             guard let self = self else { return }
-            if structure { self.sidebar.reload() }
+            if structure { self.rebuildPlanPicker() }
+            if self.showingSidebar && !self.sidebarReloadScheduled {
+                self.sidebarReloadScheduled = true
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.sidebarReloadScheduled = false; self.sidebar.reload() }
+            }
+            if self.editor.tool != .room { self.canvas.cancelRoom() }
             if self.editor.plan?.id != lastPlanID { lastPlanID = self.editor.plan?.id; DispatchQueue.main.async { self.canvas.fit() } }
             self.inspector.reload()
             self.claudePanel.planChanged()
@@ -341,6 +431,79 @@ final class MainController: NSObject, NSToolbarDelegate {
     static let modeID = NSToolbarItem.Identifier("mode")
     static let furnitureID = NSToolbarItem.Identifier("meubles")
     static let claudeID = NSToolbarItem.Identifier("claude")
+    static let sidebarID = NSToolbarItem.Identifier("barre-laterale")
+    static let planID = NSToolbarItem.Identifier("plan")
+
+    @objc func toggleSidebar() {
+        showingSidebar.toggle()
+        sidebar.isHidden = !showingSidebar
+        sidebarWidth.constant = showingSidebar ? 230 : 0
+        if showingSidebar { sidebar.reload() }
+    }
+
+    func rebuildPlanPicker() {
+        planPicker.removeAllItems()
+        for p in editor.project.plans { planPicker.addItem(withTitle: p.name) }
+        if editor.project.plans.isEmpty { planPicker.addItem(withTitle: "Aucun plan") ; planPicker.lastItem?.isEnabled = false }
+        planPicker.menu?.addItem(.separator())
+        planPicker.addItem(withTitle: "Nouveau plan…")
+        planPicker.lastItem?.tag = -1
+        if let i = editor.currentIndex { planPicker.selectItem(at: i) }
+    }
+
+    @objc func pickPlan() {
+        if planPicker.selectedItem?.tag == -1 {
+            rebuildPlanPicker()
+            newPlanDialog(type: nil)
+            return
+        }
+        let i = planPicker.indexOfSelectedItem
+        if editor.project.plans.indices.contains(i) { editor.currentIndex = i }
+    }
+
+    /// Fenêtre « Nouveau plan » : type, forme, mesures, et éléments de départ.
+    func newPlanDialog(type: PlanType?) {
+        let a = NSAlert()
+        a.messageText = "Nouveau plan"
+        a.informativeText = "Choisis la forme et les mesures (en cm). Tu pourras tout changer ensuite."
+        let typePop = NSPopUpButton(frame: .zero, pullsDown: false)
+        typePop.addItems(withTitles: PlanType.allCases.map(\.label))
+        typePop.selectItem(at: PlanType.allCases.firstIndex(of: type ?? .piece) ?? 0)
+        let shapePop = NSPopUpButton(frame: .zero, pullsDown: false)
+        shapePop.addItems(withTitles: ["Rectangle", "En L", "Forme libre (je dessine les coins)"])
+        let name = NSTextField(string: "")
+        name.placeholderString = "ex. Ma chambre"
+        let wf = NSTextField(string: "350"), df = NSTextField(string: "300"), hf = NSTextField(string: "250")
+        let extras = NSButton(checkboxWithTitle: "Poser une porte, une fenêtre, une lampe, une prise et un interrupteur", target: nil, action: nil)
+        extras.state = .on
+        let grid = NSGridView(views: [
+            [NSTextField(labelWithString: "Nom"), name],
+            [NSTextField(labelWithString: "Type"), typePop],
+            [NSTextField(labelWithString: "Forme"), shapePop],
+            [NSTextField(labelWithString: "Largeur"), wf],
+            [NSTextField(labelWithString: "Longueur"), df],
+            [NSTextField(labelWithString: "Hauteur"), hf],
+            [NSGridCell.emptyContentView, extras],
+        ])
+        grid.rowSpacing = 8
+        grid.column(at: 0).xPlacement = .trailing
+        for f in [wf, df, hf] { f.translatesAutoresizingMaskIntoConstraints = false; f.widthAnchor.constraint(equalToConstant: 80).isActive = true }
+        name.translatesAutoresizingMaskIntoConstraints = false
+        name.widthAnchor.constraint(equalToConstant: 240).isActive = true
+        grid.frame = NSRect(x: 0, y: 0, width: 420, height: 230)
+        a.accessoryView = grid
+        a.addButton(withTitle: "Créer")
+        a.addButton(withTitle: "Annuler")
+        a.window.initialFirstResponder = name
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        func num(_ f: NSTextField) -> Double? { Double(f.stringValue.replacingOccurrences(of: ",", with: ".")).flatMap { $0 > 10 ? $0 : nil } }
+        let t = PlanType.allCases[max(typePop.indexOfSelectedItem, 0)]
+        let shape = Editor.RoomShape(rawValue: shapePop.indexOfSelectedItem) ?? .rectangle
+        if showing3D { set3D(false) }
+        editor.addPlan(type: t, name: name.stringValue.trimmingCharacters(in: .whitespaces), shape: shape,
+                       width: num(wf), depth: num(df), height: num(hf), extras: extras.state == .on)
+        root.window?.makeFirstResponder(canvas)
+    }
     lazy var claudeButton: NSButton = {
         let b = ActionButton("Claude", symbol: "sparkles") { [weak self] in self?.toggleClaude() }
         b.bezelStyle = .texturedRounded
@@ -384,7 +547,7 @@ final class MainController: NSObject, NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [.flexibleSpace, MainController.toolsID, MainController.furnitureID, .flexibleSpace, MainController.fitID, MainController.modeID, MainController.claudeID]
+        [MainController.sidebarID, MainController.planID, .flexibleSpace, MainController.toolsID, MainController.furnitureID, .flexibleSpace, MainController.fitID, MainController.modeID, MainController.claudeID]
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         toolbarDefaultItemIdentifiers(toolbar)
@@ -403,6 +566,8 @@ final class MainController: NSObject, NSToolbarDelegate {
             furnitureItem = mi
             return mi
         case MainController.claudeID: item.view = claudeButton; item.label = "Claude"
+        case MainController.sidebarID: item.view = sidebarButton; item.label = "Plans"
+        case MainController.planID: item.view = planPicker; item.label = "Plan"
         case MainController.fitID: item.view = fitButton; item.label = "Recentrer"
         case MainController.modeID: item.view = modePicker; item.label = "Vue"
         default: return nil
@@ -412,7 +577,7 @@ final class MainController: NSObject, NSToolbarDelegate {
 
     /// Cache les commandes de la barre du haut pendant l'intro (tout reste noir).
     func setChromeVisible(_ visible: Bool) {
-        for v in [toolPicker, fitButton, modePicker, claudeButton] as [NSView] { v.isHidden = !visible }
+        for v in [toolPicker, fitButton, modePicker, claudeButton, sidebarButton, planPicker] as [NSView] { v.isHidden = !visible }
         furnitureItem?.isEnabled = visible
         root.window?.backgroundColor = visible ? Palette.panel : .black
     }
@@ -513,6 +678,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func show3D() { main.set3D(true) }
     @objc func recentrer() { main.fit() }
     @objc func toggleClaudeMenu() { main.toggleClaude() }
+    @objc func toggleSidebarMenu() { main.toggleSidebar() }
     @objc func zoomIn() { main.canvas.zoom(by: 1.25) }
     @objc func zoomOut() { main.canvas.zoom(by: 0.8) }
     @objc func deleteSelection() { Editor.shared.deleteSelection() }
@@ -520,7 +686,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc func rotateFurniture() { Editor.shared.rotateSelection() }
     @objc func newPlan(_ sender: NSMenuItem) {
         guard let raw = sender.representedObject as? String, let t = PlanType(rawValue: raw) else { return }
-        Editor.shared.addPlan(type: t)
+        main.newPlanDialog(type: t)
     }
     @objc func pickTool(_ sender: NSMenuItem) {
         if let t = Tool(rawValue: sender.tag) { Editor.shared.tool = t; main.set3D(false) }
@@ -589,6 +755,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             it.representedObject = t.rawValue
             fileMenu.addItem(it)
         }
+        fileMenu.addItem(.separator())
+        fileMenu.addItem(withTitle: "Afficher / masquer les plans et pièces", action: #selector(toggleSidebarMenu), keyEquivalent: "l")
         fileMenu.addItem(.separator())
         fileMenu.addItem(withTitle: "Ouvrir un projet…", action: #selector(importProject), keyEquivalent: "o")
         fileMenu.addItem(withTitle: "Exporter le projet…", action: #selector(exportProject), keyEquivalent: "s")

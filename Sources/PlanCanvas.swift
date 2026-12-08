@@ -31,6 +31,9 @@ final class PlanCanvas: NSView {
     private var drag: Drag = .none
     private var hover: Pt?
     var showAreas = true
+    /// Coins posés avec l'outil Pièce (forme libre), en attente de fermeture.
+    private var roomPoints: [Pt] = []
+    private var contextPoint = Pt(x: 0, y: 0)
 
     override var isFlipped: Bool { true }
     override var acceptsFirstResponder: Bool { true }
@@ -139,13 +142,78 @@ final class PlanCanvas: NSView {
             drawWall(w, plan: plan, preview: true)
             drawDimension(a: from, b: to, side: 1, gap: w.thickness / 2, color: Palette.electric)
         }
-        if let h = hover, editor.tool == .wall, case .none = drag {
+        if let h = hover, editor.tool == .wall || editor.tool == .room, case .none = drag {
             let v = toView(snap(h))
             Palette.electric.setStroke()
             let c = NSBezierPath(ovalIn: CGRect(x: v.x - 4, y: v.y - 4, width: 8, height: 8))
             c.lineWidth = 1.5; c.stroke()
         }
+        // coins : on voit qu'on peut les tirer
+        if editor.tool == .select {
+            var seen: [Pt] = []
+            for w in plan.walls { for e in [w.a, w.b] where !seen.contains(where: { $0.dist(e) < 0.5 }) { seen.append(e) } }
+            for e in seen {
+                let v = toView(e)
+                let c = NSBezierPath(ovalIn: CGRect(x: v.x - 3.5, y: v.y - 3.5, width: 7, height: 7))
+                Palette.sheet.setFill(); c.fill()
+                NSColor.white.withAlphaComponent(0.85).setStroke(); c.lineWidth = 1.5; c.stroke()
+            }
+        }
+        drawRoomPreview(plan)
         drawScaleBar()
+        drawHint(plan)
+    }
+
+    private func drawRoomPreview(_ plan: Plan) {
+        guard editor.tool == .room else { return }
+        var pts = roomPoints
+        if let h = hover {
+            var q = snap(h)
+            if let last = pts.last { q = straighten(from: last, to: q, force: NSEvent.modifierFlags.contains(.shift)) }
+            pts.append(q)
+        }
+        for k in 0..<max(pts.count - 1, 0) {
+            let w = Wall(a: pts[k], b: pts[k + 1], thickness: plan.type.defaultThickness)
+            drawWall(w, plan: plan, preview: true)
+            drawDimension(a: pts[k], b: pts[k + 1], side: 1, gap: w.thickness / 2, color: Palette.electric)
+        }
+        for (k, p) in pts.enumerated() {
+            let v = toView(p)
+            let r: CGFloat = k == 0 && roomPoints.count >= 3 ? 7 : 4
+            let c = NSBezierPath(ovalIn: CGRect(x: v.x - r, y: v.y - r, width: 2 * r, height: 2 * r))
+            Palette.electric.setFill(); c.fill()
+        }
+    }
+
+    /// Une aide en haut du plan, selon ce qu'on est en train de faire.
+    private func drawHint(_ plan: Plan) {
+        let text: String
+        if editor.tool == .room {
+            text = roomPoints.count < 3
+                ? "Clique chaque coin de la pièce. Maj = mur bien droit. Échap pour annuler."
+                : "Reclique sur le premier point (ou Entrée, ou double-clic) pour fermer la pièce."
+        } else if plan.walls.isEmpty {
+            text = "Le plan est vide : outil Pièce (N) et clique chaque coin, ou clic droit → Pièce rectangulaire."
+        } else if editor.tool == .wall {
+            text = "Clique-glisse pour tracer un mur. Double-clic pour arrêter."
+        } else if editor.tool.itemKind != nil && editor.tool != .lamp {
+            text = "Clique sur un mur pour poser l'élément. Échap pour revenir à la sélection."
+        } else if editor.tool == .lamp {
+            text = "Clique où tu veux la lampe au plafond."
+        } else if plan.furniture.isEmpty {
+            text = "Tire les coins blancs pour donner sa forme à la pièce · double-clic sur un mur = nouveau coin · clic droit = ajouter un meuble"
+        } else {
+            return
+        }
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.white]
+        let size = (text as NSString).size(withAttributes: attrs)
+        let r = CGRect(x: bounds.midX - size.width / 2 - 14, y: 12, width: size.width + 28, height: size.height + 12)
+        Palette.panel.withAlphaComponent(0.92).setFill()
+        NSBezierPath(roundedRect: r, xRadius: r.height / 2, yRadius: r.height / 2).fill()
+        Palette.accent.withAlphaComponent(0.6).setStroke()
+        let border = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: r.height / 2, yRadius: r.height / 2)
+        border.lineWidth = 1; border.stroke()
+        (text as NSString).draw(at: CGPoint(x: r.minX + 14, y: r.minY + 6), withAttributes: attrs)
     }
 
     private func drawRoomLabel(_ r: Room) {
@@ -431,7 +499,7 @@ final class PlanCanvas: NSView {
 
     override func mouseMoved(with event: NSEvent) {
         hover = toPlan(convert(event.locationInWindow, from: nil))
-        if editor.tool == .wall { needsDisplay = true }
+        if editor.tool == .wall || editor.tool == .room { needsDisplay = true }
     }
     override func mouseExited(with event: NSEvent) { hover = nil; needsDisplay = true }
 
@@ -442,6 +510,10 @@ final class PlanCanvas: NSView {
         guard let plan = editor.plan else { return }
 
         if event.clickCount == 2, editor.tool == .wall { editor.tool = .select; return }
+        // double-clic sur un mur : on y ajoute un coin
+        if event.clickCount == 2, editor.tool == .select, let w = hitWall(p, plan: plan) {
+            addCorner(on: w, at: p); return
+        }
 
         switch editor.tool {
         case .select:
@@ -471,6 +543,14 @@ final class PlanCanvas: NSView {
             } else {
                 editor.selection = nil
                 drag = .pan(start: v, orig: offset)
+            }
+        case .room:
+            var q = snap(p)
+            if let last = roomPoints.last { q = straighten(from: last, to: q, force: event.modifierFlags.contains(.shift)) }
+            if roomPoints.count >= 3 && (toView(q).distance(to: toView(roomPoints[0])) < 14 || event.clickCount == 2) {
+                finishRoom()
+            } else if roomPoints.last.map({ $0.dist(q) > 4 }) ?? true {
+                roomPoints.append(q)
             }
         case .wall:
             let s = snap(p)
@@ -601,10 +681,14 @@ final class PlanCanvas: NSView {
     override func keyDown(with event: NSEvent) {
         switch event.keyCode {
         case 51, 117: editor.deleteSelection()          // Effacer / Suppr
-        case 53: editor.tool = .select; editor.selection = nil; drag = .none  // Échap
+        case 53:  // Échap
+            if !roomPoints.isEmpty { roomPoints = [] } else { editor.tool = .select; editor.selection = nil }
+            drag = .none
+        case 36, 76: finishRoom()  // Entrée : fermer la pièce
         default:
             switch event.charactersIgnoringModifiers {
             case "v": editor.tool = .select
+            case "n": editor.tool = .room
             case "m": editor.tool = .wall
             case "p": editor.tool = .door
             case "f": editor.tool = .window
@@ -620,7 +704,121 @@ final class PlanCanvas: NSView {
         needsDisplay = true
     }
 
+    /// Ferme la pièce dessinée coin par coin : un mur entre chaque coin.
+    func finishRoom() {
+        let pts = roomPoints
+        roomPoints = []
+        needsDisplay = true
+        guard pts.count >= 3 else { return }
+        let h = editor.plan?.walls.last?.height
+        editor.edit { $0.addPolygon(pts, height: h) }
+        editor.tool = .select
+        editor.selection = nil
+    }
+
+    func cancelRoom() { roomPoints = []; needsDisplay = true }
+
+    private func addCorner(on w: Wall, at p: Pt) {
+        let t = (w.project(p).t / 5).rounded() * 5
+        var newPoint: Pt?
+        editor.edit { newPoint = $0.split(wall: w.id, at: t) }
+        if newPoint != nil, let nw = editor.plan?.walls.first(where: { $0.id == w.id }) { editor.selection = .wall(nw.id) }
+        needsDisplay = true
+    }
+
+    // MARK: clic droit
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        guard let plan = editor.plan else { return nil }
+        let p = toPlan(convert(event.locationInWindow, from: nil))
+        contextPoint = p
+        let menu = NSMenu()
+        func add(_ title: String, _ sel: Selector, _ tag: Int = 0) {
+            let it = NSMenuItem(title: title, action: sel, keyEquivalent: "")
+            it.target = self; it.tag = tag
+            menu.addItem(it)
+        }
+        if let f = plan.furniture.last(where: { $0.contains(p) }) {
+            editor.selection = .furniture(f.id)
+            add("Tourner de 90°", #selector(ctxRotate))
+            add("Dupliquer", #selector(ctxDuplicate))
+            add("Supprimer", #selector(ctxDelete))
+        } else if let w = hitWall(p, plan: plan) {
+            editor.selection = .wall(w.id)
+            add("Ajouter un coin ici", #selector(ctxCorner))
+            menu.addItem(.separator())
+            for k in [ItemKind.door, .window, .outlet, .lightSwitch] { add("Ajouter : \(k.label)", #selector(ctxItem(_:)), ItemKind.allCases.firstIndex(of: k)!) }
+            menu.addItem(.separator())
+            add("Supprimer le mur", #selector(ctxDelete))
+        } else {
+            add("Dessiner une pièce (forme libre)", #selector(ctxFreeRoom))
+            add("Pièce rectangulaire ici…", #selector(ctxRect))
+            add("Ajouter une lampe ici", #selector(ctxItem(_:)), ItemKind.allCases.firstIndex(of: .lamp)!)
+        }
+        menu.addItem(.separator())
+        let furn = NSMenuItem(title: "Ajouter un meuble ici", action: nil, keyEquivalent: "")
+        furn.submenu = MainController.furnitureMenu(target: self, action: #selector(ctxFurniture(_:)))
+        menu.addItem(furn)
+        needsDisplay = true
+        return menu
+    }
+
+    @objc private func ctxRotate() { editor.rotateSelection() }
+    @objc private func ctxDuplicate() { editor.duplicateSelection() }
+    @objc private func ctxDelete() { editor.deleteSelection() }
+    @objc private func ctxFreeRoom() { editor.selection = nil; editor.tool = .room; roomPoints = [snap(contextPoint)] }
+    @objc private func ctxCorner() {
+        guard case .wall(let id)? = editor.selection, let w = editor.plan?.wall(id) else { return }
+        addCorner(on: w, at: contextPoint)
+    }
+    @objc private func ctxItem(_ sender: NSMenuItem) {
+        let kind = ItemKind.allCases[sender.tag]
+        guard let plan = editor.plan else { return }
+        var item = Item.make(kind)
+        let p = contextPoint
+        if kind.onWall {
+            guard let w = plan.walls.min(by: { $0.project(p).dist < $1.project(p).dist }) else { return }
+            item.wallID = w.id
+            item.t = clampT((w.project(p).t / 5).rounded() * 5, item: item, wall: w)
+            let d = p - w.point(at: w.project(p).t)
+            item.side = (d.x * w.normal.x + d.y * w.normal.y) >= 0 ? 1 : -1
+        } else {
+            item.pos = snap(p)
+            item.elevation = max(plan.wallHeight - 20, 10)
+        }
+        editor.edit { $0.items.append(item) }
+        editor.selection = .item(item.id)
+    }
+    @objc private func ctxRect() {
+        let a = NSAlert()
+        a.messageText = "Pièce rectangulaire"
+        a.informativeText = "Largeur et longueur, en cm."
+        let wf = NSTextField(string: "350"), df = NSTextField(string: "300")
+        for f in [wf, df] { f.translatesAutoresizingMaskIntoConstraints = false; f.widthAnchor.constraint(equalToConstant: 80).isActive = true }
+        let row = NSStackView(views: [NSTextField(labelWithString: "Largeur"), wf, NSTextField(labelWithString: "Longueur"), df])
+        row.frame = NSRect(x: 0, y: 0, width: 320, height: 24)
+        a.accessoryView = row
+        a.addButton(withTitle: "Ajouter"); a.addButton(withTitle: "Annuler")
+        guard a.runModal() == .alertFirstButtonReturn,
+              let w = Double(wf.stringValue.replacingOccurrences(of: ",", with: ".")),
+              let d = Double(df.stringValue.replacingOccurrences(of: ",", with: ".")), w > 10, d > 10 else { return }
+        let o = snap(contextPoint)
+        editor.edit { $0.addPolygon([o, o + Pt(x: w, y: 0), o + Pt(x: w, y: d), o + Pt(x: 0, y: d)], height: $0.walls.last?.height) }
+    }
+    @objc private func ctxFurniture(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? String, let m = Catalog.model(id) else { return }
+        let keep = editor.dropPoint
+        let at = contextPoint
+        editor.dropPoint = { at }
+        editor.addFurniture(m)
+        editor.dropPoint = keep
+    }
+
     override func resetCursorRects() {
         addCursorRect(bounds, cursor: editor.tool == .select ? .arrow : .crosshair)
     }
+}
+
+extension CGPoint {
+    func distance(to o: CGPoint) -> CGFloat { hypot(x - o.x, y - o.y) }
 }
