@@ -160,9 +160,10 @@ enum ScanImport {
 
     static func start(onPlan: @escaping (Plan) -> Void) {
         let open = NSOpenPanel()
-        open.title = "Choisis le fichier du scan (USDZ)"
         open.prompt = "Importer"
-        var types: [UTType] = [.usdz, .usd]
+        open.canChooseDirectories = true
+        open.title = "Choisis le scan : le zip « All Data » de 3D Scanner App (le plus complet), ou un fichier USDZ"
+        var types: [UTType] = [.usdz, .usd, .zip, .json, .folder]
         if let t = UTType(filenameExtension: "usda") { types.append(t) }
         if let t = UTType(filenameExtension: "usdc") { types.append(t) }
         open.allowedContentTypes = types
@@ -178,12 +179,91 @@ enum ScanImport {
         if a.runModal() == .alertFirstButtonReturn { RealColors.start(in: NSApp.mainWindow) }
     }
 
+    // MARK: le fichier room.json de RoomPlan (export « All Data » de 3D Scanner App : dossier roomplan/)
+
+    /// Lit room.json (CapturedRoom d'Apple) : murs, portes, fenêtres, ouvertures et objets, avec leurs vraies dimensions.
+    static func roomJSONBoxes(_ data: Data) -> (boxes: [Box], sections: [String])? {
+        guard let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let walls = d["walls"] as? [[String: Any]], !walls.isEmpty else { return nil }
+        func num(_ v: Any?) -> Double { (v as? NSNumber)?.doubleValue ?? 0 }
+        struct Raw { var cat: String; var pos: SIMD3<Double>; var dir: SIMD2<Double>; var dims: [Double] }
+        func raw(_ o: [String: Any], _ cat: String) -> Raw? {
+            guard let t = (o["transform"] as? [Any])?.map(num), t.count == 16, let dm = (o["dimensions"] as? [Any])?.map(num), dm.count >= 2 else { return nil }
+            let dir = SIMD2(t[0], t[2])
+            let l = max((dir.x * dir.x + dir.y * dir.y).squareRoot(), 1e-6)
+            return Raw(cat: cat, pos: SIMD3(t[12], t[13], t[14]), dir: dir / l, dims: dm)
+        }
+        var raws: [Raw] = walls.compactMap { raw($0, "wall") }
+        for (key, cat) in [("doors", "door"), ("windows", "window"), ("openings", "opening")] {
+            raws += ((d[key] as? [[String: Any]]) ?? []).compactMap { raw($0, cat) }
+        }
+        for o in (d["objects"] as? [[String: Any]]) ?? [] {
+            let cat = ((o["category"] as? [String: Any])?.keys.first ?? "storage").lowercased()
+            if let r = raw(o, cat) { raws.append(r) }
+        }
+        // On redresse le plan : l'orientation moyenne des murs (à 90° près) devient l'axe x.
+        var sc = 0.0, ss = 0.0
+        for w in raws where w.cat == "wall" {
+            let a = atan2(w.dir.y, w.dir.x) * 4
+            sc += cos(a) * w.dims[0]; ss += sin(a) * w.dims[0]
+        }
+        let rotA = -atan2(ss, sc) / 4
+        let c = cos(rotA), s = sin(rotA)
+        func rot(_ x: Double, _ z: Double) -> Pt { Pt(x: x * c - z * s, y: x * s + z * c) }
+        let boxes = raws.map { r -> Box in
+            let len = r.dims[0], h = r.dims[1], depth = r.dims.count > 2 ? r.dims[2] : 0
+            let a = rot(r.pos.x - r.dir.x * len / 2, r.pos.z - r.dir.y * len / 2)
+            let b = rot(r.pos.x + r.dir.x * len / 2, r.pos.z + r.dir.y * len / 2)
+            return Box(name: r.cat, category: r.cat, a: a, b: b, center: rot(r.pos.x, r.pos.z), length: len, depth: depth,
+                       height: h, bottom: r.pos.y - h / 2)
+        }
+        let sections = ((d["sections"] as? [[String: Any]]) ?? []).compactMap { $0["label"] as? String }
+        return (boxes, sections)
+    }
+
+    static func sectionName(_ s: String) -> String {
+        ["bedroom": "chambre", "bathroom": "salle de bain", "kitchen": "cuisine", "livingroom": "salon", "livingRoom": "salon",
+         "diningroom": "salle à manger", "diningRoom": "salle à manger", "unidentified": "pièce"][s] ?? s
+    }
+
+    static func importRoomJSON(_ data: Data, name: String, type: PlanType) -> (Plan?, String)? {
+        guard let (b, sections) = roomJSONBoxes(data) else { return nil }
+        let t: PlanType = sections.count > 1 && type == .piece ? .maison : type
+        let (plan, msg) = build(b, name: name, type: t)
+        let names = sections.map(sectionName)
+        return (plan, (names.isEmpty ? "" : "Pièces du scan : " + names.joined(separator: ", ") + ". ") + msg)
+    }
+
+    /// Cherche roomplan/room.json dans le zip « All Data » de 3D Scanner App.
+    static func roomJSON(inZip url: URL) -> Data? {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/bin/unzip")
+        p.arguments = ["-p", url.path, "*roomplan/room.json"]
+        let pipe = Pipe()
+        p.standardOutput = pipe
+        p.standardError = Pipe()
+        do { try p.run() } catch { return nil }
+        let data = pipe.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        return data.isEmpty ? nil : data
+    }
+
     static func importFile(_ url: URL, type: PlanType = .piece) -> (Plan?, String) {
+        var name = url.deletingPathExtension().lastPathComponent
+        if name.isEmpty || name.lowercased().hasPrefix("untitled") || name.first?.isNumber == true || name == "room" { name = Editor.shared.nextName(for: type) }
+        let ext = url.pathExtension.lowercased()
+        if ext == "zip" || ext == "json" || url.hasDirectoryPath {
+            let data: Data?
+            if ext == "zip" { data = roomJSON(inZip: url) }
+            else if url.hasDirectoryPath { data = (try? Data(contentsOf: url.appendingPathComponent("roomplan/room.json"))) ?? (try? Data(contentsOf: url.appendingPathComponent("room.json"))) }
+            else { data = try? Data(contentsOf: url) }
+            guard let d = data, let res = importRoomJSON(d, name: name, type: type) else {
+                return (nil, "Je ne trouve pas le relevé RoomPlan (roomplan/room.json) dans ce fichier. Exporte « All Data » depuis 3D Scanner App, avec un scan fait en mode RoomPlan.")
+            }
+            return res
+        }
         guard let scene = try? SCNScene(url: url, options: [.convertToYUp: true]) else {
             return (nil, "Je n'arrive pas à ouvrir ce fichier. Exporte-le en USDZ depuis l'app de scan.")
         }
-        var name = url.deletingPathExtension().lastPathComponent
-        if name.isEmpty || name.lowercased().hasPrefix("untitled") { name = Editor.shared.nextName(for: type) }
         let b = boxes(in: scene)
         if b.contains(where: { $0.category == "wall" }) { return build(b, name: name, type: type) }
         // Pas de murs nommés : c'est un maillage (ex. 3D Scanner App) → on retrouve la pièce dans les points.
@@ -218,5 +298,43 @@ enum ScanImport {
         t += box("Window0", 2, 1.5, 0, 1.2, 1.1, 0.05)
         t += box("Bed0", 1.2, 0.25, 1.1, 1.4, 0.5, 1.9)
         return t + "}\n"
+    }
+
+    /// Test : faux room.json (chambre 4 × 3 m + salle de bain 2 × 3 m accolée, tournées de 20°), une porte, une fenêtre, un lit.
+    static func roomJSONSelfTest() -> Plan? {
+        let ang = 20.0 * Double.pi / 180
+        let c = cos(ang), s = sin(ang)
+        func item(_ cx: Double, _ cz: Double, _ cy: Double, along: Bool, _ dims: [Double], _ cat: [String: Any]) -> [String: Any] {
+            // repère local tourné de 20° (+ 90° si le mur est « vertical » sur le plan)
+            let a = along ? ang : ang + Double.pi / 2
+            let x = cx * c - cz * s, z = cx * s + cz * c
+            let t: [Double] = [cos(a), 0, sin(a), 0, 0, 1, 0, 0, -sin(a), 0, cos(a), 0, x, cy, z, 1]
+            return ["transform": t, "dimensions": dims, "category": cat]
+        }
+        let H = 2.5, y = 0.0
+        var walls: [[String: Any]] = []
+        func wall(_ x0: Double, _ z0: Double, _ x1: Double, _ z1: Double) {
+            let horizontal = abs(z1 - z0) < 1e-6
+            walls.append(item((x0 + x1) / 2, (z0 + z1) / 2, y, along: horizontal, [hypot(x1 - x0, z1 - z0), H, 0], ["wall": [:]]))
+        }
+        wall(0, 0, 4, 0); wall(4, 0, 4, 3); wall(4, 3, 0, 3); wall(0, 3, 0, 0)        // chambre
+        wall(4, 0, 6, 0); wall(6, 0, 6, 3); wall(6, 3, 4, 3)                           // salle de bain
+        let json: [String: Any] = [
+            "walls": walls,
+            "doors": [item(4, 1.5, y - H / 2 + 1.02, along: false, [0.8, 2.04, 0], ["door": ["isOpen": false]])],
+            "windows": [item(2, 0, y - H / 2 + 0.95 + 0.6, along: true, [1.2, 1.2, 0], ["window": [:]])],
+            "openings": [],
+            "objects": [item(1.5, 1.5, y - H / 2 + 0.25, along: true, [1.4, 0.5, 2.0], ["bed": [:]])],
+            "sections": [["label": "bedroom"], ["label": "bathroom"]],
+        ]
+        guard let data = try? JSONSerialization.data(withJSONObject: json), let res = importRoomJSON(data, name: "Test JSON", type: .piece),
+              let p = res.0 else { print("SMOKE room.json : rien"); return nil }
+        let lens: String = p.walls.map { String(format: "%.0f", $0.length) }.joined(separator: ", ")
+        let areas: String = Rooms.find(in: p).map { String(format: "%.2f", $0.area) }.joined(separator: ", ")
+        print("SMOKE room.json : \(res.1) · murs \(lens) · pièces \(areas)")
+        let rooms = Rooms.find(in: p)
+        let ok: Bool = p.walls.count == 7 && rooms.count == 2 && p.items.contains { $0.kind == .door } && p.items.contains { $0.kind == .window }
+            && p.furniture.contains { $0.model == "lit-140" } && abs(p.walls[0].a.y - p.walls[0].b.y) < 1
+        return ok ? p : nil
     }
 }
