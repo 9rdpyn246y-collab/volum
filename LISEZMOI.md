@@ -1,3 +1,5 @@
+![Volum](banniere.png)
+
 # Volum
 
 Volum sert à faire le plan d'une pièce, d'une maison ou d'un extérieur, avec les cotes, puis à le voir en 3D.
@@ -55,3 +57,7 @@ Le fichier arrive dans le dossier « Marc APP » du Bureau. Celui qui le reçoit
 
 Volum vérifie tout seul au lancement, ou via le menu Volum → « Rechercher des mises à jour… ».
 Pour publier une version : augmenter le numéro dans `Info.plist`, ajouter la section dans `CHANGELOG.md`, envoyer sur `main`. GitHub fabrique le .dmg et publie la Release.
+
+## Charte graphique
+
+Couleurs, typo, logo et bannière : https://claude.ai/artifact/QjnNmKJs4BreDCyW8xUmqH
