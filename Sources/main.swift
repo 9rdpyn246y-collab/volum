@@ -8,8 +8,10 @@ let appName = "Volum"
 // MARK: - Arborescence (à gauche, masquée par défaut) : plans › pièces et meubles
 
 final class PlanNode: NSObject {
-    enum Kind { case plan(Int), room(String), furnitureGroup(Int), furniture(UUID) }
+    enum Kind { case plan(Int), room(String), group(String), element(Selection) }
     let kind: Kind
+    /// Clé stable pour garder les groupes ouverts d'un rechargement à l'autre.
+    var key = ""
     let title: String
     let subtitle: String
     var children: [PlanNode] = []
@@ -76,21 +78,110 @@ final class PlansSidebar: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) non utilisé") }
 
+    private func pointIn(_ p: Pt, _ poly: [Pt]) -> Bool {
+        var inside = false
+        var j = poly.count - 1
+        for i in poly.indices {
+            let a = poly[i], b = poly[j]
+            if (a.y > p.y) != (b.y > p.y), p.x < (b.x - a.x) * (p.y - a.y) / (b.y - a.y) + a.x { inside.toggle() }
+            j = i
+        }
+        return inside
+    }
+
     private func build() {
         roots = editor.project.plans.enumerated().map { (i, plan) in
             let node = PlanNode(.plan(i), plan.name, plan.type.label)
+            node.key = "p\(i)"
             let rooms = Rooms.find(in: plan)
+            // à quelle pièce appartient un point ? (-1 = hors pièce)
+            func roomOf(_ p: Pt) -> Int { rooms.firstIndex { pointIn(p, $0.axis) } ?? -1 }
+            func roomOfWall(_ w: Wall) -> Int {
+                rooms.firstIndex { r in r.axis.contains { $0.dist(w.a) < 1 } && r.axis.contains { $0.dist(w.b) < 1 } } ?? -1
+            }
+            func m(_ v: Double) -> String { String(format: "%.2f m", v / 100).replacingOccurrences(of: ".", with: ",") }
+
+            var buckets: [Int: [String: [PlanNode]]] = [:]
+            func add(_ room: Int, _ group: String, _ n: PlanNode) { buckets[room, default: [:]][group, default: []].append(n) }
+            for (k, w) in plan.walls.enumerated() {
+                add(roomOfWall(w), "Murs", PlanNode(.element(.wall(w.id)), "Mur \(k + 1)", "\(m(w.length)) · \(Int(w.thickness)) cm"))
+            }
+            for it in plan.items {
+                let pos: Pt
+                if let w = plan.wall(it.wallID) {
+                    let side = it.kind.isOpening ? 1.0 : it.side
+                    pos = w.point(at: it.t) + w.normal * (side * (w.thickness / 2 + 5))
+                } else { pos = it.pos }
+                var r = roomOf(pos)
+                if r < 0, it.kind.isOpening, let w = plan.wall(it.wallID) { r = roomOf(w.point(at: it.t) - w.normal * (w.thickness / 2 + 5)) }
+                let group: String
+                switch it.kind {
+                case .door: group = "Portes"
+                case .window: group = "Fenêtres"
+                case .outlet: group = "Prises"
+                case .lightSwitch: group = "Interrupteurs"
+                case .lamp: group = "Lampes"
+                }
+                let sub = it.kind.isOpening ? "\(Int(it.width)) × \(Int(it.height))" : "à \(Int(it.elevation)) cm du sol"
+                add(r, group, PlanNode(.element(.item(it.id)), it.kind.label, sub))
+            }
+            for f in plan.furniture {
+                add(roomOf(f.pos), "Meubles", PlanNode(.element(.furniture(f.id)), f.name, "\(Int(f.width)) × \(Int(f.depth))"))
+            }
+            let order = ["Murs", "Portes", "Fenêtres", "Prises", "Interrupteurs", "Lampes", "Meubles"]
+            func groups(_ room: Int) -> [PlanNode] {
+                order.compactMap { g in
+                    guard let list = buckets[room]?[g], !list.isEmpty else { return nil }
+                    let gn = PlanNode(.group(g), g, "\(list.count)")
+                    gn.key = "p\(i)/r\(room)/\(g)"
+                    gn.children = list
+                    return gn
+                }
+            }
             for (k, r) in rooms.enumerated() {
                 let area = String(format: "%.2f m²", r.area).replacingOccurrences(of: ".", with: ",")
-                node.children.append(PlanNode(.room("\(k)"), rooms.count > 1 ? "Zone \(k + 1)" : "Pièce", area))
+                let rn = PlanNode(.room("\(k)"), rooms.count > 1 ? "Zone \(k + 1)" : "Pièce", area)
+                rn.key = "p\(i)/r\(k)"
+                rn.children = groups(k)
+                node.children.append(rn)
             }
-            if !plan.furniture.isEmpty {
-                let g = PlanNode(.furnitureGroup(i), "Meubles", "\(plan.furniture.count)")
-                g.children = plan.furniture.map { PlanNode(.furniture($0.id), $0.name, "\(Int($0.width)) × \(Int($0.depth))") }
-                node.children.append(g)
+            let outside = groups(-1)
+            if !outside.isEmpty {
+                if rooms.isEmpty {
+                    node.children += outside
+                } else {
+                    let on = PlanNode(.room("hors"), "Hors des pièces", "")
+                    on.key = "p\(i)/r-1"
+                    on.children = outside
+                    node.children.append(on)
+                }
             }
             return node
         }
+    }
+
+    private var expanded = Set<String>()
+    func outlineViewItemDidExpand(_ n: Notification) {
+        if !reloading, let k = (n.userInfo?["NSObject"] as? PlanNode)?.key { expanded.insert(k) }
+    }
+    func outlineViewItemDidCollapse(_ n: Notification) {
+        if !reloading, let k = (n.userInfo?["NSObject"] as? PlanNode)?.key { expanded.remove(k) }
+    }
+
+    private func restoreExpansion(_ nodes: [PlanNode]) {
+        for n in nodes where !n.children.isEmpty {
+            var open = expanded.contains(n.key)
+            if case .room = n.kind { open = open || !expanded.contains("ferme:" + n.key) }
+            if open { outline.expandItem(n); restoreExpansion(n.children) }
+        }
+    }
+
+    private func find(_ sel: Selection, in nodes: [PlanNode]) -> PlanNode? {
+        for n in nodes {
+            if case .element(let s) = n.kind, s == sel { return n }
+            if let f = find(sel, in: n.children) { return f }
+        }
+        return nil
     }
 
     func reload() {
@@ -99,8 +190,18 @@ final class PlansSidebar: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate
         outline.reloadData()
         if let i = editor.currentIndex, roots.indices.contains(i) {
             outline.expandItem(roots[i])
-            let row = outline.row(forItem: roots[i])
-            if row >= 0 { outline.selectRowIndexes([row], byExtendingSelection: false) }
+            restoreExpansion(roots[i].children)
+            var target: PlanNode = roots[i]
+            if let sel = editor.selection, let n = find(sel, in: roots[i].children) {
+                // on ouvre le chemin jusqu'à l'élément choisi sur le plan
+                var chain: [PlanNode] = []
+                var cur: PlanNode? = outline.parent(forItem: n) as? PlanNode
+                while let c = cur { chain.insert(c, at: 0); cur = outline.parent(forItem: c) as? PlanNode }
+                chain.forEach { outline.expandItem($0) }
+                target = n
+            }
+            let row = outline.row(forItem: target)
+            if row >= 0 { outline.selectRowIndexes([row], byExtendingSelection: false); outline.scrollRowToVisible(row) }
         }
         reloading = false
     }
@@ -126,8 +227,22 @@ final class PlansSidebar: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate
             case .exterieur: symbol = "tree"
             }
         case .room: symbol = "square.dashed"
-        case .furnitureGroup: symbol = "sofa"
-        case .furniture: symbol = "cube"
+        case .group(let g):
+            switch g {
+            case "Murs": symbol = "square.split.2x2"
+            case "Portes": symbol = "door.left.hand.closed"
+            case "Fenêtres": symbol = "window.casement"
+            case "Prises": symbol = "powerplug"
+            case "Interrupteurs": symbol = "lightswitch.on"
+            case "Lampes": symbol = "lightbulb"
+            default: symbol = "sofa"
+            }
+        case .element(let e):
+            switch e {
+            case .wall: symbol = "line.diagonal"
+            case .item: symbol = "smallcircle.filled.circle"
+            case .furniture: symbol = "cube"
+            }
         }
         let cell = NSTableCellView()
         let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
@@ -161,7 +276,7 @@ final class PlansSidebar: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate
     func outlineViewSelectionDidChange(_ notification: Notification) {
         guard !reloading, let n = outline.item(atRow: outline.selectedRow) as? PlanNode, let i = planIndex(of: n) else { return }
         if i != editor.currentIndex { editor.currentIndex = i }
-        if case .furniture(let id) = n.kind { editor.selection = .furniture(id) }
+        if case .element(let sel) = n.kind { editor.tool = .select; editor.selection = sel }
     }
 
     private var clickedPlan: Int? {

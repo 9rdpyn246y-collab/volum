@@ -1,5 +1,9 @@
 # Journal des versions
 
+## v1.5.2 — 2026-12-08
+- Ajouté : l'arborescence (⌘L) montre tous les éléments de chaque pièce, rangés par type : murs, portes, fenêtres, prises, interrupteurs, lampes, meubles.
+- Un clic sur un élément le sélectionne sur le plan. Les éléments hors des pièces sont dans « Hors des pièces ».
+
 ## v1.5.1 — 2026-12-08
 - Ajouté : clic sur la cote d'un mur (ex. « 39 cm ») pour taper sa nouvelle longueur, puis Entrée. Les murs accrochés suivent.
 
