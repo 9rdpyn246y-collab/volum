@@ -1,5 +1,13 @@
 # Journal des versions
 
+## v1.8 — 2026-12-08
+- Nouveau : « Mes objets », tes meubles perso. Meubles → Mes objets → « Nouvel objet perso… » : une image (PNG, photo produit) et/ou le lien de la page produit. Claude lit la page et remplit le nom, les dimensions L × P × H, la forme et le prix. Sinon, saisie à la main.
+- En 3D, l'objet prend ses vraies dimensions et sa couleur. Les meubles « boîte » (armoire, étagère, commode, électroménager) portent la photo en façade.
+- Exporter / importer un objet en fichier .volumobjet.
+- Nouveau format de projet .volum (Fichier → Enregistrer le projet en fichier .volum…, ⇧⌘S) : plans, photos et objets perso embarqués. Double-clic sur un .volum pour l'ouvrir.
+- Objet perso manquant à l'ouverture : mode dégradé (boîte grise aux bonnes dimensions) + liste de ce qui manque. Importer le .volumobjet le relie.
+- Vraies couleurs : Plan → « Reprendre les vraies couleurs (photos)… ». Claude relève la couleur des murs, le type et la couleur du sol et la couleur des meubles. Proposé aussi après l'import d'un scan. Le plan depuis des photos reprend les vraies couleurs directement.
+
 ## v1.7 — 2026-12-08
 - Nouveau : plan depuis un scan iPhone. Menu Plan → « Nouveau plan depuis un scan iPhone (USDZ)… ».
 - Lit les fichiers USDZ faits avec RoomPlan d'Apple (par exemple 3D Scanner App en mode RoomPlan) : murs avec leurs vraies longueurs et hauteurs, portes, fenêtres, ouvertures et meubles (lit, armoire, canapé, table, chaise, WC, baignoire…).

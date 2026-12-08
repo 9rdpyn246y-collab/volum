@@ -3,16 +3,17 @@
 Chaque version arrive par la mise à jour automatique.
 
 ## En cours
-- [ ] v1.8 — Visite 3D à la première personne ; rendu plus réaliste (ombres, lumière selon l'heure).
-- [ ] v1.9 — Export PDF du plan coté ; versions du plan (avant / après travaux) ; règle, alignements et angles à 90°.
-- [ ] v1.10 — Plan électrique : circuits, lien interrupteurs ↔ lampes.
-- [ ] v1.11 — Plusieurs étages, escaliers, toit.
+- [ ] v1.9 — Visite 3D à la première personne ; rendu plus réaliste (ombres, lumière selon l'heure).
+- [ ] v1.10 — Export PDF du plan coté ; versions du plan (avant / après travaux) ; règle, alignements et angles à 90°.
+- [ ] v1.11 — Plan électrique : circuits, lien interrupteurs ↔ lampes.
+- [ ] v1.12 — Plusieurs étages, escaliers, toit.
 - [ ] Photos de la pièce : textures réalistes tirées des photos dans la 3D.
 
 ## Écarté
 - Liste de courses / devis (choix de Marc, 2026-12-08).
 
 ## Fait
+- [x] Mes objets (image + lien produit), .volumobjet, projet .volum avec mode dégradé, vraies couleurs depuis photos (v1.8)
 - [x] Plan depuis un scan iPhone (USDZ RoomPlan, ex. 3D Scanner App) (v1.7)
 - [x] Plan depuis des photos (pièce ou plan papier) avec Claude, mesure de référence pour l'échelle (v1.6)
 - [x] Look clair façon SketchUp, menus du Mac, cotes masquables, correctif plantage lampe (v1.5.3 à v1.5.8)
