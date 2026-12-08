@@ -3,16 +3,18 @@
 Chaque version arrive par la mise à jour automatique.
 
 ## En cours
-- [ ] v1.9 — Visite 3D à la première personne ; rendu plus réaliste (ombres, lumière selon l'heure).
-- [ ] v1.10 — Export PDF du plan coté ; versions du plan (avant / après travaux) ; règle, alignements et angles à 90°.
-- [ ] v1.11 — Plan électrique : circuits, lien interrupteurs ↔ lampes.
-- [ ] v1.12 — Plusieurs étages, escaliers, toit.
+- [ ] **PRIORITÉ (v1.10)** — Normes de dessin des plans : symboles et placements selon la NF C 15-100 (prises, interrupteurs, points lumineux, hauteurs, nombre minimum par pièce, volumes de la salle de bain), vérification du plan avec alertes, pour que la 3D soit juste. Ajouter les spots (encastrés) comme type de lampe.
+- [ ] v1.11 — Visite 3D à la première personne ; rendu plus réaliste (ombres, lumière selon l'heure).
+- [ ] v1.12 — Versions du plan (avant / après travaux) ; règle, alignements et angles à 90°.
+- [ ] v1.13 — Plan électrique : circuits, lien interrupteurs ↔ lampes.
+- [ ] v1.14 — Plusieurs étages, escaliers, toit.
 - [ ] Photos de la pièce : textures réalistes tirées des photos dans la 3D.
 
 ## Écarté
 - Liste de courses / devis (choix de Marc, 2026-12-08).
 
 ## Fait
+- [x] Export PDF avec choix du contenu ; import du zip « All Data » (toutes les pièces) ; scans maillage (v1.8.1 à v1.9)
 - [x] Mes objets (image + lien produit), .volumobjet, projet .volum avec mode dégradé, vraies couleurs depuis photos (v1.8)
 - [x] Plan depuis un scan iPhone (USDZ RoomPlan, ex. 3D Scanner App) (v1.7)
 - [x] Plan depuis des photos (pièce ou plan papier) avec Claude, mesure de référence pour l'échelle (v1.6)

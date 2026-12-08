@@ -1,5 +1,10 @@
 # Journal des versions
 
+## v1.9 — 2026-12-08
+- Nouveau : export PDF (Fichier → Exporter en PDF…, ⌘P). On coche ce qui apparaît : cotes, surfaces, portes et fenêtres, couleur des sols, meubles et leurs noms, prises, interrupteurs, lampes, quadrillage. Le plan ouvert ou tous les plans (une page chacun), en A4 ou A3, avec cartouche et légende.
+- Retiré du menu Fichier : import et export des plans en .json (remplacés par le format .volum et le PDF).
+- Nouveau : import du zip « All Data » de 3D Scanner App. Volum lit le relevé RoomPlan complet (roomplan/room.json) : toutes les pièces du scan (ex. chambre + salle de bain), portes, fenêtres, ouvertures et meubles, avec leurs vraies dimensions, plan remis droit.
+
 ## v1.8.3 — 2026-12-08
 - Nouveau : écran d'accueil après l'intro. En haut, les grands carrés pour commencer un plan (une pièce, maison, extérieur, depuis des photos). En dessous, tes projets récents en grands carrés, avec un mini aperçu du plan, le nombre de plans et la date de modification. Un clic ouvre le projet.
 - Depuis l'accueil, un nouveau plan crée un nouveau projet (nommé comme le plan). Si tu annules, rien n'est créé.
