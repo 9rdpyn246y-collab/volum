@@ -573,7 +573,7 @@ final class PlanCanvas: NSView {
 
     private func format(_ cm: Double) -> String {
         let v = (cm * 10).rounded() / 10
-        return v == v.rounded() ? "\(Int(v)) cm" : String(format: "%.1f cm", v)
+        return v == v.rounded() ? "\(safeInt(v)) cm" : String(format: "%.1f cm", v)
     }
 
     private func drawScaleBar() {

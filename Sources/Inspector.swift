@@ -19,7 +19,7 @@ final class NumberField: NSTextField, NSTextFieldDelegate {
     }
     static func text(_ v: Double) -> String {
         let r = (v * 10).rounded() / 10
-        return r == r.rounded() ? String(Int(r)) : String(format: "%.1f", r)
+        return r == r.rounded() ? String(safeInt(r)) : String(format: "%.1f", r)
     }
     @objc func commit() {
         let s = stringValue.replacingOccurrences(of: ",", with: ".").trimmingCharacters(in: .whitespaces)

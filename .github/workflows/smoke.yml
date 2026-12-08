@@ -1,0 +1,25 @@
+name: Test anti-plantage
+on:
+  push:
+    branches: ['smoke/**']
+  workflow_dispatch:
+jobs:
+  smoke:
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Construire
+        run: bash scripts/build-app.sh build
+      - name: Lancer le test automatique
+        run: |
+          set +e
+          VOLUM_SMOKE=1 "build/Volum.app/Contents/MacOS/Volum" > smoke.log 2>&1 &
+          PID=$!
+          for i in $(seq 1 120); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+          kill -0 $PID 2>/dev/null && { echo "toujours en cours, on arrête"; kill $PID; }
+          wait $PID; CODE=$?
+          cat smoke.log
+          echo "code de sortie : $CODE"
+          sleep 5
+          for f in $(ls -t ~/Library/Logs/DiagnosticReports/Volum* 2>/dev/null | head -1); do echo "=== $f"; head -c 20000 "$f"; done
+          grep -q "SMOKE OK" smoke.log

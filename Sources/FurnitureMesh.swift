@@ -46,7 +46,7 @@ enum FurnitureMesh {
             }
         case .cabinet, .nightstand:
             box(0, 0, 0, W, H, D, main, round: 0.5)
-            let doors = max(1, Int((W / 50).rounded()))
+            let doors = max(1, safeInt((W / 50).rounded()))
             for k in 0..<doors {
                 let x = -W / 2 + W / Double(doors) * (Double(k) + 0.5)
                 box(x, 0.5, D / 2, W / Double(doors) - 1, H - 1, 0.6, main)
@@ -61,7 +61,7 @@ enum FurnitureMesh {
             box(-W / 2 + 1, 0, 0, 2, H, D, main)
             box(W / 2 - 1, 0, 0, 2, H, D, main)
             box(0, 0, -D / 2 + 0.5, W, H, 1, main)
-            let n = max(2, Int(H / 38))
+            let n = max(2, safeInt(H / 38))
             for k in 0...n { box(0, Double(k) * (H - 2) / Double(n), 0, W - 4, 2, D - 1, main) }
         case .table, .desk:
             box(0, H - 3, 0, W, 3, D, main, round: 0.5)
@@ -75,7 +75,7 @@ enum FurnitureMesh {
             box(0, 42, -D / 2 + 10, W, H - 42, 20, fabric, round: 6)                       // dossier
             box(-W / 2 + 7, 42, 0, 14, 20, D, fabric, round: 5)                              // accoudoirs
             box(W / 2 - 7, 42, 0, 14, 20, D, fabric, round: 5)
-            let seats = f.shape == .sofa ? max(2, Int((W - 28) / 65)) : 1
+            let seats = f.shape == .sofa ? max(2, safeInt((W - 28) / 65)) : 1
             let sw = (W - 28) / Double(seats)
             for k in 0..<seats {
                 box(-W / 2 + 14 + sw * (Double(k) + 0.5), 42, 8, sw - 2, 10, D - 28, fabric, round: 4)

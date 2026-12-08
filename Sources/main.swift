@@ -7,6 +7,9 @@ let appName = "Volum"
 
 // MARK: - Arborescence (à gauche, masquée par défaut) : plans › pièces et meubles
 
+/// Int sans risque de plantage (valeur infinie ou NaN = 0).
+func safeInt(_ v: Double) -> Int { v.isFinite && abs(v) < 1e9 ? Int(v) : 0 }
+
 final class PlanNode: NSObject {
     enum Kind { case plan(Int), room(String), group(String), element(Selection) }
     let kind: Kind
@@ -15,6 +18,7 @@ final class PlanNode: NSObject {
     let title: String
     let subtitle: String
     var children: [PlanNode] = []
+    var symbol = ""
     init(_ kind: Kind, _ title: String, _ subtitle: String = "") { self.kind = kind; self.title = title; self.subtitle = subtitle }
 }
 
@@ -92,6 +96,11 @@ final class PlansSidebar: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate
     private func build() {
         roots = editor.project.plans.enumerated().map { (i, plan) in
             let node = PlanNode(.plan(i), plan.name, plan.type.label)
+            switch plan.type {
+            case .piece: node.symbol = "bed.double"
+            case .maison: node.symbol = "house"
+            case .exterieur: node.symbol = "tree"
+            }
             node.key = "p\(i)"
             let rooms = Rooms.find(in: plan)
             // à quelle pièce appartient un point ? (-1 = hors pièce)
@@ -104,7 +113,7 @@ final class PlansSidebar: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate
             var buckets: [Int: [String: [PlanNode]]] = [:]
             func add(_ room: Int, _ group: String, _ n: PlanNode) { buckets[room, default: [:]][group, default: []].append(n) }
             for (k, w) in plan.walls.enumerated() {
-                add(roomOfWall(w), "Murs", PlanNode(.element(.wall(w.id)), "Mur \(k + 1)", "\(m(w.length)) · \(Int(w.thickness)) cm"))
+                add(roomOfWall(w), "Murs", PlanNode(.element(.wall(w.id)), "Mur \(k + 1)", "\(m(w.length)) · \(safeInt(w.thickness)) cm"))
             }
             for it in plan.items {
                 let pos: Pt
@@ -122,11 +131,11 @@ final class PlansSidebar: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate
                 case .lightSwitch: group = "Interrupteurs"
                 case .lamp: group = "Lampes"
                 }
-                let sub = it.kind.isOpening ? "\(Int(it.width)) × \(Int(it.height))" : "à \(Int(it.elevation)) cm du sol"
+                let sub = it.kind.isOpening ? "\(safeInt(it.width)) × \(safeInt(it.height))" : "à \(safeInt(it.elevation)) cm du sol"
                 add(r, group, PlanNode(.element(.item(it.id)), it.kind.label, sub))
             }
             for f in plan.furniture {
-                add(roomOf(f.pos), "Meubles", PlanNode(.element(.furniture(f.id)), f.name, "\(Int(f.width)) × \(Int(f.depth))"))
+                add(roomOf(f.pos), "Meubles", PlanNode(.element(.furniture(f.id)), f.name, "\(safeInt(f.width)) × \(safeInt(f.depth))"))
             }
             let order = ["Murs", "Portes", "Fenêtres", "Prises", "Interrupteurs", "Lampes", "Meubles"]
             func groups(_ room: Int) -> [PlanNode] {
@@ -220,12 +229,7 @@ final class PlansSidebar: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate
         guard let n = item as? PlanNode else { return nil }
         let symbol: String
         switch n.kind {
-        case .plan(let i):
-            switch editor.project.plans[i].type {
-            case .piece: symbol = "bed.double"
-            case .maison: symbol = "house"
-            case .exterieur: symbol = "tree"
-            }
+        case .plan: symbol = n.symbol.isEmpty ? "doc" : n.symbol
         case .room: symbol = "square.dashed"
         case .group(let g):
             switch g {
@@ -274,7 +278,8 @@ final class PlansSidebar: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate
     }
 
     func outlineViewSelectionDidChange(_ notification: Notification) {
-        guard !reloading, let n = outline.item(atRow: outline.selectedRow) as? PlanNode, let i = planIndex(of: n) else { return }
+        guard !reloading, outline.selectedRow >= 0, let n = outline.item(atRow: outline.selectedRow) as? PlanNode,
+              let i = planIndex(of: n), editor.project.plans.indices.contains(i) else { return }
         if i != editor.currentIndex { editor.currentIndex = i }
         if case .element(let sel) = n.kind { editor.tool = .select; editor.selection = sel }
     }
@@ -856,8 +861,67 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         MarcIntro.play(in: main.root, appName: "\(appName)  ·  v\(currentVersion)") { [weak self] in
             self?.main.setChromeVisible(true)
         }
+        if ProcessInfo.processInfo.environment["VOLUM_SMOKE"] != nil { runSmokeTest(); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + MarcIntro.duration + 1) { MarcUpdater.check(userInitiated: false) }
         NSApp.activate(ignoringOtherApps: true)
+    }
+
+    /// Test automatique (seulement sur le serveur de compilation) : on clique partout pour vérifier que rien ne plante.
+    func runSmokeTest() {
+        let ed = Editor.shared
+        var steps: [(String, () -> Void)] = []
+        func step(_ name: String, _ f: @escaping () -> Void) { steps.append((name, f)) }
+        step("intro") { self.main.setChromeVisible(true) }
+        step("arborescence") { self.main.toggleSidebar() }
+        step("nouveau projet") { ed.newProject(named: "Test auto") }
+        step("plan rectangle") { ed.addPlan(type: .piece, name: "Chambre", shape: .rectangle, width: 350, depth: 300, height: 250, extras: true) }
+        step("plan en L") { ed.addPlan(type: .maison, name: "Maison", shape: .lShape, width: 800, depth: 600, height: 250, extras: true) }
+        step("plan libre") { ed.addPlan(type: .exterieur, name: "Jardin", shape: .free, width: nil, depth: nil, height: nil, extras: false) }
+        step("plan 0") { ed.currentIndex = 0 }
+        for m in Catalog.models { step("meuble \(m.id)") { ed.addFurniture(m) } }
+        step("sélections") {
+            guard let p = ed.plan else { return }
+            for w in p.walls { ed.selection = .wall(w.id); self.main.inspector.reload(); self.main.canvas.display() }
+            for i in p.items { ed.selection = .item(i.id); self.main.inspector.reload(); self.main.canvas.display() }
+            for f in p.furniture { ed.selection = .furniture(f.id); self.main.inspector.reload(); self.main.canvas.display() }
+        }
+        step("arbo après sélection") { self.main.sidebar.reload() }
+        step("longueur mur") { if let w = ed.plan?.walls.first { ed.setWallLength(w.id, 500) } }
+        step("longueur mur 2") { if let w = ed.plan?.walls.first { ed.setWallLength(w.id, 2) } }
+        step("outils") { for t in Tool.allCases { ed.tool = t; self.main.canvas.display() }; ed.tool = .select }
+        step("menus") {
+            for m in NSApp.mainMenu?.items.compactMap(\.submenu) ?? [] {
+                self.menuNeedsUpdate(m)
+                for it in m.items { if let sub = it.submenu { self.menuNeedsUpdate(sub) } }
+            }
+        }
+        step("3D") { self.main.set3D(true) }
+        step("3D sélection") { ed.selection = nil; self.main.rebuild3D() }
+        step("2D") { self.main.set3D(false) }
+        step("Claude") { self.main.toggleClaude() }
+        step("Claude off") { self.main.toggleClaude() }
+        step("plan 1") { ed.currentIndex = 1 }
+        step("plan 2") { ed.currentIndex = 2 }
+        step("dupliquer/tourner") { ed.selection = ed.plan?.furniture.first.map { .furniture($0.id) }; ed.duplicateSelection(); ed.rotateSelection() }
+        step("supprimer sélection") { ed.deleteSelection() }
+        step("supprimer plan") { ed.removePlan(at: 2) }
+        step("annuler") { ed.undo() }
+        step("rétablir") { ed.redo() }
+        step("supprimer tous les plans") { while !ed.project.plans.isEmpty { ed.removePlan(at: 0) } }
+        step("annuler tout") { for _ in 0..<5 { ed.undo() } }
+        step("autre projet") { if let d = Store.listProjects().first(where: { $0.lastPathComponent != "Test auto" }) { ed.openProject(d) } }
+        step("retour projet") { if let d = Store.listProjects().first(where: { $0.lastPathComponent == "Test auto" }) { ed.openProject(d) } }
+        step("arbo off") { self.main.toggleSidebar() }
+        var k = 0
+        func next() {
+            guard k < steps.count else { print("SMOKE OK"); fflush(stdout); exit(0) }
+            let (name, f) = steps[k]; k += 1
+            print("SMOKE étape : \(name)"); fflush(stdout)
+            f()
+            self.main.canvas.display()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { next() }
+        }
+        DispatchQueue.main.asyncAfter(deadline: .now() + MarcIntro.duration + 0.8) { next() }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
