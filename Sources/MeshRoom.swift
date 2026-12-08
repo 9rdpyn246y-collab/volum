@@ -302,4 +302,47 @@ enum MeshRoom {
             return p1 + r * t
         }
     }
+
+    /// Test : pièce en L 5 × 4 m (coin 2 × 1,5 m en moins), 2,60 m, tournée de 20°, une porte de 80 cm, un lit 140 × 200.
+    static func selfTest() -> Plan? {
+        var pts: [SIMD3<Double>] = []
+        let ang: Double = 20.0 * Double.pi / 180
+        let c: Double = cos(ang), s: Double = sin(ang)
+        func add(_ x: Double, _ y: Double, _ z: Double) {
+            let wx: Double = x * c - z * s + 3
+            let wz: Double = x * s + z * c - 2
+            pts.append(SIMD3<Double>(wx, y - 1.4, wz))
+        }
+        let corners: [Pt] = [Pt(x: 0, y: 0), Pt(x: 5, y: 0), Pt(x: 5, y: 2.5), Pt(x: 3, y: 2.5), Pt(x: 3, y: 4), Pt(x: 0, y: 4)]
+        for k in corners.indices {
+            let p0 = corners[k], p1 = corners[(k + 1) % corners.count]
+            let L: Double = p0.dist(p1)
+            for t in stride(from: 0.0, through: L, by: 0.05) {
+                let q = p0 + (p1 - p0) * (t / L)
+                for y in stride(from: 0.0, through: 2.6, by: 0.07) {
+                    let isDoor: Bool = k == 4 && t > 1.0 && t < 1.8 && y < 2.04
+                    if !isDoor { add(q.x, y, q.y) }
+                }
+            }
+        }
+        for x in stride(from: 0.0, through: 5.0, by: 0.05) {
+            for z in stride(from: 0.0, through: 4.0, by: 0.05) { add(x, 0, z); add(x, 2.6, z) }
+        }
+        for x in stride(from: 1.0, through: 2.4, by: 0.05) {
+            for z in stride(from: 0.5, through: 2.5, by: 0.05) { add(x, 0.55, z) }
+            for y in stride(from: 0.0, through: 0.55, by: 0.05) { add(x, y, 0.5); add(x, y, 2.5) }
+        }
+        let (plan, msg) = build(pts, name: "Maillage test", type: .piece)
+        print("SMOKE maillage : \(msg)")
+        guard let p = plan else { return nil }
+        let walls: String = p.walls.map { String(format: "%.0f", $0.length) }.joined(separator: ", ")
+        let doors: String = p.items.filter { $0.kind == .door }.map { String(format: "%.0f", $0.width) }.joined(separator: ", ")
+        let furn: String = p.furniture.map { "\($0.model) \(safeInt($0.width))x\(safeInt($0.depth))" }.joined(separator: ", ")
+        print("SMOKE maillage murs : \(walls) · portes : \(doors) · meubles : \(furn)")
+        let expected: [Double] = [500, 250, 200, 150, 300, 400]
+        let wallsOK: Bool = p.walls.count == 6 && p.walls.allSatisfy { w in expected.contains { abs(w.length - $0) < 12 } }
+        let doorOK: Bool = p.items.contains { $0.kind == .door }
+        let bedOK: Bool = p.furniture.contains { $0.model == "lit-140" }
+        return wallsOK && doorOK && bedOK ? p : nil
+    }
 }

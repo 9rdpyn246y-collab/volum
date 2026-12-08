@@ -987,42 +987,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             Library.remove("perso-test0001")
         }
         step("scan maillage (sans noms, tourné de 20°)") {
-            // pièce en L 5 × 4 m (coin 2 × 1,5 m en moins), 2,60 m, une porte de 80 cm, un lit 140 × 200
-            var pts: [SIMD3<Double>] = []
-            let a = 20.0 * .pi / 180, c = cos(a), s = sin(a)
-            func add(_ x: Double, _ y: Double, _ z: Double) { pts.append(SIMD3(x * c - z * s + 3, y - 1.4, x * s + z * c - 2)) }
-            let corners: [(Double, Double)] = [(0, 0), (5, 0), (5, 2.5), (3, 2.5), (3, 4), (0, 4)]
-            for k in corners.indices {
-                let (x0, z0) = corners[k], (x1, z1) = corners[(k + 1) % corners.count]
-                let L = hypot(x1 - x0, z1 - z0)
-                var t = 0.0
-                while t <= L {
-                    var y = 0.0
-                    while y <= 2.6 {
-                        let isDoor = k == 4 && t > 1.0 && t < 1.8 && y < 2.04
-                        if !isDoor { add(x0 + (x1 - x0) * t / L, y, z0 + (z1 - z0) * t / L) }
-                        y += 0.07
-                    }
-                    t += 0.05
-                }
-            }
-            var x = 0.0
-            while x <= 5 { var z = 0.0; while z <= 4 { add(x, 0, z); add(x, 2.6, z); z += 0.05 }; x += 0.05 }
-            x = 1.0
-            while x <= 2.4 { var z = 0.5; while z <= 2.5 { add(x, 0.55, z); z += 0.05 }; x += 0.05 }
-            for y in stride(from: 0.0, through: 0.55, by: 0.05) { for xx in stride(from: 1.0, through: 2.4, by: 0.05) { add(xx, y, 0.5); add(xx, y, 2.5) } }
-            let (plan, msg) = MeshRoom.build(pts, name: "Maillage test", type: .piece)
-            print("SMOKE maillage : \(msg)")
-            if let p = plan {
-                print("SMOKE maillage murs : " + p.walls.map { String(format: "%.0f", $0.length) }.joined(separator: ", ")
-                      + " · portes : " + p.items.filter { $0.kind == .door }.map { String(format: "%.0f", $0.width) }.joined(separator: ", ")
-                      + " · meubles : " + p.furniture.map { "\($0.model) \(safeInt($0.width))×\(safeInt($0.depth))" }.joined(separator: ", ")
-                      + " · surface : " + Rooms.find(in: p).map { String(format: "%.2f", $0.area) }.joined(separator: ", "))
-            }
-            guard let p = plan, p.walls.count == 6, p.walls.allSatisfy({ w in [500, 250, 200, 150, 300, 400].contains { abs(w.length - $0) < 12 } }),
-                  p.items.contains(where: { $0.kind == .door }), p.furniture.contains(where: { $0.model == "lit-140" }) else {
-                print("SMOKE ÉCHEC maillage"); exit(10)
-            }
+            guard let p = MeshRoom.selfTest() else { print("SMOKE ÉCHEC maillage"); exit(10) }
             ed.editProject { $0.plans.append(p) }
             ed.currentIndex = ed.project.plans.count - 1
         }
