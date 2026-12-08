@@ -1,5 +1,9 @@
 # Journal des versions
 
+## v1.0.2 — 2026-12-08
+- Corrigé : plus de grande barre noire en haut. Les outils et le choix Plan 2D / Vue 3D sont intégrés dans la barre de la fenêtre.
+- Corrigé : sur l'accueil, les icônes et les textes des cartes sont bien centrés ; la carte s'éclaire au survol.
+
 ## v1.0.1 — 2026-12-08
 - Corrigé : la compilation échouait sur les Mac dont les outils Apple ne savent plus fabriquer la version Intel. On garde alors la version Apple (M1…).
 - macOS 13 (Ventura) minimum.

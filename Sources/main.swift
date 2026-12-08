@@ -138,6 +138,59 @@ final class PlansSidebar: NSView, NSTableViewDataSource, NSTableViewDelegate, NS
 
 // MARK: - Écran d'accueil : choisir le type de plan
 
+/// Une carte cliquable : icône au centre, titre et sous-titre centrés dessous.
+final class ChoiceCard: NSView {
+    private let action: () -> Void
+    private var hovering = false { didSet { updateLook() } }
+
+    init(symbol: String, title: String, subtitle: String, action: @escaping () -> Void) {
+        self.action = action
+        super.init(frame: .zero)
+        wantsLayer = true
+        layer?.cornerRadius = 14
+        layer?.borderWidth = 1
+        translatesAutoresizingMaskIntoConstraints = false
+        widthAnchor.constraint(equalToConstant: 200).isActive = true
+        heightAnchor.constraint(equalToConstant: 200).isActive = true
+
+        let cfg = NSImage.SymbolConfiguration(pointSize: 44, weight: .light)
+        let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: title)?.withSymbolConfiguration(cfg) ?? NSImage())
+        icon.contentTintColor = Palette.accentLight
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.heightAnchor.constraint(equalToConstant: 60).isActive = true
+        let t = NSTextField(labelWithString: title)
+        t.font = .systemFont(ofSize: 15, weight: .semibold); t.textColor = .white; t.alignment = .center
+        let st = NSTextField(labelWithString: subtitle)
+        st.font = .systemFont(ofSize: 12); st.textColor = Palette.dim; st.alignment = .center
+        let v = NSStackView(views: [icon, t, st])
+        v.orientation = .vertical
+        v.alignment = .centerX
+        v.spacing = 6
+        v.setCustomSpacing(16, after: icon)
+        v.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(v)
+        NSLayoutConstraint.activate([v.centerXAnchor.constraint(equalTo: centerXAnchor), v.centerYAnchor.constraint(equalTo: centerYAnchor),
+                                     v.widthAnchor.constraint(lessThanOrEqualTo: widthAnchor, constant: -20)])
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil))
+        updateLook()
+    }
+    required init?(coder: NSCoder) { fatalError("init(coder:) non utilisé") }
+
+    private func updateLook() {
+        layer?.backgroundColor = (hovering ? Palette.accent.withAlphaComponent(0.18) : Palette.panel).cgColor
+        layer?.borderColor = Palette.accent.withAlphaComponent(hovering ? 1 : 0.5).cgColor
+    }
+    override func mouseEntered(with event: NSEvent) { hovering = true }
+    override func mouseExited(with event: NSEvent) { hovering = false }
+    override func mouseDown(with event: NSEvent) { layer?.opacity = 0.8 }
+    override func mouseUp(with event: NSEvent) {
+        layer?.opacity = 1
+        if bounds.contains(convert(event.locationInWindow, from: nil)) { action() }
+    }
+    override var mouseDownCanMoveWindow: Bool { false }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .pointingHand) }
+}
+
 final class WelcomeView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -158,24 +211,11 @@ final class WelcomeView: NSView {
             (.exterieur, "tree", "Extérieur\njardin, terrasse, clôtures"),
         ]
         for (type, symbol, text) in choices {
-            let b = ActionButton("", symbol: nil) { Editor.shared.addPlan(type: type) }
-            b.isBordered = false
-            b.wantsLayer = true
-            b.layer?.backgroundColor = Palette.panel.cgColor
-            b.layer?.cornerRadius = 14
-            b.layer?.borderWidth = 1
-            b.layer?.borderColor = Palette.accent.withAlphaComponent(0.5).cgColor
-            let cfg = NSImage.SymbolConfiguration(pointSize: 40, weight: .light)
-            b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: nil)?.withSymbolConfiguration(cfg)
-            b.contentTintColor = Palette.accentLight
-            b.imagePosition = .imageAbove
-            let para = NSMutableParagraphStyle(); para.alignment = .center
-            b.attributedTitle = NSAttributedString(string: "\n" + text, attributes: [
-                .foregroundColor: NSColor.white, .font: NSFont.systemFont(ofSize: 14, weight: .semibold), .paragraphStyle: para])
-            b.translatesAutoresizingMaskIntoConstraints = false
-            b.widthAnchor.constraint(equalToConstant: 190).isActive = true
-            b.heightAnchor.constraint(equalToConstant: 190).isActive = true
-            cards.addArrangedSubview(b)
+            let lines = text.components(separatedBy: "\n")
+            let card = ChoiceCard(symbol: symbol, title: lines[0], subtitle: lines.count > 1 ? lines[1] : "") {
+                Editor.shared.addPlan(type: type)
+            }
+            cards.addArrangedSubview(card)
         }
 
         let v = NSStackView(views: [title, sub, cards])
@@ -196,7 +236,7 @@ final class VolumSCNView: SCNView {
     override var mouseDownCanMoveWindow: Bool { false }
 }
 
-final class MainController: NSObject {
+final class MainController: NSObject, NSToolbarDelegate {
     let editor = Editor.shared
     let root = NSView()
     let sidebar = PlansSidebar()
@@ -209,6 +249,7 @@ final class MainController: NSObject {
     let modePicker = NSSegmentedControl(labels: ["Plan 2D", "Vue 3D"], trackingMode: .selectOne, target: nil, action: nil)
     var showing3D = false
     var scenePlanID: UUID?
+    lazy var fitButton = ActionButton("", symbol: "scope") { [weak self] in self?.fit() }
 
     override init() {
         super.init()
@@ -228,12 +269,8 @@ final class MainController: NSObject {
         modePicker.selectedSegment = 0
         modePicker.target = self
         modePicker.action = #selector(modeChanged)
-        let fitButton = ActionButton("", symbol: "arrow.up.left.and.down.right.magnifyingglass") { [weak self] in self?.fit() }
-        fitButton.toolTip = "Recentrer"
-        let bar = NSStackView(views: [toolPicker, NSView(), fitButton, modePicker])
-        bar.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
-        bar.wantsLayer = true
-        bar.layer?.backgroundColor = Palette.panel.cgColor
+        fitButton.toolTip = "Recentrer (⌘0)"
+        fitButton.bezelStyle = .texturedRounded
 
         scnView.allowsCameraControl = true
         scnView.autoenablesDefaultLighting = false
@@ -241,7 +278,7 @@ final class MainController: NSObject {
         scnView.defaultCameraController.interactionMode = .orbitTurntable
         scnView.backgroundColor = Palette.sheet
 
-        for v in [sidebar, bar, center, inspector] { v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v) }
+        for v in [sidebar, center, inspector] { v.translatesAutoresizingMaskIntoConstraints = false; root.addSubview(v) }
         for v in [canvas, scnView, welcome] {
             v.translatesAutoresizingMaskIntoConstraints = false
             center.addSubview(v)
@@ -255,10 +292,7 @@ final class MainController: NSObject {
             sidebar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
             sidebar.leadingAnchor.constraint(equalTo: root.leadingAnchor),
             sidebar.widthAnchor.constraint(equalToConstant: 200),
-            bar.topAnchor.constraint(equalTo: root.topAnchor),
-            bar.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: 1),
-            bar.trailingAnchor.constraint(equalTo: inspector.leadingAnchor, constant: -1),
-            center.topAnchor.constraint(equalTo: bar.bottomAnchor, constant: 1),
+            center.topAnchor.constraint(equalTo: root.topAnchor),
             center.leadingAnchor.constraint(equalTo: sidebar.trailingAnchor, constant: 1),
             center.trailingAnchor.constraint(equalTo: inspector.leadingAnchor, constant: -1),
             center.bottomAnchor.constraint(equalTo: root.bottomAnchor),
@@ -282,6 +316,35 @@ final class MainController: NSObject {
         }
         NotificationCenter.default.addObserver(forName: .volumFit, object: nil, queue: .main) { [weak self] _ in self?.fit() }
         refreshVisibility()
+    }
+
+    // MARK: barre du haut de la fenêtre (outils intégrés à la barre de titre)
+
+    static let toolsID = NSToolbarItem.Identifier("outils")
+    static let fitID = NSToolbarItem.Identifier("recentrer")
+    static let modeID = NSToolbarItem.Identifier("mode")
+
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        [.flexibleSpace, MainController.toolsID, .flexibleSpace, MainController.fitID, MainController.modeID]
+    }
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        toolbarDefaultItemIdentifiers(toolbar)
+    }
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        let item = NSToolbarItem(itemIdentifier: id)
+        switch id {
+        case MainController.toolsID: item.view = toolPicker; item.label = "Outils"
+        case MainController.fitID: item.view = fitButton; item.label = "Recentrer"
+        case MainController.modeID: item.view = modePicker; item.label = "Vue"
+        default: return nil
+        }
+        return item
+    }
+
+    /// Cache les commandes de la barre du haut pendant l'intro (tout reste noir).
+    func setChromeVisible(_ visible: Bool) {
+        for v in [toolPicker, fitButton, modePicker] as [NSView] { v.isHidden = !visible }
+        root.window?.backgroundColor = visible ? Palette.panel : .black
     }
 
     func refreshVisibility() {
@@ -343,11 +406,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.title = appName
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.backgroundColor = .black
+        window.backgroundColor = Palette.panel
         window.appearance = NSAppearance(named: .darkAqua)
-        window.minSize = NSSize(width: 960, height: 600)
+        window.minSize = NSSize(width: 1100, height: 640)
         // barre d'outils vide : permet de déplacer la fenêtre en la tirant par le haut
         let toolbar = NSToolbar(identifier: "VolumToolbar")
+        toolbar.delegate = main
+        toolbar.displayMode = .iconOnly
+        toolbar.allowsUserCustomization = false
         toolbar.showsBaselineSeparator = false
         window.toolbar = toolbar
         window.toolbarStyle = .unified
@@ -358,7 +424,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(main.canvas)
 
-        MarcIntro.play(in: main.root, appName: "\(appName)  ·  v\(currentVersion)")
+        main.setChromeVisible(false)
+        MarcIntro.play(in: main.root, appName: "\(appName)  ·  v\(currentVersion)") { [weak self] in
+            self?.main.setChromeVisible(true)
+        }
         DispatchQueue.main.asyncAfter(deadline: .now() + MarcIntro.duration + 1) { MarcUpdater.check(userInitiated: false) }
         NSApp.activate(ignoringOtherApps: true)
     }
