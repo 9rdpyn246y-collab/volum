@@ -30,3 +30,9 @@ jobs:
           name: pdf-test
           path: volum-test.pdf
           if-no-files-found: ignore
+      - name: Aperçu du PDF (page 1)
+        if: always()
+        run: |
+          [ -f volum-test.pdf ] || exit 0
+          sips -s format png volum-test.pdf --out page1.png >/dev/null && sips -Z 900 page1.png >/dev/null
+          echo "PNGB64START"; base64 -i page1.png | tr -d '\n'; echo; echo "PNGB64END"
