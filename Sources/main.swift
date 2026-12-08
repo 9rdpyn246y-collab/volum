@@ -443,14 +443,8 @@ final class MainController: NSObject, NSToolbarDelegate {
     let modePicker = NSSegmentedControl(labels: ["Plan 2D", "Vue 3D"], trackingMode: .selectOne, target: nil, action: nil)
     var showing3D = false
     var scenePlanID: UUID?
-    let furniturePicker = NSSegmentedControl()
+    static let furnitureSegment = Tool.allCases.count
     lazy var furnitureMenu = MainController.furnitureMenu(target: self, action: #selector(addFurniture(_:)))
-    lazy var toolsBox: NSStackView = {
-        let s = NSStackView(views: [toolPicker, furniturePicker])
-        s.orientation = .horizontal
-        s.spacing = 6
-        return s
-    }()
     lazy var fitButton = ActionButton("", symbol: "scope") { [weak self] in self?.fit() }
 
     override init() {
@@ -459,7 +453,7 @@ final class MainController: NSObject, NSToolbarDelegate {
         root.layer?.backgroundColor = NSColor.black.cgColor
 
         // barre d'outils du haut
-        toolPicker.segmentCount = Tool.allCases.count
+        toolPicker.segmentCount = Tool.allCases.count + 1   // + le bouton Meubles, dans le même groupe
         toolPicker.trackingMode = .selectOne
         for t in Tool.allCases {
             if let img = NSImage(systemSymbolName: t.symbol, accessibilityDescription: t.label) {
@@ -473,13 +467,10 @@ final class MainController: NSObject, NSToolbarDelegate {
         toolPicker.selectedSegment = 0
         toolPicker.target = self
         toolPicker.action = #selector(toolChanged)
-        furniturePicker.segmentCount = 1
-        furniturePicker.trackingMode = .momentary
-        furniturePicker.setImage(NSImage(systemSymbolName: "sofa", accessibilityDescription: "Meubles"), forSegment: 0)
-        furniturePicker.setWidth(34, forSegment: 0)
-        furniturePicker.setToolTip("Meubles : ajouter un meuble", forSegment: 0)
-        furniturePicker.target = self
-        furniturePicker.action = #selector(showFurnitureMenu)
+        let fs = MainController.furnitureSegment
+        toolPicker.setImage(NSImage(systemSymbolName: "sofa", accessibilityDescription: "Meubles"), forSegment: fs)
+        toolPicker.setWidth(34, forSegment: fs)
+        toolPicker.setToolTip("Meubles : ajouter un meuble", forSegment: fs)
         modePicker.selectedSegment = 0
         modePicker.target = self
         modePicker.action = #selector(modeChanged)
@@ -749,7 +740,9 @@ final class MainController: NSObject, NSToolbarDelegate {
     }
 
     @objc func showFurnitureMenu() {
-        furnitureMenu.popUp(positioning: nil, at: NSPoint(x: 0, y: furniturePicker.isFlipped ? furniturePicker.bounds.height + 4 : -4), in: furniturePicker)
+        var x: CGFloat = 0
+        for i in 0..<MainController.furnitureSegment { x += toolPicker.width(forSegment: i) }
+        furnitureMenu.popUp(positioning: nil, at: NSPoint(x: x, y: toolPicker.isFlipped ? toolPicker.bounds.height + 4 : -4), in: toolPicker)
     }
 
     @objc func addFurniture(_ sender: NSMenuItem) {
@@ -768,7 +761,7 @@ final class MainController: NSObject, NSToolbarDelegate {
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         let item = NSToolbarItem(itemIdentifier: id)
         switch id {
-        case MainController.toolsID: item.view = toolsBox; item.label = "Outils"
+        case MainController.toolsID: item.view = toolPicker; item.label = "Outils"
         case MainController.claudeID: item.view = claudeButton; item.label = "Claude"
         case MainController.sidebarID: item.view = sidebarButton; item.label = "Plans"
         case MainController.planID: item.view = planPicker; item.label = "Plan"
@@ -782,7 +775,7 @@ final class MainController: NSObject, NSToolbarDelegate {
 
     /// Cache les commandes de la barre du haut pendant l'intro (tout reste noir).
     func setChromeVisible(_ visible: Bool) {
-        for v in [toolPicker, furniturePicker, fitButton, modePicker, claudeButton, sidebarButton] as [NSView] { v.isHidden = !visible }
+        for v in [toolPicker, fitButton, modePicker, claudeButton, sidebarButton] as [NSView] { v.isHidden = !visible }
         root.window?.backgroundColor = visible ? Palette.panel : .black
     }
 
@@ -792,7 +785,6 @@ final class MainController: NSObject, NSToolbarDelegate {
         canvas.isHidden = !hasPlan || showing3D
         scnView.isHidden = !hasPlan || !showing3D
         toolPicker.isEnabled = hasPlan && !showing3D
-        furniturePicker.isEnabled = hasPlan
         modePicker.isEnabled = hasPlan
     }
 
@@ -811,6 +803,12 @@ final class MainController: NSObject, NSToolbarDelegate {
     }
 
     @objc func toolChanged() {
+        if toolPicker.selectedSegment == MainController.furnitureSegment {
+            // Meubles n'est pas un outil : on ouvre la liste et on garde l'outil en cours
+            toolPicker.selectedSegment = editor.tool.rawValue
+            showFurnitureMenu()
+            return
+        }
         if let t = Tool(rawValue: toolPicker.selectedSegment) { editor.tool = t }
         canvas.window?.makeFirstResponder(canvas)
     }

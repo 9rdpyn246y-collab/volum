@@ -1,5 +1,8 @@
 # Journal des versions
 
+## v1.5.8 — 2026-12-08
+- Changé : le bouton Meubles (canapé) fait maintenant partie du même groupe que les autres outils, juste après la lampe. Un clic ouvre la liste des meubles.
+
 ## v1.5.7 — 2026-12-08
 - Changé : en vue 3D, le panneau de droite se range tout seul pour laisser toute la place à la 3D. Il revient en Plan 2D. Le panneau Claude reste affiché si tu l'as ouvert.
 
