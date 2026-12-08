@@ -1,5 +1,10 @@
 # Journal des versions
 
+## v1.5.5 — 2026-12-08
+- Corrigé : l'app plantait quand on faisait glisser une lampe (ou un autre élément posé au plafond) sur le plan.
+- Plus solide : garde-fous contre d'autres plantages possibles (arborescence après suppression d'un plan, valeurs extrêmes).
+- Nouveau test automatique sur le serveur, qui clique partout dans l'app avant chaque version.
+
 ## v1.5.4 — 2026-12-08
 - Nouveau look clair et minimaliste (façon SketchUp) : fond blanc, murs couleur encre, accent bleu de la charte. Prises, lampes et interrupteurs en ambre.
 - Comme les apps Mac classiques : projets dans le menu Fichier, plans dans le nouveau menu Plan (nouveau plan, liste des plans avec ⌥⌘1…9, renommer, supprimer). La barre de la fenêtre ne garde que les outils de travail.

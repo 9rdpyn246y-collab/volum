@@ -1,7 +1,7 @@
 name: Test anti-plantage
 on:
   push:
-    branches: ['smoke/**']
+    branches: [main, 'smoke/**']
   workflow_dispatch:
 jobs:
   smoke:
