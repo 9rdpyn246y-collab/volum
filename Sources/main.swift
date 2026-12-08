@@ -892,6 +892,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             ed.edit(undoable: false) { p in _ = ed.plan?.walls.count; p.walls = p.walls }
             ed.editProject { p in _ = ed.plan?.name; p.plans = p.plans }
         }
+        step("cotes") {
+            if let w = ed.plan?.walls.first { ed.selection = .wall(w.id) }
+            self.main.canvas.perform(Selector(("ctxHideDim")))
+            self.main.canvas.ctxToggleAllDims(); self.main.canvas.display()
+            self.main.canvas.ctxShowHiddenDims(); self.main.canvas.display()
+        }
         step("outils") { for t in Tool.allCases { ed.tool = t; self.main.canvas.display() }; ed.tool = .select }
         step("menus") {
             for m in NSApp.mainMenu?.items.compactMap(\.submenu) ?? [] {
@@ -1014,6 +1020,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         a.informativeText = "Tu pourras l'annuler avec ⌘Z."
         a.addButton(withTitle: "Supprimer"); a.addButton(withTitle: "Annuler")
         if a.runModal() == .alertFirstButtonReturn { ed.removePlan(at: i) }
+    }
+    @objc func toggleDims(_ sender: NSMenuItem) { main.canvas.ctxToggleAllDims() }
+    @objc func showHiddenDims() { main.canvas.ctxShowHiddenDims() }
+    @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
+        if item.action == #selector(toggleDims(_:)) { item.state = main.canvas.showDims ? .on : .off }
+        return true
     }
     @objc func zoomIn() { main.canvas.zoom(by: 1.25) }
     @objc func zoomOut() { main.canvas.zoom(by: 0.8) }
@@ -1143,6 +1155,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         viewMenu.addItem(withTitle: "Plan 2D", action: #selector(show2D), keyEquivalent: "1")
         viewMenu.addItem(withTitle: "Vue 3D", action: #selector(show3D), keyEquivalent: "2")
         viewMenu.addItem(withTitle: "Demander à Claude", action: #selector(toggleClaudeMenu), keyEquivalent: "k")
+        viewMenu.addItem(.separator())
+        let dims = viewMenu.addItem(withTitle: "Afficher les cotes", action: #selector(toggleDims(_:)), keyEquivalent: "d")
+        dims.keyEquivalentModifierMask = [.command, .shift]
+        viewMenu.addItem(withTitle: "Réafficher les cotes masquées", action: #selector(showHiddenDims), keyEquivalent: "")
         viewMenu.addItem(.separator())
         viewMenu.addItem(withTitle: "Recentrer", action: #selector(recentrer), keyEquivalent: "0")
         viewMenu.addItem(withTitle: "Zoom avant", action: #selector(zoomIn), keyEquivalent: "+")

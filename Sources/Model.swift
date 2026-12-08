@@ -57,6 +57,8 @@ struct Wall: Codable, Equatable {
     var height: Double = 250
     /// Couleur propre à ce mur (nil = celle du plan).
     var color: String?
+    /// Cote de ce mur masquée sur le plan.
+    var hideDim: Bool?
     var length: Double { a.dist(b) }
     var dir: Pt { let l = max(length, 0.0001); return (b - a) * (1 / l) }
     /// Normale (perpendiculaire) du mur, côté « gauche » quand on va de a vers b.

@@ -1,5 +1,10 @@
 # Journal des versions
 
+## v1.5.6 — 2026-12-08
+- Ajouté : masquer une cote. Clic droit sur la cote (ou sur le mur) → « Masquer cette cote ».
+- Ajouté : masquer ou afficher toutes les cotes d'un coup (Présentation → Afficher les cotes, ⇧⌘D). Le réglage est gardé.
+- Ajouté : « Réafficher les cotes masquées » (menu Présentation ou clic droit sur le plan).
+
 ## v1.5.5 — 2026-12-08
 - Corrigé : l'app plantait quand on faisait glisser une lampe (ou un autre élément posé au plafond) sur le plan.
 - Plus solide : garde-fous contre d'autres plantages possibles (arborescence après suppression d'un plan, valeurs extrêmes).

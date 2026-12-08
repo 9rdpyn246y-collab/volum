@@ -33,6 +33,10 @@ final class PlanCanvas: NSView {
     private var drag: Drag = .none
     private var hover: Pt?
     var showAreas = true
+    /// Toutes les cotes visibles ou non (réglage gardé d'une ouverture à l'autre).
+    var showDims: Bool = !UserDefaults.standard.bool(forKey: "VolumCotesMasquees") {
+        didSet { UserDefaults.standard.set(!showDims, forKey: "VolumCotesMasquees"); needsDisplay = true }
+    }
     /// Coins posés avec l'outil Pièce (forme libre), en attente de fermeture.
     private var roomPoints: [Pt] = []
     /// Chaîne de traits en cours avec le crayon (chaque trait est déjà un mur).
@@ -232,7 +236,7 @@ final class PlanCanvas: NSView {
         for f in plan.furniture { drawFurniture(f) }
         for w in plan.walls { drawWall(w, plan: plan) }
         for w in plan.walls { drawOpenings(on: w, plan: plan) }
-        for w in plan.walls {
+        for w in plan.walls where showDims && w.hideDim != true {
             if let r = drawDimension(a: w.a, b: w.b, side: 1, gap: w.thickness / 2, color: Palette.text) { dimLabels.append((r, w.id)) }
         }
         for i in plan.items { drawItem(i, plan: plan) }
@@ -902,6 +906,15 @@ final class PlanCanvas: NSView {
             it.target = self; it.tag = tag
             menu.addItem(it)
         }
+        // clic droit sur une cote : la masquer
+        let v = convert(event.locationInWindow, from: nil)
+        if let hit = dimLabels.first(where: { $0.0.insetBy(dx: -3, dy: -3).contains(v) }) {
+            editor.selection = .wall(hit.1)
+            add("Masquer cette cote", #selector(ctxHideDim))
+            add("Masquer toutes les cotes", #selector(ctxToggleAllDims))
+            needsDisplay = true
+            return menu
+        }
         if let f = plan.furniture.last(where: { $0.contains(p) }) {
             editor.selection = .furniture(f.id)
             add("Tourner de 90°", #selector(ctxRotate))
@@ -910,6 +923,7 @@ final class PlanCanvas: NSView {
         } else if let w = hitWall(p, plan: plan) {
             editor.selection = .wall(w.id)
             add("Ajouter un coin ici", #selector(ctxCorner))
+            add(w.hideDim == true ? "Afficher la cote de ce mur" : "Masquer la cote de ce mur", #selector(ctxHideDim))
             menu.addItem(.separator())
             for k in [ItemKind.door, .window, .outlet, .lightSwitch] { add("Ajouter : \(k.label)", #selector(ctxItem(_:)), ItemKind.allCases.firstIndex(of: k)!) }
             menu.addItem(.separator())
@@ -919,6 +933,8 @@ final class PlanCanvas: NSView {
             add("Pièce rectangulaire ici…", #selector(ctxRect))
             add("Ajouter une lampe ici", #selector(ctxItem(_:)), ItemKind.allCases.firstIndex(of: .lamp)!)
         }
+        if !showDims { add("Afficher toutes les cotes", #selector(ctxToggleAllDims)) }
+        if plan.walls.contains(where: { $0.hideDim == true }) { add("Réafficher les cotes masquées", #selector(ctxShowHiddenDims)) }
         menu.addItem(.separator())
         let furn = NSMenuItem(title: "Ajouter un meuble ici", action: nil, keyEquivalent: "")
         furn.submenu = MainController.furnitureMenu(target: self, action: #selector(ctxFurniture(_:)))
@@ -927,6 +943,17 @@ final class PlanCanvas: NSView {
         return menu
     }
 
+    @objc private func ctxHideDim() {
+        guard case .wall(let id)? = editor.selection else { return }
+        editor.edit { p in
+            if let k = p.walls.firstIndex(where: { $0.id == id }) { p.walls[k].hideDim = p.walls[k].hideDim == true ? nil : true }
+        }
+    }
+    @objc func ctxToggleAllDims() { showDims.toggle() }
+    @objc func ctxShowHiddenDims() {
+        showDims = true
+        editor.edit { p in for k in p.walls.indices { p.walls[k].hideDim = nil } }
+    }
     @objc private func ctxRotate() { editor.rotateSelection() }
     @objc private func ctxDuplicate() { editor.duplicateSelection() }
     @objc private func ctxDelete() { editor.deleteSelection() }
