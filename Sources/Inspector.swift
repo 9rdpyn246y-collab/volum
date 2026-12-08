@@ -283,6 +283,27 @@ final class Inspector: NSView {
             stack.addArrangedSubview(note(plan.type.label + " · \(plan.walls.count) murs · \(plan.items.count) éléments · \(plan.furniture.count) meubles"))
             stack.addArrangedSubview(separator())
 
+            // versions du plan (avant / après travaux)
+            stack.addArrangedSubview(subtitle("Version"))
+            if plan.versions.isEmpty {
+                stack.addArrangedSubview(note("Garde le plan actuel (ex. avant travaux) et dessine une autre version à côté."))
+            } else {
+                var choices: [(id: String, name: String, color: NSColor?)] = [("", plan.versionName ?? "Version 1", nil)]
+                choices += plan.versions.map { ($0.id.uuidString, $0.name, nil) }
+                stack.addArrangedSubview(popupRow("Affichée", ChoicePopup(choices, selected: "") { v in
+                    guard let id = UUID(uuidString: v) else { return }
+                    let m = NSMenuItem(); m.representedObject = id
+                    NSApp.sendAction(#selector(AppDelegate.switchVersionMenu(_:)), to: nil, from: m)
+                }))
+            }
+            stack.addArrangedSubview(ActionButton("Nouvelle version…", symbol: "square.on.square") {
+                NSApp.sendAction(#selector(AppDelegate.newVersionMenu), to: nil, from: nil)
+            })
+            stack.addArrangedSubview(ActionButton("Redresser les angles (90°)", symbol: "square.dashed") {
+                NSApp.sendAction(#selector(AppDelegate.straightenMenu), to: nil, from: nil)
+            })
+            stack.addArrangedSubview(separator())
+
             // surfaces calculées
             let rooms = Rooms.find(in: plan)
             stack.addArrangedSubview(subtitle("Surfaces"))
@@ -342,7 +363,7 @@ final class Inspector: NSView {
             })
             stack.addArrangedSubview(separator())
             stack.addArrangedSubview(note("""
-            Raccourcis : V sélection · M mur · P porte · F fenêtre · E prise · I interrupteur · L lampe.
+            Raccourcis : V sélection · M mur · P porte · F fenêtre · E prise · I interrupteur · L lampe · T mètre.
             Clic droit dans une pièce : type de pièce, spots.
             Mur : clique-glisse. Maj = bien droit. Effacer = supprimer. ⌘Z = annuler.
             Molette ou deux doigts = se déplacer ; pincer ou ⌘ + molette = zoomer.

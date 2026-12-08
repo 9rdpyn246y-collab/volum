@@ -103,6 +103,38 @@ struct Item: Codable, Equatable {
     }
 }
 
+/// Une version d'un plan (ex. « Avant travaux »), gardée à côté de la version affichée.
+struct PlanVersion: Codable, Equatable {
+    var id = UUID()
+    var name: String
+    /// Date de création (secondes depuis 1970, lisible aussi par le site web).
+    var date: Double
+    var walls: [Wall]
+    var items: [Item]
+    var furniture: [Furniture]
+    var floor: String
+    var wallColor: String
+    var rooms: [RoomTag]
+
+    init(name: String, date: Date, walls: [Wall], items: [Item], furniture: [Furniture], floor: String, wallColor: String, rooms: [RoomTag]) {
+        self.name = name; self.date = date.timeIntervalSince1970; self.walls = walls; self.items = items
+        self.furniture = furniture; self.floor = floor; self.wallColor = wallColor; self.rooms = rooms
+    }
+    enum CodingKeys: String, CodingKey { case id, name, date, walls, items, furniture, floor, wallColor, rooms }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Version"
+        date = try c.decodeIfPresent(Double.self, forKey: .date) ?? 0
+        walls = try c.decodeIfPresent([Wall].self, forKey: .walls) ?? []
+        items = try c.decodeIfPresent([Item].self, forKey: .items) ?? []
+        furniture = try c.decodeIfPresent([Furniture].self, forKey: .furniture) ?? []
+        floor = try c.decodeIfPresent(String.self, forKey: .floor) ?? "parquet-clair"
+        wallColor = try c.decodeIfPresent(String.self, forKey: .wallColor) ?? "blanc"
+        rooms = try c.decodeIfPresent([RoomTag].self, forKey: .rooms) ?? []
+    }
+}
+
 /// Le type d'une pièce, posé à un endroit du plan (la pièce fermée qui contient `pos`).
 struct RoomTag: Codable, Equatable {
     var pos: Pt
@@ -123,6 +155,9 @@ struct Plan: Codable, Equatable {
     var photos: [String] = []
     /// Type de chaque pièce (chambre, séjour…), repéré par un point dans la pièce. Sert aux normes NF C 15-100.
     var rooms: [RoomTag] = []
+    /// Nom de la version affichée (ex. « Avant travaux ») et les autres versions du même plan, gardées à côté.
+    var versionName: String?
+    var versions: [PlanVersion] = []
 
     init(name: String, type: PlanType) {
         self.name = name
@@ -130,7 +165,7 @@ struct Plan: Codable, Equatable {
         self.floor = type == .exterieur ? "pelouse" : "parquet-clair"
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor, photos, rooms }
+    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor, photos, rooms, versionName, versions }
 
     // Les anciens fichiers (v1.0) n'ont pas les nouveaux champs : on met des valeurs par défaut.
     init(from decoder: Decoder) throws {
@@ -145,6 +180,106 @@ struct Plan: Codable, Equatable {
         wallColor = try c.decodeIfPresent(String.self, forKey: .wallColor) ?? "blanc"
         photos = try c.decodeIfPresent([String].self, forKey: .photos) ?? []
         rooms = try c.decodeIfPresent([RoomTag].self, forKey: .rooms) ?? []
+        versionName = try c.decodeIfPresent(String.self, forKey: .versionName)
+        versions = try c.decodeIfPresent([PlanVersion].self, forKey: .versions) ?? []
+    }
+
+    // MARK: versions (avant / après travaux…)
+
+    /// Ce qui change d'une version à l'autre : murs, éléments, meubles, matières.
+    var snapshot: PlanVersion {
+        PlanVersion(name: versionName ?? "Version 1", date: Date(), walls: walls, items: items, furniture: furniture, floor: floor, wallColor: wallColor, rooms: rooms)
+    }
+    mutating func load(_ v: PlanVersion) {
+        versionName = v.name; walls = v.walls; items = v.items; furniture = v.furniture
+        floor = v.floor; wallColor = v.wallColor; rooms = v.rooms
+    }
+    /// Toutes les versions, dans l'ordre (la version affichée à sa place).
+    var allVersionNames: [String] { ([versionName ?? "Version 1"] + versions.map(\.name)) }
+    /// Copie la version affichée en une nouvelle version, et passe dessus. La version d'avant reste gardée.
+    mutating func newVersion(named name: String, keepingCurrentAs current: String? = nil) {
+        if let c = current { versionName = c }
+        var old = snapshot
+        old.id = UUID()
+        versions.insert(old, at: 0)
+        versionName = name
+    }
+    /// Passe sur une autre version (la version affichée est gardée).
+    mutating func switchVersion(to id: UUID) {
+        guard let k = versions.firstIndex(where: { $0.id == id }) else { return }
+        let target = versions[k]
+        var cur = snapshot; cur.id = UUID()
+        versions[k] = cur
+        load(target)
+    }
+    /// Supprime la version affichée et passe sur la suivante.
+    mutating func deleteCurrentVersion() {
+        guard !versions.isEmpty else { return }
+        load(versions.removeFirst())
+    }
+    /// Le plan tel qu'il est dans une autre version (pour comparer).
+    func planFor(version id: UUID) -> Plan? {
+        guard let v = versions.first(where: { $0.id == id }) else { return nil }
+        var p = self; p.load(v); p.versions = []
+        return p
+    }
+
+    // MARK: redresser
+
+    /// Met à l'équerre les murs presque droits (à `tolerance` degrés près) : les angles deviennent de vrais 90°.
+    /// Les coins partagés restent accrochés. Rend le nombre de murs redressés.
+    @discardableResult
+    mutating func straighten(tolerance: Double = 7) -> Int {
+        guard let longest = walls.max(by: { $0.length < $1.length }), longest.length > 1 else { return 0 }
+        // orientation de référence : celle du plus long mur, ramenée entre -45° et 45°
+        var ref = atan2(longest.b.y - longest.a.y, longest.b.x - longest.a.x)
+        while ref > .pi / 4 { ref -= .pi / 2 }
+        while ref < -.pi / 4 { ref += .pi / 2 }
+        if abs(ref) < tolerance * .pi / 180 { ref = 0 }   // presque aligné sur l'écran : on aligne sur l'écran
+        let c = cos(-ref), s = sin(-ref)
+        func rot(_ p: Pt, _ c: Double, _ s: Double) -> Pt { Pt(x: p.x * c - p.y * s, y: p.x * s + p.y * c) }
+        // sommets fusionnés
+        var verts: [Pt] = []
+        func vid(_ p: Pt) -> Int {
+            if let i = verts.firstIndex(where: { $0.dist(p) < 1 }) { return i }
+            verts.append(p); return verts.count - 1
+        }
+        let ends = walls.map { (vid($0.a), vid($0.b)) }
+        var local = verts.map { rot($0, c, s) }
+        // groupes de sommets qui doivent partager le même y (murs horizontaux) ou le même x (murs verticaux)
+        var px = Array(0..<local.count), py = Array(0..<local.count)
+        func find(_ p: inout [Int], _ i: Int) -> Int { var i = i; while p[i] != i { p[i] = p[p[i]]; i = p[i] }; return i }
+        let tol = tan(tolerance * .pi / 180)
+        var fixed = 0
+        for (a, b) in ends where a != b {
+            let d = local[b] - local[a]
+            if abs(d.y) <= tol * abs(d.x) && abs(d.y) > 0.01 || abs(d.y) <= 0.01 && abs(d.x) > 0.01 {
+                let ra = find(&py, a), rb = find(&py, b); if ra != rb { py[ra] = rb }; if abs(d.y) > 0.01 { fixed += 1 }
+            } else if abs(d.x) <= tol * abs(d.y) {
+                let ra = find(&px, a), rb = find(&px, b); if ra != rb { px[ra] = rb }; if abs(d.x) > 0.01 { fixed += 1 }
+            }
+        }
+        var sumX: [Int: (Double, Int)] = [:], sumY: [Int: (Double, Int)] = [:]
+        for i in local.indices {
+            let gx = find(&px, i), gy = find(&py, i)
+            sumX[gx, default: (0, 0)].0 += local[i].x; sumX[gx, default: (0, 0)].1 += 1
+            sumY[gy, default: (0, 0)].0 += local[i].y; sumY[gy, default: (0, 0)].1 += 1
+        }
+        for i in local.indices {
+            let gx = find(&px, i), gy = find(&py, i)
+            local[i] = Pt(x: sumX[gx]!.0 / Double(sumX[gx]!.1), y: sumY[gy]!.0 / Double(sumY[gy]!.1))
+        }
+        let back = local.map { rot($0, cos(ref), sin(ref)) }
+        for (k, (a, b)) in ends.enumerated() {
+            walls[k].a = back[a]; walls[k].b = back[b]
+            // les éléments restent sur le mur
+            let L = walls[k].length
+            for i in items.indices where items[i].wallID == walls[k].id {
+                let half = items[i].kind.isOpening ? items[i].width / 2 : 0
+                items[i].t = min(max(items[i].t, half), max(L - half, half))
+            }
+        }
+        return fixed
     }
 
     func wall(_ id: UUID?) -> Wall? { walls.first { $0.id == id } }

@@ -1064,6 +1064,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             self.main.canvas.showNorms = true
             self.main.canvas.display()
         }
+        step("versions + redresser + mètre") {
+            guard var p = ed.plan else { exit(16) }
+            let n0 = p.walls.count
+            p.newVersion(named: "Après travaux", keepingCurrentAs: "Avant travaux")
+            p.walls.removeLast()
+            // un coin un peu de travers (4 cm) : les murs qui y arrivent ne sont plus droits
+            let corner = p.walls[0].b
+            for k in p.walls.indices {
+                if p.walls[k].a.dist(corner) < 1 { p.walls[k].a.y += 4 }
+                if p.walls[k].b.dist(corner) < 1 { p.walls[k].b.y += 4 }
+            }
+            guard p.versions.count == 1, p.allVersionNames == ["Après travaux", "Avant travaux"] else { print("SMOKE ÉCHEC versions"); exit(16) }
+            let fixed = p.straighten()
+            let crooked = p.walls.filter { w in let d = w.b - w.a; return abs(d.x) > 0.5 && abs(d.y) > 0.5 }
+            print("SMOKE redresser : \(fixed) murs, encore de travers : \(crooked.count)")
+            guard crooked.isEmpty else { print("SMOKE ÉCHEC redresser"); exit(16) }
+            let before = p.versions[0].id
+            p.switchVersion(to: before)
+            guard p.versionName == "Avant travaux", p.walls.count == n0, p.versions.first?.name == "Après travaux" else { print("SMOKE ÉCHEC changer de version"); exit(16) }
+            ed.edit { $0 = p }
+            self.main.canvas.compareVersion = p.versions.first?.id
+            ed.tool = .measure
+            self.main.canvas.measure = (Pt(x: 0, y: 0), Pt(x: 123, y: 45))
+            self.main.canvas.display()
+            if let d = try? JSONEncoder().encode(ed.project), let back = try? JSONDecoder().decode(Project.self, from: d), back.plans.last?.versions.count == 1 {} else { print("SMOKE ÉCHEC versions json"); exit(16) }
+            self.main.canvas.compareVersion = nil; self.main.canvas.measure = nil; ed.tool = .select
+        }
         step("PDF") {
             var st = PdfExport.Settings(); st.options.grid = true; st.allPlans = true
             guard let data = PdfExport.make(ed.project.plans, st), let doc = PDFDocument(data: data), doc.pageCount == ed.project.plans.count else {
@@ -1170,6 +1197,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(NSMenuItem(title: "Nouveau plan depuis un scan iPhone (USDZ)…", action: #selector(scanPlanMenu), keyEquivalent: ""))
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Reprendre les vraies couleurs (photos)…", action: Editor.shared.plan == nil ? nil : #selector(realColorsMenu), keyEquivalent: ""))
+        if let plan = Editor.shared.plan {
+            let vm = NSMenuItem(title: "Versions du plan", action: nil, keyEquivalent: "")
+            let sub = NSMenu()
+            let cur = NSMenuItem(title: plan.versionName ?? "Version 1", action: nil, keyEquivalent: ""); cur.state = .on
+            sub.addItem(cur)
+            for v in plan.versions {
+                let it = NSMenuItem(title: v.name, action: #selector(switchVersionMenu(_:)), keyEquivalent: ""); it.representedObject = v.id
+                sub.addItem(it)
+            }
+            sub.addItem(.separator())
+            sub.addItem(NSMenuItem(title: "Nouvelle version (copie de celle-ci)…", action: #selector(newVersionMenu), keyEquivalent: ""))
+            sub.addItem(NSMenuItem(title: "Renommer cette version…", action: #selector(renameVersionMenu), keyEquivalent: ""))
+            if !plan.versions.isEmpty {
+                let cmp = NSMenuItem(title: "Comparer avec", action: nil, keyEquivalent: "")
+                let cm = NSMenu()
+                let none = NSMenuItem(title: "Ne pas comparer", action: #selector(compareVersionMenu(_:)), keyEquivalent: "")
+                none.state = main.canvas.compareVersion == nil ? .on : .off
+                cm.addItem(none)
+                for v in plan.versions {
+                    let it = NSMenuItem(title: v.name, action: #selector(compareVersionMenu(_:)), keyEquivalent: ""); it.representedObject = v.id
+                    it.state = main.canvas.compareVersion == v.id ? .on : .off
+                    cm.addItem(it)
+                }
+                cmp.submenu = cm
+                sub.addItem(cmp)
+                sub.addItem(NSMenuItem(title: "Supprimer cette version…", action: #selector(deleteVersionMenu), keyEquivalent: ""))
+            }
+            vm.submenu = sub
+            menu.addItem(vm)
+            menu.addItem(NSMenuItem(title: "Redresser les angles (90°)", action: #selector(straightenMenu), keyEquivalent: ""))
+        }
         let nm = NSMenuItem(title: "Vérifier la norme électrique (NF C 15-100)…", action: Editor.shared.plan == nil ? nil : #selector(checkNormsMenu), keyEquivalent: "k")
         nm.keyEquivalentModifierMask = [.command, .shift]
         menu.addItem(nm)
@@ -1258,6 +1316,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc func toggleDims(_ sender: NSMenuItem) { main.canvas.ctxToggleAllDims() }
     @objc func showHiddenDims() { main.canvas.ctxShowHiddenDims() }
+    // MARK: versions du plan
+    private func ask(_ title: String, _ text: String, value: String, button: String) -> String? {
+        let a = NSAlert(); a.messageText = title; a.informativeText = text
+        let f = NSTextField(string: value); f.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+        a.accessoryView = f; a.addButton(withTitle: button); a.addButton(withTitle: "Annuler")
+        a.window.initialFirstResponder = f
+        guard a.runModal() == .alertFirstButtonReturn else { return nil }
+        let v = f.stringValue.trimmingCharacters(in: .whitespaces)
+        return v.isEmpty ? nil : v
+    }
+    @objc func newVersionMenu() {
+        guard let plan = Editor.shared.plan else { return }
+        if main.showing3D { main.set3D(false) }
+        var keep: String? = nil
+        if plan.versionName == nil {
+            guard let k = ask("Nom de la version actuelle", "Elle reste gardée telle quelle. Par exemple : Avant travaux.", value: "Avant travaux", button: "Continuer") else { return }
+            keep = k
+        }
+        guard let name = ask("Nouvelle version", "Une copie du plan, à modifier sans toucher à « \(keep ?? plan.versionName ?? "") ».", value: plan.versions.isEmpty ? "Après travaux" : "Version \(plan.versions.count + 2)", button: "Créer") else { return }
+        let old = keep ?? plan.versionName
+        Editor.shared.edit { $0.newVersion(named: name, keepingCurrentAs: keep) }
+        if let id = Editor.shared.plan?.versions.first?.id { main.canvas.compareVersion = id }
+        MarcUpdater.showAlert("Tu es sur « \(name) »", "« \(old ?? "") » est gardée. Plan → Versions du plan pour passer de l'une à l'autre, ou comparer (en rouge ce qui n'est plus là, en vert ce qui est nouveau).")
+    }
+    @objc func switchVersionMenu(_ sender: NSMenuItem) {
+        guard let id = sender.representedObject as? UUID else { return }
+        let cur = Editor.shared.plan?.versionName
+        Editor.shared.edit { $0.switchVersion(to: id) }
+        // on compare avec la version qu'on vient de quitter
+        if main.canvas.compareVersion != nil { main.canvas.compareVersion = Editor.shared.plan?.versions.first(where: { $0.name == cur })?.id }
+        if main.showing3D { main.rebuild3D() }
+    }
+    @objc func renameVersionMenu() {
+        guard let plan = Editor.shared.plan, let n = ask("Renommer la version", "", value: plan.versionName ?? "Version 1", button: "Renommer") else { return }
+        Editor.shared.edit { $0.versionName = n }
+    }
+    @objc func compareVersionMenu(_ sender: NSMenuItem) {
+        if main.showing3D { main.set3D(false) }
+        main.canvas.compareVersion = sender.representedObject as? UUID
+    }
+    @objc func deleteVersionMenu() {
+        guard let plan = Editor.shared.plan, !plan.versions.isEmpty else { return }
+        let a = NSAlert(); a.messageText = "Supprimer la version « \(plan.versionName ?? "Version 1") » ?"
+        a.informativeText = "Tu passes sur « \(plan.versions[0].name) ». Tu pourras annuler avec ⌘Z."
+        a.addButton(withTitle: "Supprimer"); a.addButton(withTitle: "Annuler")
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        main.canvas.compareVersion = nil
+        Editor.shared.edit { $0.deleteCurrentVersion() }
+    }
+    @objc func straightenMenu() {
+        var n = 0
+        Editor.shared.edit { n = $0.straighten() }
+        MarcUpdater.showAlert(n == 0 ? "Le plan est déjà à l'équerre" : "\(n) mur\(n > 1 ? "s" : "") redressé\(n > 1 ? "s" : "")",
+                              n == 0 ? "Les murs presque droits (à 7° près) sont déjà bien droits." : "Les angles presque droits sont maintenant de vrais 90°, les coins restent accrochés. ⌘Z pour annuler.")
+    }
+
     @objc func walkMenu() {
         guard Editor.shared.plan != nil else { return }
         if !main.showing3D { main.set3D(true) }

@@ -29,7 +29,12 @@ final class PlanCanvas: NSView {
         case moveEnd(linked: [(UUID, Bool)])
         case moveItem(id: UUID)
         case moveFurniture(id: UUID, grab: Pt)
+        case measure
     }
+    /// Mesure en cours avec l'outil Mètre (pas gardée dans le plan).
+    var measure: (Pt, Pt)?
+    /// Version du plan affichée en fantôme pour comparer (avant / après travaux).
+    var compareVersion: UUID? { didSet { needsDisplay = true } }
     private var drag: Drag = .none
     private var hover: Pt?
     var showAreas = true
@@ -248,6 +253,7 @@ final class PlanCanvas: NSView {
             path.close()
             if pr?.floorColor ?? true { floorColor.withAlphaComponent(0.16).setFill(); path.fill() }
         }
+        if pr == nil, let id = compareVersion, let other = plan.planFor(version: id) { drawGhost(other, current: plan) }
         if pr?.furniture ?? true { for f in plan.furniture { drawFurniture(f) } }
         for w in plan.walls { drawWall(w, plan: plan) }
         if pr?.openings ?? true { for w in plan.walls { drawOpenings(on: w, plan: plan) } }
@@ -286,6 +292,7 @@ final class PlanCanvas: NSView {
             }
         }
         drawRoomPreview(plan)
+        drawMeasure()
         drawScaleBar()
         drawHint(plan)
     }
@@ -364,6 +371,8 @@ final class PlanCanvas: NSView {
             text = "Clique sur un mur pour poser l'élément. Échap pour revenir à la sélection."
         } else if editor.tool == .lamp {
             text = "Clique où tu veux la lampe au plafond."
+        } else if editor.tool == .measure {
+            text = "Mètre : clique-glisse d'un point à un autre. Il s'accroche aux coins et aux murs. Maj = bien droit. Échap pour effacer."
         } else if plan.furniture.isEmpty {
             text = "Tire les coins pour donner sa forme à la pièce · double-clic sur un mur = nouveau coin · clic droit = ajouter un meuble"
         } else {
@@ -378,6 +387,61 @@ final class PlanCanvas: NSView {
         let border = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: r.height / 2, yRadius: r.height / 2)
         border.lineWidth = 1; border.stroke()
         (text as NSString).draw(at: CGPoint(x: r.minX + 14, y: r.minY + 6), withAttributes: attrs)
+    }
+
+    /// L'autre version du plan, en pointillés rouges : ce qui a été enlevé ou déplacé saute aux yeux.
+    private func drawGhost(_ other: Plan, current: Plan) {
+        let red = NSColor.systemRed
+        for w in other.walls {
+            // un mur identique dans la version affichée n'est pas redessiné
+            if current.walls.contains(where: { ($0.a.dist(w.a) < 1 && $0.b.dist(w.b) < 1) || ($0.a.dist(w.b) < 1 && $0.b.dist(w.a) < 1) }) { continue }
+            let n = w.normal * (w.thickness / 2)
+            let path = NSBezierPath()
+            path.move(to: toView(w.a + n)); path.line(to: toView(w.b + n)); path.line(to: toView(w.b - n)); path.line(to: toView(w.a - n)); path.close()
+            red.withAlphaComponent(0.08).setFill(); path.fill()
+            red.withAlphaComponent(0.8).setStroke(); path.lineWidth = 1.5; path.setLineDash([6, 4], count: 2, phase: 0); path.stroke()
+        }
+        for f in other.furniture where !current.furniture.contains(where: { $0.pos.dist(f.pos) < 1 && $0.model == f.model }) {
+            let path = NSBezierPath()
+            for (k, p) in f.corners.enumerated() { if k == 0 { path.move(to: toView(p)) } else { path.line(to: toView(p)) } }
+            path.close()
+            red.withAlphaComponent(0.6).setStroke(); path.lineWidth = 1; path.setLineDash([4, 3], count: 2, phase: 0); path.stroke()
+        }
+        // nouveaux murs de la version affichée : soulignés en vert
+        for w in current.walls where !other.walls.contains(where: { ($0.a.dist(w.a) < 1 && $0.b.dist(w.b) < 1) || ($0.a.dist(w.b) < 1 && $0.b.dist(w.a) < 1) }) {
+            let n = w.normal * (w.thickness / 2 + cm(3))
+            let path = NSBezierPath()
+            path.move(to: toView(w.a + n)); path.line(to: toView(w.b + n)); path.line(to: toView(w.b - n)); path.line(to: toView(w.a - n)); path.close()
+            NSColor.systemGreen.withAlphaComponent(0.25).setFill(); path.fill()
+        }
+        let name = other.versionName ?? "autre version"
+        let text = "Comparaison avec « \(name) » : en rouge ce qui n'est plus là, en vert ce qui est nouveau" as NSString
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: red]
+        let sz = text.size(withAttributes: attrs)
+        let r = CGRect(x: 14, y: 12, width: sz.width + 16, height: sz.height + 8)
+        Palette.sheet.withAlphaComponent(0.92).setFill(); NSBezierPath(roundedRect: r, xRadius: 6, yRadius: 6).fill()
+        text.draw(at: CGPoint(x: r.minX + 8, y: r.minY + 4), withAttributes: attrs)
+    }
+
+    /// Le mètre : un trait avec la distance, et l'angle s'il n'est pas droit.
+    private func drawMeasure() {
+        guard let (a, b) = measure, a.dist(b) > 0.5 else { return }
+        let va = toView(a), vb = toView(b)
+        let line = NSBezierPath(); line.move(to: va); line.line(to: vb)
+        Palette.accent.setStroke(); line.lineWidth = 2; line.stroke()
+        for v in [va, vb] { let d = NSBezierPath(ovalIn: CGRect(x: v.x - 4, y: v.y - 4, width: 8, height: 8)); Palette.sheet.setFill(); d.fill(); Palette.accent.setStroke(); d.lineWidth = 2; d.stroke() }
+        var text = format(a.dist(b))
+        let ang = atan2(b.y - a.y, b.x - a.x) * 180 / .pi
+        let r90 = (ang / 90).rounded() * 90
+        if abs(ang - r90) > 0.3 { text += String(format: " · %.1f°", abs(ang)).replacingOccurrences(of: ".", with: ",") }
+        let dx = abs(b.x - a.x), dy = abs(b.y - a.y)
+        if dx > 1 && dy > 1 { text += "  (↔ \(format(dx)) · ↕ \(format(dy)))" }
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: .bold), .foregroundColor: NSColor.white]
+        let sz = (text as NSString).size(withAttributes: attrs)
+        let mid = CGPoint(x: (va.x + vb.x) / 2, y: (va.y + vb.y) / 2 - 16)
+        let r = CGRect(x: mid.x - sz.width / 2 - 7, y: mid.y - sz.height / 2 - 3, width: sz.width + 14, height: sz.height + 6)
+        Palette.accent.setFill(); NSBezierPath(roundedRect: r, xRadius: r.height / 2, yRadius: r.height / 2).fill()
+        (text as NSString).draw(at: CGPoint(x: r.minX + 7, y: r.minY + 3), withAttributes: attrs)
     }
 
     /// Un petit triangle d'alerte là où la norme n'est pas respectée (le texte s'affiche au survol).
@@ -758,6 +822,10 @@ final class PlanCanvas: NSView {
             } else if roomPoints.last.map({ $0.dist(q) > 4 }) ?? true {
                 roomPoints.append(q)
             }
+        case .measure:
+            let q = infer(p, from: nil, shift: false)
+            measure = (q, q)
+            drag = .measure
         case .wall:
             downView = v
             let q = infer(p, from: penPoints.last, shift: event.modifierFlags.contains(.shift))
@@ -798,6 +866,8 @@ final class PlanCanvas: NSView {
         let shift = event.modifierFlags.contains(.shift)
         switch drag {
         case .none: return
+        case .measure:
+            if let m = measure { measure = (m.0, infer(p, from: m.0, shift: shift)) }
         case let .pan(start, orig):
             offset = CGPoint(x: orig.x + v.x - start.x, y: orig.y + v.y - start.y)
         case let .drawWall(from, _):
@@ -904,7 +974,8 @@ final class PlanCanvas: NSView {
         case 51, 117:  // Effacer / Suppr
             if drawing && !typed.isEmpty { typed.removeLast() } else { editor.deleteSelection() }
         case 53:  // Échap
-            if !penPoints.isEmpty { endPen() }
+            if measure != nil { measure = nil }
+            else if !penPoints.isEmpty { endPen() }
             else if !roomPoints.isEmpty { roomPoints = []; typed = "" }
             else { editor.tool = .select; editor.selection = nil }
             drag = .none
@@ -922,6 +993,7 @@ final class PlanCanvas: NSView {
             case "e": editor.tool = .outlet
             case "i": editor.tool = .lightSwitch
             case "l": editor.tool = .lamp
+            case "t": editor.tool = .measure
             case "r": editor.rotateSelection(by: event.modifierFlags.contains(.shift) ? -90 : 90)
             case "+", "=": zoom(by: 1.25)
             case "-": zoom(by: 0.8)
