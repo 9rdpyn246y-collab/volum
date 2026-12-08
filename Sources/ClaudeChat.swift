@@ -345,7 +345,7 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
         layer?.backgroundColor = Palette.panel.cgColor
 
         let title = NSTextField(labelWithString: "Demander à Claude")
-        title.font = .systemFont(ofSize: 15, weight: .bold); title.textColor = .white
+        title.font = .systemFont(ofSize: 15, weight: .bold); title.textColor = Palette.ink
         let keyButton = ActionButton("Clé API", symbol: "key") { [weak self] in self?.askKey() }
         keyButton.controlSize = .small
         let newButton = ActionButton("", symbol: "square.and.pencil") { [weak self] in self?.newConversation() }

@@ -19,7 +19,7 @@ enum Scene3D {
 
     static func build(_ plan: Plan) -> SCNScene {
         let scene = SCNScene()
-        scene.background.contents = NSColor(calibratedRed: 0.06, green: 0.08, blue: 0.12, alpha: 1)
+        scene.background.contents = NSColor(calibratedRed: 0.93, green: 0.95, blue: 0.98, alpha: 1)
         let root = scene.rootNode
         let outdoor = plan.type == .exterieur
 

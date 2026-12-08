@@ -58,7 +58,7 @@ final class ChoicePopup: NSPopUpButton {
             if let col = c.color {
                 let img = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { r in
                     col.setFill(); NSBezierPath(roundedRect: r.insetBy(dx: 1, dy: 1), xRadius: 3, yRadius: 3).fill()
-                    NSColor(white: 1, alpha: 0.3).setStroke(); NSBezierPath(roundedRect: r.insetBy(dx: 1, dy: 1), xRadius: 3, yRadius: 3).stroke()
+                    NSColor(white: 0, alpha: 0.2).setStroke(); NSBezierPath(roundedRect: r.insetBy(dx: 1, dy: 1), xRadius: 3, yRadius: 3).stroke()
                     return true
                 }
                 lastItem?.image = img
@@ -99,7 +99,7 @@ final class Inspector: NSView {
     private func title(_ s: String) -> NSTextField {
         let l = NSTextField(labelWithString: s)
         l.font = .systemFont(ofSize: 15, weight: .bold)
-        l.textColor = .white
+        l.textColor = Palette.ink
         return l
     }
     private func note(_ s: String) -> NSTextField {
@@ -134,7 +134,7 @@ final class Inspector: NSView {
     }
     private func subtitle(_ s: String) -> NSTextField {
         let t = NSTextField(labelWithString: s)
-        t.font = .systemFont(ofSize: 12, weight: .semibold); t.textColor = .white
+        t.font = .systemFont(ofSize: 12, weight: .semibold); t.textColor = Palette.ink
         return t
     }
     private func m2(_ v: Double) -> String { String(format: "%.2f", v).replacingOccurrences(of: ".", with: ",") }
@@ -299,7 +299,7 @@ final class Inspector: NSView {
             stack.addArrangedSubview(popupRow("Murs", ChoicePopup(walls, selected: plan.wallColor) { c in self.editor.edit { $0.wallColor = c } }))
             stack.addArrangedSubview(separator())
             let rect = NSTextField(labelWithString: "Pièce rectangulaire")
-            rect.font = .systemFont(ofSize: 12, weight: .semibold); rect.textColor = .white
+            rect.font = .systemFont(ofSize: 12, weight: .semibold); rect.textColor = Palette.ink
             stack.addArrangedSubview(rect)
             var w = 350.0, d = 300.0
             stack.addArrangedSubview(row("Largeur", w) { w = $0 })

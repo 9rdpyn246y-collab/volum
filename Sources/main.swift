@@ -246,10 +246,10 @@ final class PlansSidebar: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate
         }
         let cell = NSTableCellView()
         let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
-        icon.contentTintColor = Palette.accentLight
+        icon.contentTintColor = Palette.accent
         let t = NSTextField(labelWithString: n.title)
         t.font = .systemFont(ofSize: 12, weight: { if case .plan = n.kind { return .semibold }; return .regular }())
-        t.textColor = .white
+        t.textColor = Palette.ink
         t.lineBreakMode = .byTruncatingTail
         let st = NSTextField(labelWithString: n.subtitle)
         st.font = .systemFont(ofSize: 10); st.textColor = Palette.dim
@@ -329,11 +329,11 @@ final class ChoiceCard: NSView {
 
         let cfg = NSImage.SymbolConfiguration(pointSize: 44, weight: .light)
         let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: title)?.withSymbolConfiguration(cfg) ?? NSImage())
-        icon.contentTintColor = Palette.accentLight
+        icon.contentTintColor = Palette.accent
         icon.translatesAutoresizingMaskIntoConstraints = false
         icon.heightAnchor.constraint(equalToConstant: 60).isActive = true
         let t = NSTextField(labelWithString: title)
-        t.font = .systemFont(ofSize: 15, weight: .semibold); t.textColor = .white; t.alignment = .center
+        t.font = .systemFont(ofSize: 15, weight: .semibold); t.textColor = Palette.ink; t.alignment = .center
         let st = NSTextField(labelWithString: subtitle)
         st.font = .systemFont(ofSize: 12); st.textColor = Palette.dim; st.alignment = .center
         let v = NSStackView(views: [icon, t, st])
@@ -351,8 +351,8 @@ final class ChoiceCard: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) non utilisé") }
 
     private func updateLook() {
-        layer?.backgroundColor = (hovering ? Palette.accent.withAlphaComponent(0.18) : Palette.panel).cgColor
-        layer?.borderColor = Palette.accent.withAlphaComponent(hovering ? 1 : 0.5).cgColor
+        layer?.backgroundColor = (hovering ? Palette.accent.withAlphaComponent(0.10) : Palette.sheet).cgColor
+        layer?.borderColor = Palette.accent.withAlphaComponent(hovering ? 1 : 0.25).cgColor
     }
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
@@ -373,7 +373,7 @@ final class WelcomeView: NSView {
 
         let title = NSTextField(labelWithString: "Qu'est-ce que tu veux dessiner ?")
         title.font = .systemFont(ofSize: 26, weight: .bold)
-        title.textColor = .white
+        title.textColor = Palette.ink
         let sub = NSTextField(labelWithString: "Choisis un type de plan. Tu pourras en ajouter d'autres ensuite (pièce par pièce).")
         sub.textColor = Palette.dim
 
@@ -748,7 +748,7 @@ final class MainController: NSObject, NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [MainController.sidebarID, MainController.projectID, MainController.planID, .flexibleSpace, MainController.toolsID, .flexibleSpace, MainController.fitID, MainController.modeID, MainController.claudeID]
+        [MainController.sidebarID, .flexibleSpace, MainController.toolsID, .flexibleSpace, MainController.fitID, MainController.modeID, MainController.claudeID]
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         toolbarDefaultItemIdentifiers(toolbar)
@@ -770,7 +770,7 @@ final class MainController: NSObject, NSToolbarDelegate {
 
     /// Cache les commandes de la barre du haut pendant l'intro (tout reste noir).
     func setChromeVisible(_ visible: Bool) {
-        for v in [toolPicker, furniturePicker, fitButton, modePicker, claudeButton, sidebarButton, planPicker, projectPicker] as [NSView] { v.isHidden = !visible }
+        for v in [toolPicker, furniturePicker, fitButton, modePicker, claudeButton, sidebarButton] as [NSView] { v.isHidden = !visible }
         root.window?.backgroundColor = visible ? Palette.panel : .black
     }
 
@@ -835,7 +835,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.backgroundColor = Palette.panel
-        window.appearance = NSAppearance(named: .darkAqua)
+        window.appearance = NSAppearance(named: .aqua)
         window.minSize = NSSize(width: 1180, height: 640)
         // barre d'outils vide : permet de déplacer la fenêtre en la tirant par le haut
         let toolbar = NSToolbar(identifier: "VolumToolbar")
@@ -881,6 +881,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     /// La liste « Ouvrir un projet » est refaite à chaque ouverture du menu.
     func menuNeedsUpdate(_ menu: NSMenu) {
+        if menu.title == "Plan" { fillPlanMenu(menu); return }
         menu.removeAllItems()
         for p in Store.listProjects() {
             let it = NSMenuItem(title: p.lastPathComponent, action: #selector(openProjectMenu(_:)), keyEquivalent: "")
@@ -888,6 +889,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             it.state = p.standardizedFileURL == Store.currentDir.standardizedFileURL ? .on : .off
             menu.addItem(it)
         }
+    }
+
+    /// Le menu « Plan » est refait à chaque ouverture : nouveaux plans, liste des plans du projet, renommer, supprimer.
+    func fillPlanMenu(_ menu: NSMenu) {
+        menu.removeAllItems()
+        for (k, t) in PlanType.allCases.enumerated() {
+            let it = NSMenuItem(title: "Nouveau plan : \(t.label)…", action: #selector(newPlan(_:)), keyEquivalent: k == 0 ? "n" : "")
+            it.representedObject = t.rawValue
+            menu.addItem(it)
+        }
+        menu.addItem(.separator())
+        let ed = Editor.shared
+        if ed.project.plans.isEmpty {
+            let it = NSMenuItem(title: "Aucun plan dans ce projet", action: nil, keyEquivalent: "")
+            it.isEnabled = false
+            menu.addItem(it)
+        }
+        for (i, p) in ed.project.plans.enumerated() {
+            let it = NSMenuItem(title: p.name, action: #selector(switchPlan(_:)), keyEquivalent: i < 9 ? "\(i + 1)" : "")
+            it.keyEquivalentModifierMask = [.command, .option]
+            it.tag = i
+            it.state = ed.currentIndex == i ? .on : .off
+            menu.addItem(it)
+        }
+        menu.addItem(.separator())
+        let hasPlan = ed.currentIndex != nil
+        let r = NSMenuItem(title: "Renommer le plan…", action: hasPlan ? #selector(renamePlanMenu) : nil, keyEquivalent: "")
+        menu.addItem(r)
+        let d = NSMenuItem(title: "Supprimer le plan…", action: hasPlan ? #selector(deletePlanMenu) : nil, keyEquivalent: "")
+        menu.addItem(d)
+        menu.addItem(.separator())
+        menu.addItem(withTitle: "Afficher / masquer les plans et pièces", action: #selector(toggleSidebarMenu), keyEquivalent: "l")
+    }
+    @objc func switchPlan(_ sender: NSMenuItem) {
+        let ed = Editor.shared
+        if ed.project.plans.indices.contains(sender.tag) { ed.currentIndex = sender.tag }
+    }
+    @objc func renamePlanMenu() {
+        let ed = Editor.shared
+        guard let i = ed.currentIndex, ed.project.plans.indices.contains(i) else { return }
+        let a = NSAlert()
+        a.messageText = "Renommer le plan"
+        let f = NSTextField(string: ed.project.plans[i].name)
+        f.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+        a.accessoryView = f
+        a.addButton(withTitle: "Renommer"); a.addButton(withTitle: "Annuler")
+        a.window.initialFirstResponder = f
+        if a.runModal() == .alertFirstButtonReturn { ed.renamePlan(at: i, to: f.stringValue.trimmingCharacters(in: .whitespaces)) }
+    }
+    @objc func deletePlanMenu() {
+        let ed = Editor.shared
+        guard let i = ed.currentIndex, ed.project.plans.indices.contains(i) else { return }
+        let a = NSAlert()
+        a.messageText = "Supprimer « \(ed.project.plans[i].name) » ?"
+        a.informativeText = "Tu pourras l'annuler avec ⌘Z."
+        a.addButton(withTitle: "Supprimer"); a.addButton(withTitle: "Annuler")
+        if a.runModal() == .alertFirstButtonReturn { ed.removePlan(at: i) }
     }
     @objc func zoomIn() { main.canvas.zoom(by: 1.25) }
     @objc func zoomOut() { main.canvas.zoom(by: 0.8) }
@@ -970,20 +1028,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         fileMenu.addItem(withTitle: "Renommer le projet…", action: #selector(renameProjectMenu), keyEquivalent: "")
         fileMenu.addItem(withTitle: "Afficher le projet dans le Finder", action: #selector(revealProject), keyEquivalent: "")
         fileMenu.addItem(.separator())
-        for (k, t) in PlanType.allCases.enumerated() {
-            let it = NSMenuItem(title: "Nouveau plan : \(t.label)", action: #selector(newPlan(_:)), keyEquivalent: k == 0 ? "n" : "")
-            it.representedObject = t.rawValue
-            fileMenu.addItem(it)
-        }
-        fileMenu.addItem(.separator())
-        fileMenu.addItem(withTitle: "Afficher / masquer les plans et pièces", action: #selector(toggleSidebarMenu), keyEquivalent: "l")
-        fileMenu.addItem(.separator())
         fileMenu.addItem(withTitle: "Importer des plans (.json)…", action: #selector(importProject), keyEquivalent: "o")
         fileMenu.addItem(withTitle: "Exporter les plans (.json)…", action: #selector(exportProject), keyEquivalent: "s")
         fileMenu.addItem(withTitle: "Exporter une image…", action: #selector(exportImage), keyEquivalent: "e")
         fileMenu.addItem(.separator())
         fileMenu.addItem(withTitle: "Fermer", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         fileItem.submenu = fileMenu
+
+        let planItem = NSMenuItem(); mainMenu.addItem(planItem)
+        let planMenu = NSMenu(title: "Plan")
+        planMenu.delegate = self
+        fillPlanMenu(planMenu)
+        planItem.submenu = planMenu
 
         let editItem = NSMenuItem(); mainMenu.addItem(editItem)
         let editMenu = NSMenu(title: "Édition")

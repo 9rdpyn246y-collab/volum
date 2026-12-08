@@ -2,13 +2,15 @@
 import Cocoa
 
 enum Palette {
-    static let accent = NSColor(calibratedRed: 0.23, green: 0.51, blue: 0.96, alpha: 1)      // bleu plan
+    // Thème clair minimaliste (façon SketchUp) : blanc, traits encre, accent bleu de la charte.
+    static let accent = NSColor(calibratedRed: 0.23, green: 0.51, blue: 0.96, alpha: 1)      // bleu plan (charte)
     static let accentLight = NSColor(calibratedRed: 0.58, green: 0.77, blue: 0.99, alpha: 1)
-    static let electric = NSColor(calibratedRed: 0.98, green: 0.80, blue: 0.08, alpha: 1)     // jaune
-    static let sheet = NSColor(calibratedRed: 0.07, green: 0.09, blue: 0.13, alpha: 1)
-    static let panel = NSColor(calibratedRed: 0.10, green: 0.12, blue: 0.17, alpha: 1)
-    static let text = NSColor(white: 0.85, alpha: 1)
-    static let dim = NSColor(white: 0.55, alpha: 1)
+    static let electric = NSColor(calibratedRed: 0.85, green: 0.55, blue: 0.02, alpha: 1)     // ambre (lisible sur blanc)
+    static let sheet = NSColor.white
+    static let panel = NSColor(calibratedRed: 0.965, green: 0.969, blue: 0.976, alpha: 1)
+    static let ink = NSColor(calibratedRed: 0.12, green: 0.14, blue: 0.17, alpha: 1)         // murs, titres
+    static let text = NSColor(calibratedRed: 0.20, green: 0.23, blue: 0.27, alpha: 1)
+    static let dim = NSColor(calibratedRed: 0.48, green: 0.51, blue: 0.56, alpha: 1)
 }
 
 final class PlanCanvas: NSView {
@@ -249,7 +251,7 @@ final class PlanCanvas: NSView {
                 let v = toView(e)
                 let c = NSBezierPath(ovalIn: CGRect(x: v.x - 3.5, y: v.y - 3.5, width: 7, height: 7))
                 Palette.sheet.setFill(); c.fill()
-                NSColor.white.withAlphaComponent(0.85).setStroke(); c.lineWidth = 1.5; c.stroke()
+                Palette.ink.setStroke(); c.lineWidth = 1.5; c.stroke()
             }
         }
         drawRoomPreview(plan)
@@ -332,14 +334,14 @@ final class PlanCanvas: NSView {
         } else if editor.tool == .lamp {
             text = "Clique où tu veux la lampe au plafond."
         } else if plan.furniture.isEmpty {
-            text = "Tire les coins blancs pour donner sa forme à la pièce · double-clic sur un mur = nouveau coin · clic droit = ajouter un meuble"
+            text = "Tire les coins pour donner sa forme à la pièce · double-clic sur un mur = nouveau coin · clic droit = ajouter un meuble"
         } else {
             return
         }
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: NSColor.white]
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: Palette.text]
         let size = (text as NSString).size(withAttributes: attrs)
         let r = CGRect(x: bounds.midX - size.width / 2 - 14, y: 12, width: size.width + 28, height: size.height + 12)
-        Palette.panel.withAlphaComponent(0.92).setFill()
+        NSColor.white.withAlphaComponent(0.96).setFill()
         NSBezierPath(roundedRect: r, xRadius: r.height / 2, yRadius: r.height / 2).fill()
         Palette.accent.withAlphaComponent(0.6).setStroke()
         let border = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: r.height / 2, yRadius: r.height / 2)
@@ -351,7 +353,7 @@ final class PlanCanvas: NSView {
         let c = toView(r.center)
         let a = String(format: "%.2f m²", r.area).replacingOccurrences(of: ".", with: ",")
         let p = String(format: "%.2f m", r.perimeter).replacingOccurrences(of: ".", with: ",")
-        let big: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 15, weight: .bold), .foregroundColor: NSColor.white.withAlphaComponent(0.85)]
+        let big: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 15, weight: .bold), .foregroundColor: Palette.ink.withAlphaComponent(0.85)]
         let small: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10, weight: .medium), .foregroundColor: Palette.dim]
         let s1 = (a as NSString).size(withAttributes: big)
         let s2 = ("périmètre \(p)" as NSString).size(withAttributes: small)
@@ -374,7 +376,7 @@ final class PlanCanvas: NSView {
         let body = poly(f.corners)
         (f.shape == .rug ? col.withAlphaComponent(0.35) : col.withAlphaComponent(0.55)).setFill()
         body.fill()
-        let line = selected ? NSColor.white : NSColor(white: 0.92, alpha: 0.8)
+        let line = selected ? Palette.accent : Palette.ink.withAlphaComponent(0.7)
         line.setStroke()
         body.lineWidth = selected ? 2 : 1
         if f.shape == .rug { body.setLineDash([4, 3], count: 2, phase: 0) }
@@ -408,7 +410,7 @@ final class PlanCanvas: NSView {
         // nom au centre
         guard px(min(f.width, f.depth)) > 26 else { return }
         let c = toView(f.pos)
-        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10, weight: .semibold), .foregroundColor: NSColor.white]
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10, weight: .semibold), .foregroundColor: Palette.ink]
         let label = (f.name.components(separatedBy: " ").first ?? f.name) as NSString
         let sz = label.size(withAttributes: attrs)
         if sz.width < px(max(f.width, f.depth)) { label.draw(at: CGPoint(x: c.x - sz.width / 2, y: c.y - sz.height / 2), withAttributes: attrs) }
@@ -429,8 +431,8 @@ final class PlanCanvas: NSView {
             while y <= hi.y { let v = toView(Pt(x: 0, y: y)).y; path.move(to: CGPoint(x: 0, y: v)); path.line(to: CGPoint(x: bounds.maxX, y: v)); y += step }
             color.setStroke(); path.lineWidth = 1; path.stroke()
         }
-        lines(every: 10, color: Palette.accent.withAlphaComponent(0.07))
-        lines(every: 100, color: Palette.accent.withAlphaComponent(0.20))
+        lines(every: 10, color: Palette.accent.withAlphaComponent(0.05))
+        lines(every: 100, color: Palette.accent.withAlphaComponent(0.16))
     }
 
     private func wallPolygon(_ w: Wall, from t0: Double, to t1: Double, extend: Bool) -> NSBezierPath {
@@ -446,14 +448,14 @@ final class PlanCanvas: NSView {
     private func drawWall(_ w: Wall, plan: Plan, preview: Bool = false) {
         let selected = editor.selection == .wall(w.id)
         let path = wallPolygon(w, from: 0, to: w.length, extend: true)
-        (preview ? Palette.accent.withAlphaComponent(0.5) : (selected ? Palette.accentLight : Palette.accent)).setFill()
+        (preview ? Palette.accent.withAlphaComponent(0.5) : (selected ? Palette.accent : Palette.ink)).setFill()
         path.fill()
         if selected {
-            NSColor.white.setStroke(); path.lineWidth = 2; path.stroke()
+            Palette.accentLight.setStroke(); path.lineWidth = 2; path.stroke()
             for e in [w.a, w.b] {
                 let v = toView(e)
                 let r = NSBezierPath(ovalIn: CGRect(x: v.x - 5, y: v.y - 5, width: 10, height: 10))
-                NSColor.white.setFill(); r.fill()
+                Palette.accent.setFill(); r.fill()
             }
         }
     }
@@ -464,7 +466,7 @@ final class PlanCanvas: NSView {
             let gap = wallPolygon(w, from: t0, to: t1, extend: false)
             Palette.sheet.setFill(); gap.fill()
             let selected = editor.selection == .item(i.id)
-            let color = selected ? NSColor.white : Palette.accentLight
+            let color = selected ? Palette.accent : Palette.ink
             color.setStroke()
             let n = w.normal * (w.thickness / 2)
             if i.kind == .window {
@@ -498,7 +500,7 @@ final class PlanCanvas: NSView {
 
     private func drawItem(_ i: Item, plan: Plan) {
         let selected = editor.selection == .item(i.id)
-        let color = selected ? NSColor.white : Palette.electric
+        let color = selected ? Palette.accent : Palette.electric
         switch i.kind {
         case .door, .window: return
         case .lamp:

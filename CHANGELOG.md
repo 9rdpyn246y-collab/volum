@@ -1,5 +1,9 @@
 # Journal des versions
 
+## v1.5.4 — 2026-12-08
+- Nouveau look clair et minimaliste (façon SketchUp) : fond blanc, murs couleur encre, accent bleu de la charte. Prises, lampes et interrupteurs en ambre.
+- Comme les apps Mac classiques : projets dans le menu Fichier, plans dans le nouveau menu Plan (nouveau plan, liste des plans avec ⌥⌘1…9, renommer, supprimer). La barre de la fenêtre ne garde que les outils de travail.
+
 ## v1.5.3 — 2026-12-08
 - Changé : le bouton Meubles est maintenant une icône seule (canapé), collée aux autres outils. Son nom s'affiche au survol.
 

@@ -52,7 +52,7 @@ Documents/Volum/<nom du projet>/projet.json   ← les plans
 Documents/Volum/<nom du projet>/Photos/       ← les photos des pièces
 ```
 
-On change de projet avec le menu en haut à gauche, ou Fichier → Nouveau projet / Ouvrir un projet / Afficher le projet dans le Finder.
+On change de projet dans la barre de menus du Mac : Fichier → Nouveau projet / Ouvrir un projet / Afficher le projet dans le Finder. Les plans se gèrent dans le menu Plan (nouveau plan, changer de plan avec ⌥⌘1…9, renommer, supprimer).
 La clé API de Claude reste dans `~/Library/Application Support/Volum/`.
 
 ## Partager (.dmg)
