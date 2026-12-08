@@ -1,5 +1,8 @@
 # Journal des versions
 
+## v1.5.3 — 2026-12-08
+- Changé : le bouton Meubles est maintenant une icône seule (canapé), collée aux autres outils. Son nom s'affiche au survol.
+
 ## v1.5.2 — 2026-12-08
 - Ajouté : l'arborescence (⌘L) montre tous les éléments de chaque pièce, rangés par type : murs, portes, fenêtres, prises, interrupteurs, lampes, meubles.
 - Un clic sur un élément le sélectionne sur le plan. Les éléments hors des pièces sont dans « Hors des pièces ».

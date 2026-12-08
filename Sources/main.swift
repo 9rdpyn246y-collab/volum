@@ -438,7 +438,14 @@ final class MainController: NSObject, NSToolbarDelegate {
     let modePicker = NSSegmentedControl(labels: ["Plan 2D", "Vue 3D"], trackingMode: .selectOne, target: nil, action: nil)
     var showing3D = false
     var scenePlanID: UUID?
-    weak var furnitureItem: NSMenuToolbarItem?
+    let furniturePicker = NSSegmentedControl()
+    lazy var furnitureMenu = MainController.furnitureMenu(target: self, action: #selector(addFurniture(_:)))
+    lazy var toolsBox: NSStackView = {
+        let s = NSStackView(views: [toolPicker, furniturePicker])
+        s.orientation = .horizontal
+        s.spacing = 6
+        return s
+    }()
     lazy var fitButton = ActionButton("", symbol: "scope") { [weak self] in self?.fit() }
 
     override init() {
@@ -461,6 +468,13 @@ final class MainController: NSObject, NSToolbarDelegate {
         toolPicker.selectedSegment = 0
         toolPicker.target = self
         toolPicker.action = #selector(toolChanged)
+        furniturePicker.segmentCount = 1
+        furniturePicker.trackingMode = .momentary
+        furniturePicker.setImage(NSImage(systemSymbolName: "sofa", accessibilityDescription: "Meubles"), forSegment: 0)
+        furniturePicker.setWidth(34, forSegment: 0)
+        furniturePicker.setToolTip("Meubles : ajouter un meuble", forSegment: 0)
+        furniturePicker.target = self
+        furniturePicker.action = #selector(showFurnitureMenu)
         modePicker.selectedSegment = 0
         modePicker.target = self
         modePicker.action = #selector(modeChanged)
@@ -722,6 +736,10 @@ final class MainController: NSObject, NSToolbarDelegate {
         return menu
     }
 
+    @objc func showFurnitureMenu() {
+        furnitureMenu.popUp(positioning: nil, at: NSPoint(x: 0, y: furniturePicker.isFlipped ? furniturePicker.bounds.height + 4 : -4), in: furniturePicker)
+    }
+
     @objc func addFurniture(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String, let mdl = Catalog.model(id) else { return }
         if showing3D { set3D(false) }
@@ -730,7 +748,7 @@ final class MainController: NSObject, NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [MainController.sidebarID, MainController.projectID, MainController.planID, .flexibleSpace, MainController.toolsID, MainController.furnitureID, .flexibleSpace, MainController.fitID, MainController.modeID, MainController.claudeID]
+        [MainController.sidebarID, MainController.projectID, MainController.planID, .flexibleSpace, MainController.toolsID, .flexibleSpace, MainController.fitID, MainController.modeID, MainController.claudeID]
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         toolbarDefaultItemIdentifiers(toolbar)
@@ -738,16 +756,7 @@ final class MainController: NSObject, NSToolbarDelegate {
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier id: NSToolbarItem.Identifier, willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
         let item = NSToolbarItem(itemIdentifier: id)
         switch id {
-        case MainController.toolsID: item.view = toolPicker; item.label = "Outils"
-        case MainController.furnitureID:
-            let mi = NSMenuToolbarItem(itemIdentifier: id)
-            mi.menu = MainController.furnitureMenu(target: self, action: #selector(addFurniture(_:)))
-            mi.title = "Meubles"
-            mi.label = "Meubles"
-            mi.image = NSImage(systemSymbolName: "sofa", accessibilityDescription: "Meubles")
-            mi.showsIndicator = true
-            furnitureItem = mi
-            return mi
+        case MainController.toolsID: item.view = toolsBox; item.label = "Outils"
         case MainController.claudeID: item.view = claudeButton; item.label = "Claude"
         case MainController.sidebarID: item.view = sidebarButton; item.label = "Plans"
         case MainController.planID: item.view = planPicker; item.label = "Plan"
@@ -761,8 +770,7 @@ final class MainController: NSObject, NSToolbarDelegate {
 
     /// Cache les commandes de la barre du haut pendant l'intro (tout reste noir).
     func setChromeVisible(_ visible: Bool) {
-        for v in [toolPicker, fitButton, modePicker, claudeButton, sidebarButton, planPicker, projectPicker] as [NSView] { v.isHidden = !visible }
-        furnitureItem?.isEnabled = visible
+        for v in [toolPicker, furniturePicker, fitButton, modePicker, claudeButton, sidebarButton, planPicker, projectPicker] as [NSView] { v.isHidden = !visible }
         root.window?.backgroundColor = visible ? Palette.panel : .black
     }
 
@@ -772,7 +780,7 @@ final class MainController: NSObject, NSToolbarDelegate {
         canvas.isHidden = !hasPlan || showing3D
         scnView.isHidden = !hasPlan || !showing3D
         toolPicker.isEnabled = hasPlan && !showing3D
-        furnitureItem?.isEnabled = hasPlan
+        furniturePicker.isEnabled = hasPlan
         modePicker.isEnabled = hasPlan
     }
 
