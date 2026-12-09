@@ -3,8 +3,6 @@
 // Unité du DXF : le centimètre (comme dans Volum). L'axe y est retourné (dans un DXF, y monte).
 import Cocoa
 import SceneKit
-import ModelIO
-import SceneKit.ModelIO
 import UniformTypeIdentifiers
 
 enum DxfExport {
@@ -208,14 +206,108 @@ enum DxfExport {
             }
             return
         }
-        // OBJ / STL : on ne garde que les objets (pas de lumières ni de caméra)
-        let only = SCNScene()
-        for c in scene.rootNode.childNodes where c.light == nil && c.camera == nil { only.rootNode.addChildNode(c.clone()) }
-        let asset = MDLAsset(scnScene: only)
-        guard MDLAsset.canExportFileExtension(ext) else {
-            throw NSError(domain: "Volum", code: 2, userInfo: [NSLocalizedDescriptionKey: "Ce Mac ne sait pas écrire le format \(ext.uppercased())."])
+        // OBJ / STL : écrits par Volum à partir des triangles de la scène (ModelIO plante sur certaines géométries)
+        let tris = triangles(scene.rootNode)
+        guard !tris.isEmpty else { throw NSError(domain: "Volum", code: 2, userInfo: [NSLocalizedDescriptionKey: "La 3D est vide."]) }
+        if ext == "stl" { try stl(tris).write(to: url, options: .atomic); return }
+        let mtlURL = url.deletingPathExtension().appendingPathExtension("mtl")
+        let (obj, mtl) = objText(tris, mtlName: mtlURL.lastPathComponent)
+        try obj.data(using: .utf8)!.write(to: url, options: .atomic)
+        try mtl.data(using: .utf8)!.write(to: mtlURL, options: .atomic)
+    }
+
+    struct Tri { var a: SCNVector3; var b: SCNVector3; var c: SCNVector3; var color: NSColor }
+
+    /// Tous les triangles de la scène, en coordonnées du monde (mètres), avec la couleur de leur matière.
+    static func triangles(_ root: SCNNode) -> [Tri] {
+        var out: [Tri] = []
+        func visit(_ n: SCNNode) {
+            if n.isHidden { return }
+            if let g = n.geometry, let src = g.sources(for: .vertex).first {
+                let count = src.vectorCount, stride = src.dataStride, off = src.dataOffset
+                let bpc = src.bytesPerComponent, isFloat = src.usesFloatComponents
+                var verts: [SCNVector3] = []
+                verts.reserveCapacity(count)
+                let data = src.data
+                data.withUnsafeBytes { (buf: UnsafeRawBufferPointer) in
+                    for i in 0..<count {
+                        let base = i * stride + off
+                        guard isFloat, base + 3 * bpc <= buf.count else { break }
+                        func comp(_ k: Int) -> CGFloat {
+                            bpc == 8 ? CGFloat(buf.loadUnaligned(fromByteOffset: base + k * 8, as: Double.self))
+                                     : CGFloat(buf.loadUnaligned(fromByteOffset: base + k * 4, as: Float.self))
+                        }
+                        verts.append(n.convertPosition(SCNVector3(comp(0), comp(1), comp(2)), to: nil))
+                    }
+                }
+                for (ei, el) in g.elements.enumerated() {
+                    let mats = g.materials
+                    let m: SCNMaterial? = mats.isEmpty ? nil : mats[ei % mats.count]
+                    let color: NSColor = (m?.diffuse.contents as? NSColor) ?? averageColor(m?.diffuse.contents)
+                    var idx: [Int] = []
+                    let bpi = el.bytesPerIndex
+                    el.data.withUnsafeBytes { (buf: UnsafeRawBufferPointer) in
+                        let total = buf.count / max(bpi, 1)
+                        for k in 0..<total {
+                            switch bpi {
+                            case 1: idx.append(Int(buf.load(fromByteOffset: k, as: UInt8.self)))
+                            case 2: idx.append(Int(buf.loadUnaligned(fromByteOffset: k * 2, as: UInt16.self)))
+                            case 4: idx.append(Int(buf.loadUnaligned(fromByteOffset: k * 4, as: UInt32.self)))
+                            default: break
+                            }
+                        }
+                    }
+                    func add(_ i: Int, _ j: Int, _ k: Int) {
+                        guard i < verts.count, j < verts.count, k < verts.count else { return }
+                        out.append(Tri(a: verts[i], b: verts[j], c: verts[k], color: color))
+                    }
+                    if el.primitiveType == .triangles {
+                        var k = 0
+                        while k + 2 < idx.count { add(idx[k], idx[k + 1], idx[k + 2]); k += 3 }
+                    } else if el.primitiveType == .triangleStrip {
+                        if idx.count >= 3 { for k in 0..<(idx.count - 2) { k % 2 == 0 ? add(idx[k], idx[k + 1], idx[k + 2]) : add(idx[k + 1], idx[k], idx[k + 2]) } }
+                    }
+                }
+            }
+            for c in n.childNodes { visit(c) }
         }
-        try asset.export(to: url)
+        visit(root)
+        return out
+    }
+
+    static func stl(_ tris: [Tri]) -> Data {
+        var d = Data(count: 80)
+        var n = UInt32(tris.count); d.append(Data(bytes: &n, count: 4))
+        func f(_ v: CGFloat) { var x = Float(v); d.append(Data(bytes: &x, count: 4)) }
+        for t in tris {
+            let u = SCNVector3(t.b.x - t.a.x, t.b.y - t.a.y, t.b.z - t.a.z), v = SCNVector3(t.c.x - t.a.x, t.c.y - t.a.y, t.c.z - t.a.z)
+            var nx = u.y * v.z - u.z * v.y, ny = u.z * v.x - u.x * v.z, nz = u.x * v.y - u.y * v.x
+            let l = max((nx * nx + ny * ny + nz * nz).squareRoot(), 1e-9); nx /= l; ny /= l; nz /= l
+            f(nx); f(ny); f(nz)
+            for p in [t.a, t.b, t.c] { f(p.x); f(p.y); f(p.z) }
+            var attr: UInt16 = 0; d.append(Data(bytes: &attr, count: 2))
+        }
+        return d
+    }
+
+    static func objText(_ tris: [Tri], mtlName: String) -> (String, String) {
+        var obj = "# Volum — maquette 3D (mètres)\nmtllib \(mtlName)\n"
+        var mtl = "# Volum — couleurs\n"
+        var names: [String: String] = [:]
+        func key(_ c: NSColor) -> String {
+            let s = c.usingColorSpace(.sRGB) ?? c
+            return String(format: "%.3f %.3f %.3f", s.redComponent, s.greenComponent, s.blueComponent)
+        }
+        var vi = 1, current = ""
+        for t in tris {
+            let k = key(t.color)
+            let name: String
+            if let n = names[k] { name = n } else { name = "couleur\(names.count + 1)"; names[k] = name; mtl += "newmtl \(name)\nKd \(k)\nKa 0 0 0\nd 1\n\n" }
+            if name != current { obj += "usemtl \(name)\n"; current = name }
+            for p in [t.a, t.b, t.c] { obj += String(format: "v %.4f %.4f %.4f\n", p.x, p.y, p.z) }
+            obj += "f \(vi) \(vi + 1) \(vi + 2)\n"; vi += 3
+        }
+        return (obj, mtl)
     }
 
     /// Remplace les images des matières par leur couleur moyenne (copie des géométries : la scène d'origine ne change pas).
