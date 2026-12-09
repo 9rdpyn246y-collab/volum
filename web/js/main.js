@@ -6,8 +6,8 @@ import {
   P, add, mul, dist, wallLength, wallDir, ITEM_KINDS, PLAN_TYPES, findRooms, fmtCm, fmtArea, splitWall, deleteWall, makePlan, addRectangle, uid,
 } from './model.js';
 import * as Cat from './catalog.js';
-import { newVersion, switchVersion, deleteCurrentVersion, straighten } from './model.js';
-import { checkNorms, completeNorms, usageOf, setUsage, spotGrid, roomCenter, USAGES, isSpot } from './norms.js';
+import { newVersion, switchVersion, deleteCurrentVersion, straighten, wallNormal, makeWall, makeItem as makeItemFor } from './model.js';
+import { checkNorms, completeNorms, usageOf, setUsage, spotGrid, roomCenter, USAGES, isSpot, makeSpot, pointIn as pointInPoly } from './norms.js';
 
 const $ = (s, el = document) => el.querySelector(s);
 const h = (tag, attrs = {}, ...kids) => {
@@ -249,30 +249,175 @@ function ensure3D() {
   }).catch((e) => { console.error(e); $('#view3d').append(h('p', { class: 'empty', style: 'padding:20px' }, 'La 3D ne peut pas s\'afficher sur ce navigateur (WebGL indisponible).')); });
   return s3dPromise;
 }
-// barre posée sur la 3D : visite à hauteur d'yeux + heure du jour
+// commandes de la 3D, discrètes dans le coin : personnage (visite façon Street View), soleil (heure), sortir
 function hourText(h) { const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return mm ? `${hh} h ${String(mm).padStart(2, '0')}` : `${hh} h`; }
+const PERSON_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="12" cy="4.2" r="2.4"/><path d="M9.2 8h5.6c.9 0 1.6.7 1.6 1.6v5.2h-1.8V22h-2.1v-6h-1v6H9.4v-7.2H7.6V9.6C7.6 8.7 8.3 8 9.2 8z"/></svg>';
+const RB = 'width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.12);display:grid;place-items:center;cursor:pointer;padding:0;font-size:17px;color:var(--ink)';
+let hintTimer = null, note3d = null;
 function build3DBar() {
   const label = h('b', { style: 'font-variant-numeric:tabular-nums;min-width:44px;display:inline-block' }, hourText(scene3d.hour));
-  const slider = h('input', { type: 'range', min: 6, max: 22, step: 0.25, value: scene3d.hour, style: 'width:130px', title: 'Heure du jour : la lumière du soleil entre par les fenêtres',
+  const slider = h('input', { type: 'range', min: 6, max: 22, step: 0.25, value: scene3d.hour, style: 'width:150px',
     oninput: (e) => { const v = parseFloat(e.target.value); label.textContent = hourText(v); scene3d.setHour(v); } });
-  const btn = h('button', { class: 'btn primary', id: 'btn-walk', onclick: () => toggleWalk() }, 'Visiter');
-  const hint = h('span', { class: 'muted small', id: 'walk-hint' }, '');
-  const bar = h('div', { id: 'bar3d', style: 'position:absolute;left:50%;bottom:14px;transform:translateX(-50%);display:flex;gap:10px;align-items:center;flex-wrap:wrap;justify-content:center;background:rgba(255,255,255,.92);backdrop-filter:blur(8px);border:1px solid var(--line);border-radius:12px;padding:6px 12px;box-shadow:0 4px 18px rgba(0,0,0,.08);z-index:5;max-width:calc(100% - 24px)' },
-    btn, h('span', { title: 'Heure' }, '☀︎'), slider, label, hint);
+  const sunPop = h('div', { id: 'sun-pop', style: 'display:none;position:absolute;right:46px;top:44px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:8px 12px;gap:8px;align-items:center;white-space:nowrap' },
+    h('span', {}, '🌅'), slider, h('span', {}, '🌙'), label);
+  const person = h('button', { id: 'btn-person', style: RB + ';background:#D98C05;color:#fff;border-color:#D98C05;cursor:grab;touch-action:none', title: 'Attrape le personnage et lâche-le dans la pièce pour la visiter' });
+  person.innerHTML = PERSON_SVG;
+  const sun = h('button', { id: 'btn-sun', style: RB, title: 'Heure du jour (lumière du soleil)', onclick: (e) => { e.stopPropagation(); sunPop.style.display = sunPop.style.display === 'flex' ? 'none' : 'flex'; } }, '☀︎');
+  const exit = h('button', { id: 'btn-walk-exit', style: RB, title: 'Sortir de la visite (Échap)', onclick: () => toggleWalk() }, '✕');
+  const hint = h('div', { id: 'walk-hint', style: 'position:absolute;right:48px;top:0;width:max-content;max-width:260px;background:rgba(255,255,255,.95);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.08)' });
+  const bar = h('div', { id: 'bar3d', style: 'position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:8px;z-index:5' }, person, sun, exit, sunPop, hint);
   $('#view3d').append(bar);
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#sun-pop,#btn-sun')) sunPop.style.display = 'none'; });
+  // le personnage : clic = visite depuis la porte ; glisser-lâcher = visite à l'endroit lâché
+  let ghost = null, start = null;
+  person.addEventListener('pointerdown', (e) => { start = { x: e.clientX, y: e.clientY }; person.setPointerCapture(e.pointerId); e.preventDefault(); });
+  person.addEventListener('pointermove', (e) => {
+    if (!start) return;
+    if (!ghost && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) {
+      ghost = h('div', { style: 'position:fixed;z-index:50;pointer-events:none;color:#D98C05;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))' });
+      ghost.innerHTML = PERSON_SVG.replace('width="20" height="20"', 'width="40" height="40"');
+      document.body.append(ghost);
+    }
+    if (ghost) { ghost.style.left = (e.clientX - 20) + 'px'; ghost.style.top = (e.clientY - 36) + 'px'; }
+  });
+  person.addEventListener('pointerup', (e) => {
+    const wasDrag = !!ghost; ghost?.remove(); ghost = null; start = null;
+    if (wasDrag) dropPerson(e.clientX, e.clientY); else toggleWalk();
+  });
+  // clic droit (ou appui long au doigt) dans la 3D : ajouter / enlever
+  const cv = scene3d.renderer.domElement;
+  cv.addEventListener('contextmenu', (e) => { e.preventDefault(); menu3D(e.clientX, e.clientY); });
+  let press = null;
+  cv.addEventListener('pointerdown', (e) => {
+    if (e.pointerType !== 'touch') return;
+    const at = { x: e.clientX, y: e.clientY };
+    press = { at, timer: setTimeout(() => { press = null; menu3D(at.x, at.y); }, 600) };
+  });
+  const cancel = (e) => { if (press && (!e || e.type !== 'pointermove' || Math.hypot(e.clientX - press.at.x, e.clientY - press.at.y) > 10)) { clearTimeout(press.timer); press = null; } };
+  cv.addEventListener('pointermove', cancel); cv.addEventListener('pointerup', () => cancel()); cv.addEventListener('pointercancel', () => cancel());
   updateWalkBar();
 }
+function flash3D(text, keep = false) {
+  const el = $('#walk-hint'); if (!el) return;
+  el.textContent = text; el.hidden = false; el.style.color = keep ? 'var(--accent, #3B82F5)' : '';
+  clearTimeout(hintTimer);
+  if (!keep) hintTimer = setTimeout(() => { el.hidden = true; }, 5000);
+}
 function updateWalkBar() {
-  const b = $('#btn-walk'); if (!b) return;
+  if (!$('#bar3d')) return;
   const on = !!scene3d?.walking;
-  b.textContent = on ? 'Sortir de la visite' : 'Visiter';
-  $('#walk-hint').textContent = on ? (matchMedia('(pointer: coarse)').matches ? 'Glisser pour tourner et avancer' : 'Z Q S D ou flèches pour marcher · glisser pour regarder · Maj = plus vite · Échap = sortir') : 'Visite la pièce à hauteur d\'yeux';
+  $('#btn-person').style.display = on ? 'none' : 'grid'; $('#btn-walk-exit').style.display = on ? 'grid' : 'none';
+  const touch = matchMedia('(pointer: coarse)').matches;
+  flash3D(note3d || (on ? (touch ? 'Glisse pour tourner et avancer. Appui long pour ajouter. ✕ pour sortir.' : 'Z Q S D ou flèches pour marcher, glisse pour regarder. Clic droit pour ajouter. Échap pour sortir.')
+    : (touch ? 'Lâche le personnage dans la pièce pour la visiter. Appui long pour ajouter un élément.' : 'Lâche le personnage dans la pièce pour la visiter. Clic droit pour ajouter un élément.')), !!note3d);
 }
 function toggleWalk() {
   if (!scene3d || !editor.plan) return;
   if (scene3d.walking) scene3d.stopWalk();
   else { if (view === 'plan') setView('3d'); scene3d.plan = editor.plan; scene3d.startWalk(); }
   updateWalkBar();
+}
+/** Le personnage lâché : la visite commence à cet endroit, en regardant dans le sens de la caméra. */
+function dropPerson(x, y) {
+  if (!scene3d || scene3d.walking || !editor.plan) return;
+  const r = scene3d.renderer.domElement.getBoundingClientRect();
+  if (x < r.left || x > r.right || y < r.top || y > r.bottom) return;
+  scene3d.plan = editor.plan;
+  const pk = scene3d.pick(x, y), plan = editor.plan;
+  let p = null;
+  if (pk?.kind === 'floor' || pk?.kind === 'ceiling') p = pk.p;
+  else if (pk?.kind === 'furn') p = plan.furniture.find((f) => f.id === pk.id)?.pos;
+  else if (pk?.kind === 'wall') { const w = plan.walls.find((q) => q.id === pk.id), n = wallNormal(w); p = { x: pk.p.x + n.x * pk.side * (w.thickness / 2 + 40), y: pk.p.y + n.y * pk.side * (w.thickness / 2 + 40) }; }
+  if (!p) { flash3D('Lâche le personnage sur le sol de la pièce.'); return; }
+  // lâché dehors : on le pose dans la pièce la plus proche
+  const rooms = findRooms(plan);
+  if (rooms.length && !rooms.some((r) => pointInPoly(p, r.pts))) {
+    const best = rooms.map((r) => roomCenter(r)).sort((a, b) => dist(a, p) - dist(b, p))[0];
+    p = { ...best };
+  }
+  const c = scene3d.camera.position, d = { x: p.x - c.x * 100, y: p.y - c.z * 100 };
+  scene3d.startWalk(p, Math.hypot(d.x, d.y) > 1 ? Math.atan2(-d.x, -d.y) : null);
+  updateWalkBar();
+}
+
+// ---------- clic droit dans la 3D : ajouter ou enlever ----------
+let wallStart3D = null;
+function popMenu(x, y, entries) {
+  document.querySelector('#menu3d')?.remove();
+  const m = h('div', { id: 'menu3d', class: 'menu', style: `position:fixed;left:${x}px;top:${y}px;right:auto;z-index:60;min-width:220px;max-height:70vh;overflow:auto` });
+  const close = () => { m.remove(); document.removeEventListener('pointerdown', out, true); };
+  const out = (e) => { if (!m.contains(e.target)) close(); };
+  for (const en of entries) {
+    if (en === '-') m.append(h('hr'));
+    else if (en.label) m.append(h('div', { class: 'lbl' }, en.label));
+    else m.append(h('button', { onclick: () => { close(); en[1](); } }, en[0]));
+  }
+  document.body.append(m);
+  const r = m.getBoundingClientRect();
+  if (r.right > innerWidth - 8) m.style.left = Math.max(8, innerWidth - r.width - 8) + 'px';
+  if (r.bottom > innerHeight - 8) m.style.top = Math.max(8, innerHeight - r.height - 8) + 'px';
+  setTimeout(() => document.addEventListener('pointerdown', out, true), 0);
+}
+const snap5 = (p) => ({ x: Math.round(p.x / 5) * 5, y: Math.round(p.y / 5) * 5 });
+function menu3D(x, y) {
+  if (!scene3d || !editor.plan) return;
+  scene3d.plan = editor.plan;
+  const pk = scene3d.pick(x, y); if (!pk) return;
+  const plan = editor.plan, ch = (fn) => editor.change(fn);
+  const top = () => (plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : 250);
+  const E = [];
+  if (pk.kind === 'wall') {
+    const w = plan.walls.find((q) => q.id === pk.id);
+    for (const k of ['door', 'window', 'outlet', 'lightSwitch']) {
+      E.push(['Ajouter ici : ' + ITEM_KINDS[k].label.toLowerCase(), () => ch((p) => {
+        const it = makeItemFor(k); const half = ITEM_KINDS[k].opening ? it.width / 2 : 4;
+        if (wallLength(w) <= 2 * half) return;
+        it.wallID = w.id; it.side = pk.side; it.t = Math.min(Math.max(Math.round(pk.t / 5) * 5, half), wallLength(w) - half);
+        p.items.push(it); editor.sel = { kind: 'item', id: it.id };
+      })]);
+    }
+    E.push('-', ['Supprimer ce mur', () => ch((p) => deleteWall(p, w.id))]);
+  } else if (pk.kind === 'item') {
+    const it = plan.items.find((i) => i.id === pk.id); if (!it) return;
+    const nm = isSpot(it) ? 'spot' : ITEM_KINDS[it.kind].label.toLowerCase();
+    E.push({ label: isSpot(it) ? 'Spot encastré' : ITEM_KINDS[it.kind].label });
+    if (ITEM_KINDS[it.kind].onWall && it.kind !== 'window') E.push([it.kind === 'door' ? 'Ouvrir de l\'autre côté' : 'Passer de l\'autre côté du mur', () => ch(() => { it.side = -it.side; })]);
+    if (it.kind === 'lamp') E.push([isSpot(it) ? 'Changer en point de centre' : 'Changer en spot encastré', () => ch(() => {
+      if (isSpot(it)) { delete it.style; Object.assign(it, { width: 30, height: 20, elevation: Math.max(top() - 20, 10) }); } else Object.assign(it, { style: 'spot', width: 8, height: 2, elevation: top() });
+    })]);
+    E.push(['Régler dans le panneau de droite', () => editor.select({ kind: 'item', id: it.id })]);
+    E.push('-', ['Supprimer : ' + nm, () => { ch((p) => { p.items = p.items.filter((i) => i.id !== it.id); }); editor.select(null); }]);
+  } else if (pk.kind === 'furn') {
+    const f = plan.furniture.find((q) => q.id === pk.id); if (!f) return;
+    E.push({ label: f.name });
+    E.push(['Tourner de 90°', () => ch(() => { f.rotation = ((f.rotation || 0) + 90) % 360; })]);
+    E.push(['Dupliquer', () => ch((p) => { p.furniture.push({ ...f, id: uid(), pos: P(f.pos.x + 30, f.pos.y + 30) }); })]);
+    E.push(['Supprimer ce meuble', () => ch((p) => { p.furniture = p.furniture.filter((q) => q.id !== f.id); })]);
+  } else {
+    const at = snap5(pk.p);
+    E.push(['Ajouter une lampe au plafond ici', () => ch((p) => { const l = makeItemFor('lamp'); l.pos = at; l.elevation = Math.max(top() - 20, 10); p.items.push(l); })]);
+    E.push(['Ajouter un spot encastré ici', () => ch((p) => { p.items.push(makeSpot(at, top())); })]);
+    if (pk.kind === 'floor') {
+      E.push(['Ajouter un meuble ici…', async () => {
+        const r = await dialog('Ajouter un meuble ici', '', [{ id: 'm', label: 'Meuble', type: 'select', value: Cat.MODELS[0].id, options: Cat.MODELS.map((m) => [m.id, m.category + ' · ' + m.name]) }], 'Ajouter');
+        const m = r && Cat.model(r.m); if (!m) return;
+        ch((p) => { p.furniture.push({ id: uid(), model: m.id, name: m.name, shape: m.shape, pos: at, rotation: 0, width: m.width, depth: m.depth, height: m.height, color: m.color }); });
+      }]);
+      E.push('-');
+      if (wallStart3D) {
+        E.push(['Finir le mur ici', () => {
+          if (dist(wallStart3D, at) <= 10) return;
+          const a = wallStart3D; wallStart3D = null; note3d = null;
+          ch((p) => { const w = makeWall(a, at, p.type); if (p.walls.length) w.height = p.walls[p.walls.length - 1].height; p.walls.push(w); });
+          updateWalkBar();
+        }]);
+        E.push(['Annuler le mur', () => { wallStart3D = null; note3d = null; updateWalkBar(); }]);
+      } else {
+        E.push(['Commencer un mur ici', () => { wallStart3D = at; note3d = 'Mur commencé : clic droit (ou appui long) sur le sol à l\'autre bout, puis « Finir le mur ici ».'; updateWalkBar(); }]);
+      }
+    }
+  }
+  popMenu(x, y, E);
 }
 
 let t3d = null;

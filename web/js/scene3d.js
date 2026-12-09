@@ -189,10 +189,12 @@ export class Scene3D {
     const outdoor = plan.type === 'exterieur';
     const b = bounds(plan) || { min: { x: 0, y: 0 }, max: { x: 400, y: 400 } };
     this.b = b;
+    let tag = null; // ce que représente le volume (pour le clic droit en 3D)
     const box = (w, h, d, material, x, y, z, rotY = 0, parent = R, shadow = true) => {
       const mesh = new THREE.Mesh(new THREE.BoxGeometry(Math.max(w, 0.001), Math.max(h, 0.001), Math.max(d, 0.001)), material);
       mesh.position.set(x, y, z); mesh.rotation.y = rotY;
       mesh.castShadow = shadow; mesh.receiveShadow = true;
+      if (tag) mesh.userData.pick = tag;
       parent.add(mesh); return mesh;
     };
 
@@ -210,7 +212,7 @@ export class Scene3D {
       const g = new THREE.Mesh(geo, material);
       g.rotation.x = -Math.PI / 2;
       g.position.set(m((b.min.x + b.max.x) / 2), -0.006, m((b.min.y + b.max.y) / 2));
-      g.receiveShadow = true; R.add(g);
+      g.receiveShadow = true; g.userData.pick = { floor: true }; R.add(g);
     }
     if (!(outdoor && fl.id === 'pelouse')) {
       for (const r of rooms) {
@@ -218,7 +220,7 @@ export class Scene3D {
         const geo = new THREE.ShapeGeometry(shape);
         geo.rotateX(-Math.PI / 2);
         const mesh = new THREE.Mesh(geo, floorMat(fl, fl.pattern === 'tiles' ? 0.35 : 0.75));
-        mesh.receiveShadow = true; mesh.position.y = 0.001; R.add(mesh);
+        mesh.receiveShadow = true; mesh.position.y = 0.001; mesh.userData.pick = { floor: true }; R.add(mesh);
       }
     }
 
@@ -229,6 +231,7 @@ export class Scene3D {
     const plastic = mat('#FAFAFA', { rough: 0.3 });
     for (const w of plan.walls) {
       const L = wallLength(w); if (L < 1) continue;
+      tag = { wall: w.id };
       const H = w.height, T = w.thickness;
       const dir = wallDir(w), rot = -Math.atan2(dir.y, dir.x);
       const wm = mat(Cat.wallColor(w.color || plan.wallColor), { rough: 0.9 });
@@ -272,13 +275,15 @@ export class Scene3D {
 
     // ---- prises, interrupteurs, lampes ----
     let lights = 0;
+    tag = null;
     for (const i of plan.items) {
       if (ITEM_KINDS[i.kind].opening) continue;
+      tag = ITEM_KINDS[i.kind].onWall ? { wall: i.wallID } : { item: i.id };
       if (i.kind === 'lamp' && i.style === 'spot') {
         // spot encastré : petit disque lumineux au ras du plafond, lumière vers le bas
         const x = m(i.pos.x), z = m(i.pos.y), top = m(plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : 250);
         const disc = new THREE.Mesh(new THREE.CylinderGeometry(m(Math.max(i.width, 4)) / 2, m(Math.max(i.width, 4)) / 2, 0.01, 24), mat('#FFF6DA', { emissive: '#FFE9B0' }));
-        disc.position.set(x, top - 0.008, z); R.add(disc);
+        disc.position.set(x, top - 0.008, z); disc.userData.pick = tag; R.add(disc);
         const ring = new THREE.Mesh(new THREE.TorusGeometry(m(Math.max(i.width, 4)) / 2 + 0.006, 0.004, 8, 24), mat('#D9D9D9'));
         ring.rotation.x = Math.PI / 2; ring.position.set(x, top - 0.008, z); R.add(ring);
         if (lights++ < 10) {
@@ -294,9 +299,9 @@ export class Scene3D {
         cord.position.set(x, (top + y) / 2, z); R.add(cord);
         const shade = new THREE.Mesh(new THREE.ConeGeometry(m(i.width) / 2, m(i.height), 24, 1, true), mat('#F2EEE6', { rough: 0.7 }));
         shade.material.side = THREE.DoubleSide;
-        shade.position.set(x, y, z); R.add(shade);
+        shade.position.set(x, y, z); shade.userData.pick = tag; R.add(shade);
         const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), mat('#FFF3B0', { emissive: '#FFE27A' }));
-        bulb.position.set(x, y - m(i.height) / 2 + 0.03, z); R.add(bulb);
+        bulb.position.set(x, y - m(i.height) / 2 + 0.03, z); bulb.userData.pick = tag; R.add(bulb);
         if (lights++ < 6) { const l = new THREE.PointLight('#FFE6B0', 1.6, 6, 1.6); l.position.set(x, y - 0.12, z); l.userData.base = l.intensity; this.lampLights.push(l); R.add(l); }
         continue;
       }
@@ -316,7 +321,8 @@ export class Scene3D {
     }
 
     // ---- meubles ----
-    for (const f of plan.furniture) R.add(furnitureMesh(f, box));
+    for (const f of plan.furniture) { tag = null; const fg = furnitureMesh(f, box); fg.userData.pick = { furn: f.id }; R.add(fg); }
+    tag = null;
 
     // ---- soleil et ombres sur toute la scène ----
     // ---- plafond (en visite) ----
@@ -326,7 +332,7 @@ export class Scene3D {
         const geo = new THREE.ShapeGeometry(shape); geo.rotateX(-Math.PI / 2);
         const hh = Math.max(...r.walls.map((w) => w.height));
         const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: '#F6F6F4', roughness: 0.95, side: THREE.DoubleSide }));
-        mesh.position.y = m(hh) + 0.002; mesh.castShadow = true; mesh.receiveShadow = true; R.add(mesh);
+        mesh.position.y = m(hh) + 0.002; mesh.castShadow = true; mesh.receiveShadow = true; mesh.userData.pick = { ceiling: true }; R.add(mesh);
       }
     }
 
@@ -369,13 +375,42 @@ export class Scene3D {
     for (const l of this.lampLights) l.intensity = (l.userData.base || 1) * boost;
   }
 
+  // ---------- ce qu'il y a sous le pointeur (clic droit, personnage lâché) ----------
+  /** Rend { kind: 'wall'|'item'|'furn'|'floor'|'ceiling', ... } en cm du plan, comme Pick3D sur le Mac. */
+  pick(clientX, clientY) {
+    const plan = this.plan; if (!plan) return null;
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, this.camera);
+    for (const hit of ray.intersectObjects(this.root.children, true)) {
+      let o = hit.object; while (o && !o.userData.pick) o = o.parent;
+      if (!o) continue;
+      const t = o.userData.pick, p = { x: hit.point.x * 100, y: hit.point.z * 100 }, y = hit.point.y * 100;
+      if (t.floor) return { kind: 'floor', p };
+      if (t.ceiling) return { kind: 'ceiling', p };
+      if (t.item) return { kind: 'item', id: t.item };
+      if (t.furn) return { kind: 'furn', id: t.furn };
+      const w = plan.walls.find((x) => x.id === t.wall); if (!w) continue;
+      const tt = proj(w, p).t;
+      for (const i of plan.items.filter((x) => x.wallID === w.id)) {
+        if (ITEM_KINDS[i.kind].opening && Math.abs(tt - i.t) <= i.width / 2 && y >= i.elevation - 1 && y <= i.elevation + i.height + 1) return { kind: 'item', id: i.id };
+        if (!ITEM_KINDS[i.kind].opening && Math.abs(tt - i.t) < 9 && Math.abs(y - i.elevation) < 9) return { kind: 'item', id: i.id };
+      }
+      const n = wallNormal(w), q = wallPoint(w, tt), c = this.camera.position;
+      const side = (c.x * 100 - q.x) * n.x + (c.z * 100 - q.y) * n.y >= 0 ? 1 : -1;
+      return { kind: 'wall', id: w.id, t: tt, y, side, p };
+    }
+    return null;
+  }
+
   // ---------- visite à hauteur d'yeux ----------
-  startWalk() {
+  startWalk(at = null, facing = null) {
     if (!this.plan) return;
     this.walking = true;
     this.controls.enabled = false;
     const st = walkStart(this.plan);
     this.pos = st.pos; this.yaw = st.yaw; this.pitch = -0.05;
+    if (at) { this.pos = { ...at }; if (facing != null) this.yaw = facing; }
     this.camera.fov = 68; this.camera.near = 0.03; this.camera.updateProjectionMatrix();
     this.build(this.plan);
     this.el.focus?.();

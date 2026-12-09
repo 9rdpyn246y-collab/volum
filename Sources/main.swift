@@ -890,7 +890,12 @@ final class MainController: NSObject, NSToolbarDelegate {
         case let .item(id)?: if let i = plan.items.first(where: { $0.id == id }) { spot = Norms.point(of: i, in: plan) }
         case nil: spot = nil
         }
-        guard let p = spot else { bar3D.flash("Lâche le personnage sur le sol de la pièce."); return }
+        guard var p = spot else { bar3D.flash("Lâche le personnage sur le sol de la pièce."); return }
+        // lâché dehors : on le pose dans la pièce la plus proche
+        let rooms = Rooms.find(in: plan)
+        if !rooms.isEmpty && !rooms.contains(where: { Norms.pointIn(p, $0.inner) }) {
+            p = rooms.map(\.center).min(by: { $0.dist(p) < $1.dist(p) }) ?? p
+        }
         // on regarde dans le sens de la caméra
         var facing: Double?
         if let eye = scnView.pointOfView?.worldPosition {
