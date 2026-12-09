@@ -1,5 +1,14 @@
 # Journal des versions
 
+## v1.15 — 2026-12-09
+- Nouveau : présentation au tout premier lancement, juste après l'intro (Mac et site). Chaque étape peut être passée.
+  - Un petit générique qui présente Volum (plan, 3D et visite, scan iPhone, prises et norme, IA). Il avance tout seul ; « Passer le générique » va directement aux réglages.
+  - Mac : le dossier où ranger les projets (par défaut Documents/Volum ; les projets déjà faits y sont copiés). Aussi dans le menu Volum → « Dossier de mes projets… ».
+  - Tes objets et ta bibliothèque : importer des objets .volumobjet un par un ou tout un dossier d'un coup.
+  - Choisir son IA : Claude, ChatGPT ou Gemini, avec ce qu'elle fait pour toi. Sans clé API : Volum ouvre le site de l'IA avec ta question et le plan, et sa réponse se recolle dans Volum. Claude garde ses options en plus (app Claude branchée en direct, clé API).
+  - On peut la revoir : menu Volum → « Revoir la présentation de Volum » (site : menu ⋯). L'IA se change dans menu Volum → « Choisir mon IA » (site : menu ⋯).
+- Site web : « Mes objets » arrive. Les objets importés restent gardés dans le navigateur, apparaissent dans le bouton Meubles, et partent avec le fichier .volum.
+
 ## v1.14 — 2026-12-09
 - Claude sans clé API, avec ton propre compte Claude :
   - App Mac : menu Plan → « Brancher Volum à l'app Claude… » (ou le bouton 🔗 du panneau Claude). Volum s'ajoute comme connecteur dans l'app Claude pour Mac. Claude lit le plan ouvert et le modifie en direct (meubles, murs, portes, fenêtres, prises, lampes, spots, couleurs), regarde les photos de la pièce, et peut annuler. Chacun utilise son propre compte et son abonnement.

@@ -28,7 +28,7 @@ enum ClaudeWeb {
     /// Le texte à coller dans claude.ai : consignes, actions possibles, plan en JSON, question.
     static func prompt(_ session: ClaudeSession, question: String, photos: Int) -> String {
         var s = """
-        Je dessine un plan dans Volum, une app de plans et de 3D. Réponds en français, simplement, et tutoie-moi.
+        Je dessine un plan dans Volum, une app de plans et de 3D (Mac). Réponds en français, simplement, et tutoie-moi.
         Aide-moi à aménager : conseils, dimensions, circulation.
 
         \(ClaudeSession.rules)
@@ -92,15 +92,7 @@ enum ClaudeWeb {
 
     /// Le lien qui ouvre une nouvelle conversation, la question déjà écrite si elle n'est pas trop longue.
     /// L'app Claude (si elle est installée) est préférée au navigateur.
-    static func link(for text: String) -> (url: URL, prefilled: Bool) {
-        var allowed = CharacterSet.alphanumerics
-        allowed.insert(charactersIn: "-._~")
-        let q = text.addingPercentEncoding(withAllowedCharacters: allowed) ?? ""
-        let desktop = URL(string: "claude://claude.ai/new").flatMap { NSWorkspace.shared.urlForApplication(toOpen: $0) } != nil
-        let base = desktop ? "claude://claude.ai/new" : "https://claude.ai/new"
-        if q.count + base.count + 3 <= maxURL, let u = URL(string: base + "?q=" + q) { return (u, true) }
-        return (URL(string: base)!, false)
-    }
+    static func link(for text: String) -> (url: URL, prefilled: Bool) { AIChoice.current.link(for: text, maxURL: maxURL) }
 
     /// Copie la question complète et ouvre claude.ai. Rend vrai si la question est déjà écrite dans claude.ai.
     @discardableResult

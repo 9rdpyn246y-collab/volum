@@ -133,6 +133,32 @@ enum Library {
         catch { MarcUpdater.showAlert("Export impossible", error.localizedDescription) }
     }
 
+    /// Importe une bibliothèque : tous les objets Volum (.volumobjet) d'un dossier et de ses sous-dossiers.
+    static func importFolder(_ folder: URL? = nil, quiet: Bool = false) -> Int {
+        var dir = folder
+        if dir == nil {
+            let p = NSOpenPanel()
+            p.canChooseFiles = false; p.canChooseDirectories = true
+            p.prompt = "Importer"
+            p.title = "Choisis le dossier de ta bibliothèque d'objets"
+            guard p.runModal() == .OK, let u = p.url else { return 0 }
+            dir = u
+        }
+        guard let root = dir, let en = fm.enumerator(at: root, includingPropertiesForKeys: nil) else { return 0 }
+        var names: [String] = []
+        for case let u as URL in en where u.pathExtension.lowercased() == "volumobjet" {
+            if let d = try? Data(contentsOf: u), let f = try? JSONDecoder().decode(CustomObjectFile.self, from: d), f.format == "volum-objet" {
+                install(f); names.append(f.object.name)
+            }
+        }
+        if !quiet {
+            if names.isEmpty { MarcUpdater.showAlert("Bibliothèque", "Je ne trouve aucun objet Volum (.volumobjet) dans ce dossier.") }
+            else { MarcUpdater.showAlert("\(names.count) objet\(names.count > 1 ? "s" : "") ajouté\(names.count > 1 ? "s" : "") à « Mes objets »", names.prefix(20).joined(separator: "\n")) }
+        }
+        Editor.shared.notify()
+        return names.count
+    }
+
     static func importObjects() {
         let p = NSOpenPanel()
         p.allowedContentTypes = [UTType(filenameExtension: "volumobjet") ?? .json, .json]

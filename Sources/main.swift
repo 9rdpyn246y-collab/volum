@@ -1002,6 +1002,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         VolumIntro.play(in: main.root) { [weak self] in
             self?.main.setChromeVisible(true)
             if let self = self { let l = self.pendingOpen; self.pendingOpen = []; l.forEach(self.openDocument) }
+            // tout premier lancement : la présentation (générique, dossier, bibliothèque, IA)
+            if ProcessInfo.processInfo.environment["VOLUM_SMOKE"] == nil, let self = self {
+                WelcomeFlow.start(in: self.window)
+            }
         }
         // Les données (projets, plans) sont chargées plus haut : l'intro peut se fermer dès la fin de l'animation.
         VolumIntro.markReady()
@@ -1200,6 +1204,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         step("Claude via claude.ai (sans clé)") {
             guard self.main.claudePanel.webSelfTest() else { print("SMOKE ÉCHEC claude.ai"); exit(19) }
         }
+        step("présentation du premier lancement") {
+            guard WelcomeFlow.selfTest(in: self.window) else { print("SMOKE ÉCHEC présentation"); exit(23) }
+            for ai in AIChoice.allCases { _ = ai.link(for: "test") }
+            guard AIChoice.chatgpt.link(for: "x").url.absoluteString.hasPrefix("https://chatgpt.com/?q="), !AIChoice.gemini.link(for: "x").prefilled else { print("SMOKE ÉCHEC IA"); exit(23) }
+        }
+        step("dossier des projets") {
+            let before = Store.projectsRoot
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("VolumDossierTest-\(UUID().uuidString)/Volum", isDirectory: true)
+            self.editorSaveAndMove(to: tmp)
+            let ok = Store.projectsRoot.path == tmp.path && ed.project.plans.count > 0 && Store.currentDir.path.hasPrefix(tmp.path)
+            print("SMOKE dossier des projets : \(ok) \(Store.listProjects().count) projets")
+            UserDefaults.standard.removeObject(forKey: "VolumDossierProjets")
+            if before.path != Store.defaultProjectsRoot.path { UserDefaults.standard.set(before.path, forKey: "VolumDossierProjets") }
+            ed.openProject(before.appendingPathComponent(Store.projectName, isDirectory: true))
+            guard ok, Store.projectsRoot.path == before.path else { print("SMOKE ÉCHEC dossier des projets"); exit(24) }
+        }
         step("fenêtre Claude") { ClaudeWindow.shared.load(URL(string: "about:blank")!) }
         step("vraies couleurs du scan (photos + profondeur)") {
             guard let hex = ScanColors.selfTest() else { print("SMOKE ÉCHEC couleurs du scan"); exit(20) }
@@ -1372,6 +1392,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: "Afficher / masquer les plans et pièces", action: #selector(toggleSidebarMenu), keyEquivalent: "l")
     }
     @objc func photoPlanMenu() { main.photoPlan() }
+    @objc func showWelcomeMenu() { WelcomeFlow.start(in: window, force: true) }
+    @objc func chooseAIMenu(_ sender: NSMenuItem) {
+        if let id = sender.representedObject as? String, let ai = AIChoice(rawValue: id) { AIChoice.current = ai; main.claudePanel.aiChanged() }
+    }
+    @objc func chooseProjectsFolderMenu() {
+        let a = NSAlert()
+        a.messageText = "Dossier de mes projets"
+        a.informativeText = "Aujourd'hui : " + Store.projectsRoot.path.replacingOccurrences(of: NSHomeDirectory(), with: "~") + "\nSi tu en choisis un autre, tes projets y sont copiés (les originaux restent en place)."
+        a.addButton(withTitle: "Choisir un autre dossier…"); a.addButton(withTitle: "Afficher dans le Finder"); a.addButton(withTitle: "Annuler")
+        switch a.runModal() {
+        case .alertFirstButtonReturn:
+            let p = NSOpenPanel(); p.canChooseFiles = false; p.canChooseDirectories = true; p.canCreateDirectories = true; p.prompt = "Choisir"
+            guard p.runModal() == .OK, let u = p.url else { return }
+            let dest = u.lastPathComponent == "Volum" ? u : u.appendingPathComponent("Volum", isDirectory: true)
+            editorSaveAndMove(to: dest)
+        case .alertSecondButtonReturn: NSWorkspace.shared.activateFileViewerSelecting([Store.projectsRoot])
+        default: break
+        }
+    }
+    func editorSaveAndMove(to dest: URL) {
+        Editor.shared.saveNow()
+        Store.moveProjectsRoot(to: dest)
+        Editor.shared.openProject(Store.currentDir)
+        main.home.reload()
+    }
     @objc func openClaudeWindowMenu() { ClaudeWindow.shared.load() }
     @objc func connectClaudeMenu() { VolumMCP.connectFromMenu() }
     @objc func realColorsMenu() { if main.showing3D { main.set3D(false) }; RealColors.start(in: window) }
@@ -1588,6 +1633,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let appMenu = NSMenu()
         appMenu.addItem(withTitle: "À propos de \(appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(withTitle: "Rechercher des mises à jour…", action: #selector(AppDelegate.checkForUpdatesManually), keyEquivalent: "")
+        appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Revoir la présentation de Volum…", action: #selector(AppDelegate.showWelcomeMenu), keyEquivalent: "")
+        let aiItem = appMenu.addItem(withTitle: "Choisir mon IA", action: nil, keyEquivalent: "")
+        let aiMenu = NSMenu()
+        for ai in AIChoice.allCases {
+            let it = NSMenuItem(title: ai.name + " (" + ai.site + ")", action: #selector(AppDelegate.chooseAIMenu(_:)), keyEquivalent: "")
+            it.representedObject = ai.rawValue
+            aiMenu.addItem(it)
+        }
+        aiItem.submenu = aiMenu
+        appMenu.addItem(withTitle: "Dossier de mes projets…", action: #selector(AppDelegate.chooseProjectsFolderMenu), keyEquivalent: "")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Masquer \(appName)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(.separator())

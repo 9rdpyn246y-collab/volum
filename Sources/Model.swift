@@ -347,11 +347,40 @@ enum Store {
         return d
     }
 
-    /// ~/Documents/Volum : le dossier de tous les projets.
+    /// Le dossier par défaut de tous les projets : ~/Documents/Volum.
+    static var defaultProjectsRoot: URL {
+        fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Volum", isDirectory: true)
+    }
+
+    /// Le dossier de tous les projets (choisi au premier lancement, sinon ~/Documents/Volum).
     static var projectsRoot: URL {
-        let d = fm.urls(for: .documentDirectory, in: .userDomainMask)[0].appendingPathComponent("Volum", isDirectory: true)
+        var d = defaultProjectsRoot
+        if let p = UserDefaults.standard.string(forKey: "VolumDossierProjets"), !p.isEmpty { d = URL(fileURLWithPath: p, isDirectory: true) }
         try? fm.createDirectory(at: d, withIntermediateDirectories: true)
         return d
+    }
+
+    /// Change le dossier des projets : les projets déjà faits y sont copiés (les originaux restent en place).
+    /// Rend le nombre de projets copiés.
+    @discardableResult
+    static func moveProjectsRoot(to newRoot: URL) -> Int {
+        let old = projectsRoot
+        guard newRoot.standardizedFileURL != old.standardizedFileURL else { return 0 }
+        try? fm.createDirectory(at: newRoot, withIntermediateDirectories: true)
+        var n = 0
+        let openName = _current?.lastPathComponent ?? UserDefaults.standard.string(forKey: "VolumProjetOuvert").map { ($0 as NSString).lastPathComponent }
+        for p in listProjects() {
+            let dest = newRoot.appendingPathComponent(p.lastPathComponent, isDirectory: true)
+            if !fm.fileExists(atPath: dest.path), (try? fm.copyItem(at: p, to: dest)) != nil { n += 1 }
+        }
+        UserDefaults.standard.set(newRoot.path, forKey: "VolumDossierProjets")
+        if let name = openName, fm.fileExists(atPath: newRoot.appendingPathComponent(name).appendingPathComponent("projet.json").path) {
+            currentDir = newRoot.appendingPathComponent(name, isDirectory: true)
+        } else {
+            _current = nil
+            UserDefaults.standard.removeObject(forKey: "VolumProjetOuvert")
+        }
+        return n
     }
 
     private static var _current: URL?

@@ -1,4 +1,4 @@
-// ClaudeWindow — claude.ai ouvert dans une fenêtre de Volum (à côté du plan), avec le compte Claude de chacun.
+// ClaudeWindow — le site de l'IA choisie (claude.ai, chatgpt.com, gemini.google.com) ouvert dans une fenêtre de Volum (à côté du plan), avec le compte Claude de chacun.
 // La connexion reste gardée d'une ouverture à l'autre. Les fenêtres de connexion (Google, Apple) s'ouvrent dans une petite fenêtre.
 import Cocoa
 import WebKit
@@ -29,8 +29,8 @@ final class ClaudeWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindow
         let apply = ActionButton("Appliquer au plan", symbol: "square.and.arrow.down.on.square") {
             (NSApp.delegate as? AppDelegate)?.main.claudePanel.applyReply()
         }
-        apply.toolTip = "Lit le dernier bloc « volum » de la réponse de Claude et modifie le plan"
-        let newChat = ActionButton("", symbol: "square.and.pencil") { [weak self] in self?.load(URL(string: "https://claude.ai/new")!) }
+        apply.toolTip = "Lit le dernier bloc « volum » de la réponse de l'IA et modifie le plan"
+        let newChat = ActionButton("", symbol: "square.and.pencil") { [weak self] in self?.load(AIChoice.current.home) }
         newChat.toolTip = "Nouvelle conversation"
         let browser = ActionButton("", symbol: "safari") { [weak self] in
             if let u = self?.web?.url { NSWorkspace.shared.open(u) }
@@ -66,8 +66,10 @@ final class ClaudeWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindow
     }
 
     /// Ouvre la fenêtre sur cette adresse (claude.ai par défaut).
-    func load(_ url: URL = URL(string: "https://claude.ai/new")!) {
+    func load(_ url: URL? = nil) {
         let w = make()
+        w.title = AIChoice.current.name
+        let url = url ?? AIChoice.current.home
         web?.load(URLRequest(url: url))
         if ProcessInfo.processInfo.environment["VOLUM_SMOKE"] == nil { w.makeKeyAndOrderFront(nil) }
     }
@@ -105,7 +107,7 @@ final class ClaudeWindow: NSObject, WKNavigationDelegate, WKUIDelegate, NSWindow
     // liens externes (aide, conditions…) : dans le navigateur
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         if navigationAction.navigationType == .linkActivated, let u = navigationAction.request.url, let host = u.host,
-           !(host.hasSuffix("claude.ai") || host.hasSuffix("anthropic.com") || host.hasSuffix("google.com") || host.hasSuffix("apple.com")) {
+           !(["claude.ai", "anthropic.com", "google.com", "apple.com", "chatgpt.com", "openai.com", "microsoft.com", "live.com"].contains { host.hasSuffix($0) }) {
             NSWorkspace.shared.open(u); decisionHandler(.cancel); return
         }
         decisionHandler(.allow)
