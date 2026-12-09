@@ -176,3 +176,8 @@ body:not(.view-3d-only) #btn-sun, body:not(.view-3d-only) #sun-pop { display: no
 .circuit-row select { font: inherit; font-size: 12px; }
 .circuit-row.over .small { color: #C62828; font-weight: 600; }
 .icon-x { border: 0; background: none; cursor: pointer; color: var(--dim); font-size: 16px; line-height: 1; }
+
+.dialog { max-height: 88vh; overflow: auto; }
+.dialog .lbl { margin: 14px 0 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--dim, #7A828F); }
+.dialog label.check { display: flex; align-items: center; gap: 6px; margin: 5px 0; font-size: 13px; color: var(--text); cursor: pointer; }
+.dialog.wide .field .num { width: 230px; }

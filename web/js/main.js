@@ -101,6 +101,11 @@ function dialog(title, text, fields, okLabel = 'OK', extra = []) {
     const box = h('form', { class: 'dialog' }, h('h3', {}, title), text ? h('p', {}, text) : null);
     for (const f of fields) {
       let input;
+      if (f.type === 'section') { box.append(h('div', { class: 'lbl' }, f.label)); continue; }
+      if (f.type === 'checkbox') {
+        input = h('input', { type: 'checkbox', checked: !!f.value }); inputs[f.id] = input;
+        box.append(h('label', { class: 'check' }, input, ' ', f.label)); continue;
+      }
       if (f.type === 'select') input = h('select', {}, f.options.map(([v, l]) => h('option', { value: v, selected: v === f.value }, l)));
       else input = h('input', { type: f.type || 'text', value: f.value ?? '', min: f.min, step: f.step || 'any' });
       inputs[f.id] = input;
@@ -115,13 +120,13 @@ function dialog(title, text, fields, okLabel = 'OK', extra = []) {
     box.addEventListener('submit', (e) => {
       e.preventDefault();
       const out = {};
-      for (const f of fields) out[f.id] = f.type === 'number' ? parseFloat(String(inputs[f.id].value).replace(',', '.')) : inputs[f.id].value;
+      for (const f of fields) if (f.type !== 'section') out[f.id] = f.type === 'checkbox' ? inputs[f.id].checked : f.type === 'number' ? parseFloat(String(inputs[f.id].value).replace(',', '.')) : inputs[f.id].value;
       close(out);
     });
     back.onclick = (e) => { if (e.target === back) close(null); };
     back.append(box);
     back.hidden = false;
-    const first = box.querySelector('input,select'); if (first) { first.focus(); first.select?.(); }
+    const first = box.querySelector('input:not([type=checkbox]),select'); if (first) { first.focus(); first.select?.(); }
   });
 }
 const confirmBox = (title, text, ok) => dialog(title, text, [], ok).then((v) => !!v);
@@ -694,6 +699,7 @@ function buildMenu() {
     item('Enregistrer en .volum…', () => download(safe(editor.project.name) + '.volum', exportProject(editor.project), 'application/json'), 'Maj Ctrl/⌘ S'),
     item('Ouvrir un .volum…', () => $('#file-input').click(), 'Ctrl/⌘ O'),
     item('Exporter le plan en image (PNG)', exportPNG),
+    item('Exporter en PDF (dossier de plans)…', exportPDF, 'Ctrl/⌘ P'),
     item('Exporter le plan en DXF (AutoCAD…)', exportDXF),
     item('Exporter la 3D (OBJ, GLB, USDZ, STL)…', export3D),
     item('Importer un DXF comme fond de plan…', importDXF),
@@ -936,6 +942,57 @@ function importDXF() {
   inp.click();
 }
 
+// Dossier PDF de pro : plans choisis, maison / électrique, échelle, page de garde, légende, cartouche.
+async function exportPDF() {
+  const P0 = editor.project, cur = editor.plan;
+  const st = JSON.parse(localStorage.getItem('volum.pdf') || '{}');
+  const info = { indice: 'A', auteur: localStorage.getItem('volum.pdf.auteur') || '', ...(P0.info || {}) };
+  const { SCALE_LABELS, planLabel, makeDossier } = await import('./pdf.js');
+  const opt = (k, d) => (st[k] ?? d);
+  const fields = [
+    { type: 'section', label: 'Plans' },
+    ...P0.plans.map((p, k) => ({ id: 'plan' + k, type: 'checkbox', label: planLabel(p), value: p === cur })),
+    { type: 'section', label: 'Contenu' },
+    { id: 'content', label: 'Contenu', type: 'select', value: String(opt('content', 0)), options: [['0', 'Plan de la maison'], ['1', 'Plan électrique'], ['2', 'Les deux (une page chacun)']] },
+    { id: 'scale', label: 'Échelle', type: 'select', value: String(opt('scale', 2)), options: SCALE_LABELS.map((l, k) => [String(k), l]) },
+    { id: 'paper', label: 'Papier', type: 'select', value: String(opt('paper', 0)), options: [['0', 'A4 paysage'], ['1', 'A4 portrait'], ['2', 'A3 paysage'], ['3', 'A3 portrait']] },
+    { id: 'cover', type: 'checkbox', label: 'Page de garde', value: opt('cover', true) },
+    { id: 'legend', type: 'checkbox', label: 'Légende et nomenclature', value: opt('legend', true) },
+    { type: 'section', label: 'Sur le plan' },
+    ...[['dims', 'Cotes des murs'], ['areas', 'Surfaces des pièces'], ['openings', 'Portes et fenêtres'], ['floorColor', 'Couleur des sols'], ['furniture', 'Meubles'],
+      ['outlets', 'Prises'], ['switches', 'Interrupteurs'], ['lamps', 'Lampes'], ['grid', 'Quadrillage']].map(([id, label]) => ({ id, type: 'checkbox', label, value: opt(id, id !== 'grid') })),
+    { type: 'section', label: 'Cartouche' },
+    { id: 'titre', label: 'Titre', value: info.titre || '' }, { id: 'client', label: 'Client', value: info.client || '' },
+    { id: 'adresse', label: 'Adresse', value: info.adresse || '' }, { id: 'auteur', label: 'Dessiné par', value: info.auteur || '' },
+    { id: 'indice', label: 'Indice', value: info.indice || 'A' }, { id: 'modification', label: 'Modification', value: info.modification || 'Première diffusion' },
+  ];
+  const pending = dialog('Exporter en PDF', 'Choisis les plans, ce qu\'on y voit et l\'échelle. Le cartouche est gardé dans le projet.', fields, 'Exporter');
+  $('#dialog .dialog')?.classList.add('wide');
+  const r = await pending;
+  if (!r) return;
+  const plans = P0.plans.filter((p, k) => r['plan' + k]);
+  if (!plans.length) plans.push(cur);
+  const keep = { content: +r.content, scale: +r.scale, paper: +r.paper, cover: r.cover, legend: r.legend };
+  const options = {};
+  for (const k of ['dims', 'areas', 'openings', 'floorColor', 'furniture', 'outlets', 'switches', 'lamps', 'grid']) { options[k] = r[k]; keep[k] = r[k]; }
+  localStorage.setItem('volum.pdf', JSON.stringify(keep));
+  const newInfo = {};
+  for (const k of ['titre', 'client', 'adresse', 'auteur', 'indice', 'modification']) if (r[k]?.trim()) newInfo[k] = r[k].trim();
+  if (newInfo.auteur) localStorage.setItem('volum.pdf.auteur', newInfo.auteur);
+  if (JSON.stringify(newInfo) !== JSON.stringify(P0.info || {})) { P0.info = newInfo; editor.persist(); }
+  // image 3D pour la page de garde, si la 3D est affichée
+  let image = null, imageSize = null;
+  if (scene3d && view !== 'plan') { scene3d.render(); const c = scene3d.renderer.domElement; image = c.toDataURL('image/png'); imageSize = [c.width, c.height]; }
+  try {
+    const { blob } = await makeDossier({ plans, content: keep.content, scale: keep.scale, a3: keep.paper >= 2, landscape: keep.paper % 2 === 0,
+      cover: keep.cover, legend: keep.legend, info: newInfo, projectName: P0.name, options, image, imageSize });
+    download(safe(plans.length > 1 ? P0.name : cur.name) + '.pdf', blob, 'application/pdf');
+  } catch (e) {
+    console.error(e);
+    await dialog('Export impossible', 'Le PDF n\'a pas pu être fabriqué : ' + (e.message || e), [], 'OK');
+  }
+}
+
 async function exportDXF() {
   const { planToDXF, toCP1252 } = await import('./dxf.js');
   download(safe(editor.plan.name) + '.dxf', toCP1252(planToDXF(editor.plan)), 'application/dxf');
@@ -1008,6 +1065,7 @@ addEventListener('keydown', (e) => {
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? editor.redo() : editor.undo(); return; }
   if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); editor.redo(); return; }
   if (mod && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); editor.saveNow(); return; }
+  if (mod && e.key.toLowerCase() === 'p') { e.preventDefault(); exportPDF(); return; }
   if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); download(safe(editor.project.name) + '.volum', exportProject(editor.project), 'application/json'); return; }
   if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); $('#file-input').click(); return; }
   if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); askClaude(); return; }

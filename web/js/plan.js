@@ -486,28 +486,29 @@ export class PlanCanvas {
   }
 
   render() {
-    const g = this.g, plan = editor.plan;
+    const g = this.g, plan = this.planOverride || editor.plan, pr = this.printing;
     if (!plan || !this.w) return;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.fillStyle = PAL.sheet; g.fillRect(0, 0, this.w, this.h);
-    this.drawGrid();
-    if (plan.underlay?.length) this.drawUnderlay(plan.underlay);
+    if (!pr || pr.grid) this.drawGrid();
+    if (!pr && plan.underlay?.length) this.drawUnderlay(plan.underlay);
 
     const rooms = findRooms(plan);
     const fl = Cat.floor(plan.floor);
     for (const r of rooms) {
       g.beginPath(); r.pts.forEach((p, k) => { const v = this.toView(p); k ? g.lineTo(v.x, v.y) : g.moveTo(v.x, v.y); }); g.closePath();
-      g.fillStyle = rgba(fl.hex, 0.22); g.fill();
+      if (!pr || pr.floorColor) { g.fillStyle = rgba(fl.hex, 0.22); g.fill(); }
     }
-    const ghost = editor.compareVersion ? planForVersion(plan, editor.compareVersion) : null;
+    const ghost = !pr && editor.compareVersion ? planForVersion(plan, editor.compareVersion) : null;
     if (ghost) this.drawGhost(ghost, plan);
-    for (const f of [...plan.furniture].sort((a, b) => (b.shape === 'rug') - (a.shape === 'rug'))) this.drawFurniture(f);
+    if (!pr || pr.furniture) for (const f of [...plan.furniture].sort((a, b) => (b.shape === 'rug') - (a.shape === 'rug'))) this.drawFurniture(f);
     for (const w of plan.walls) this.drawWall(w);
-    for (const w of plan.walls) this.drawOpenings(w, plan);
-    for (const i of plan.items) this.drawItem(i, plan);
+    if (!pr || pr.openings) for (const w of plan.walls) this.drawOpenings(w, plan);
+    const showItem = (i) => !pr || (i.kind === 'outlet' ? pr.outlets : i.kind === 'lightSwitch' ? pr.switches : i.kind === 'lamp' ? pr.lamps : true);
+    for (const i of plan.items) if (showItem(i)) this.drawItem(i, plan);
 
     // cotes
-    if (editor.showDims) {
+    if (pr ? pr.dims : editor.showDims) {
       const b = bounds(plan); const c0 = b ? P((b.min.x + b.max.x) / 2, (b.min.y + b.max.y) / 2) : P(0, 0);
       const roomOf = new Map();
       for (const r of rooms) { const rc = centroid(r.pts); for (const w of r.walls) if (!roomOf.has(w.id)) roomOf.set(w.id, rc); }
@@ -521,7 +522,7 @@ export class PlanCanvas {
       }
     }
     // surfaces
-    if (editor.showAreas) {
+    if (pr ? pr.areas : editor.showAreas) {
       for (const r of rooms) {
         const c = this.toView(centroid(r.pts));
         if (r.axisArea * this.scale * this.scale < 4000) continue;
@@ -539,6 +540,7 @@ export class PlanCanvas {
       }
     }
 
+    if (pr) { if (pr.electric) this.drawElectric(plan); this.drawScaleBar(); return; }
     if (editor.project) { const lb = Bld.below(plan, editor.project); if (lb) this.drawLevelBelow(lb); }
     this.drawRoof(plan);
     if (editor.showElectric) this.drawElectric(plan);
@@ -853,3 +855,22 @@ export function drawThumb(canvas, plan) {
 }
 
 export { deleteWall, splitWall };
+
+/**
+ * Dessine un plan pour l'impression (PDF) dans un canvas hors écran de wPt × hPt points, à `ptPerCm` points pour 1 cm
+ * (0 = ajusté à la place). Rend le canvas. `opts` : dims, areas, furniture, openings, outlets, switches, lamps, grid, floorColor, electric.
+ */
+export function renderPrint(plan, wPt, hPt, ptPerCm, opts, res = 4) {
+  const cv = document.createElement('canvas');
+  cv.width = Math.round(wPt * res); cv.height = Math.round(hPt * res);
+  const pc = Object.create(PlanCanvas.prototype);
+  Object.assign(pc, { cv, g: cv.getContext('2d'), w: wPt, h: hPt, dpr: res, planOverride: plan, printing: opts, pointers: new Map() });
+  const b = bounds(plan) || { min: P(0, 0), max: P(400, 300) };
+  const cx = (b.min.x + b.max.x) / 2, cy = (b.min.y + b.max.y) / 2;
+  pc.scale = ptPerCm || Math.min((wPt - 48) / Math.max(b.max.x - b.min.x + 120, 100), (hPt - 48) / Math.max(b.max.y - b.min.y + 120, 100));
+  pc.off = P(wPt / 2 - cx * pc.scale, hPt / 2 - cy * pc.scale);
+  const sel = editor.sel; editor.sel = null;
+  try { pc.render(); } finally { editor.sel = sel; }
+  return cv;
+}
+

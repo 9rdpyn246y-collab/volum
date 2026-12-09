@@ -1,5 +1,14 @@
 # Journal des versions
 
+## v1.20 — 2026-12-09
+- Nouveau : l'export PDF devient un vrai dossier de plans, comme ceux des bureaux d'études (Mac : Fichier → Exporter en PDF, ⌘P ; site : menu ⋯ → Exporter en PDF, Ctrl/⌘ P — le site sait maintenant faire des PDF).
+  - Tu choisis exactement ce que tu exportes : quels plans ou étages (cases à cocher), et le contenu : plan de la maison, plan électrique, ou les deux (une page chacun).
+  - Impression à l'échelle : 1/20, 1/50, 1/100, 1/200 ou ajustée à la page. Si le plan ne tient pas, Volum prend l'échelle suivante et l'écrit dans le cartouche. A4 ou A3, paysage ou portrait.
+  - Page de garde : titre, client, adresse, dessiné par, date, indice, sommaire des pages et une image 3D du projet.
+  - Page « Légende et nomenclature » : les symboles avec leur quantité (portes, fenêtres, prises, interrupteurs, points lumineux, spots), le tableau électrique (circuits, type, calibre, points / maximum) et les pièces avec leur surface et le total.
+  - Sur chaque page : un cadre avec des repères de colonnes et un cartouche (indice, modification, date, projet, titre de la page, client, adresse, dessiné par, échelle, numéro de page).
+  - Les infos du cartouche sont gardées dans le projet (aussi dans le .volum).
+
 ## v1.19 — 2026-12-09
 - Nouveau : exporter le plan en DXF (Mac : Fichier → « Exporter le plan en DXF » ; site : menu ⋯). Le fichier s'ouvre dans AutoCAD, DraftSight, LibreCAD, SketchUp, ArchiCAD, Revit. Il est en centimètres, avec un calque par sorte d'élément : murs (ouverts aux portes et fenêtres), portes avec leur ouverture, fenêtres, meubles avec leur nom, prises / interrupteurs / lampes, cotes des murs, nom et surface des pièces.
 - Nouveau : exporter la 3D (Fichier → « Exporter la 3D » ; site : menu ⋯), en mètres : USDZ (iPhone, iPad, Mac, réalité augmentée), OBJ (tous les logiciels 3D), STL (impression 3D), et GLB sur le site (Blender, SketchUp, Twinmotion). Tous les étages sont dedans.

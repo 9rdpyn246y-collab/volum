@@ -44,12 +44,12 @@ export function importProject(json, fallbackName) {
   const src = json.format === 'volum-projet' ? json.project || {} : json;
   const plans = (src.plans || (src.walls ? [src] : [])).map(normalizePlan);
   if (!plans.length) throw new Error('Aucun plan dans ce fichier.');
-  return { id: uid(), name: json.name || fallbackName || 'Projet importé', plans, journal: Array.isArray(src.journal) ? src.journal : [], updated: Date.now() };
+  return { id: uid(), name: json.name || fallbackName || 'Projet importé', plans, journal: Array.isArray(src.journal) ? src.journal : [], ...(src.info && typeof src.info === 'object' ? { info: src.info } : {}), updated: Date.now() };
 }
 
 /** Fichier .volum, le même format que l'app Mac (Fichier → Ouvrir sur le Mac). */
 export function exportProject(p) {
-  return JSON.stringify({ format: 'volum-projet', version: 1, name: p.name, project: { plans: p.plans, journal: p.journal || [] }, photos: {}, objects: embedded(p) });
+  return JSON.stringify({ format: 'volum-projet', version: 1, name: p.name, project: { plans: p.plans, journal: p.journal || [], ...(p.info ? { info: p.info } : {}) }, photos: {}, objects: embedded(p) });
 }
 
 class EditorState {
