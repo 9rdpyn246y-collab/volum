@@ -1,5 +1,6 @@
 // Editor — l'état de l'app : projet ouvert, plan courant, outil, sélection, annuler/rétablir, sauvegarde.
 import { makePlan, normalizePlan, addRectangle, uid } from './model.js';
+import { embedded, install } from './library.js';
 
 const KEY_INDEX = 'volum.projects';
 const keyOf = (id) => 'volum.project.' + id;
@@ -38,6 +39,7 @@ export function newProject(name, type, rect) {
 /** Projet .volum / projet.json de l'app Mac → projet web. */
 /** Ouvre un fichier .volum (format de l'app Mac), un projet.json de l'app Mac, ou un plan seul. */
 export function importProject(json, fallbackName) {
+  if (Array.isArray(json.objects) && json.objects.length) install(json.objects).catch(() => {});
   const src = json.format === 'volum-projet' ? json.project || {} : json;
   const plans = (src.plans || (src.walls ? [src] : [])).map(normalizePlan);
   if (!plans.length) throw new Error('Aucun plan dans ce fichier.');
@@ -46,7 +48,7 @@ export function importProject(json, fallbackName) {
 
 /** Fichier .volum, le même format que l'app Mac (Fichier → Ouvrir sur le Mac). */
 export function exportProject(p) {
-  return JSON.stringify({ format: 'volum-projet', version: 1, name: p.name, project: { plans: p.plans }, photos: {}, objects: [] });
+  return JSON.stringify({ format: 'volum-projet', version: 1, name: p.name, project: { plans: p.plans }, photos: {}, objects: embedded(p) });
 }
 
 class EditorState {

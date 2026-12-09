@@ -41,6 +41,14 @@ final class ClaudeSession {
     Tu es l'assistant de Volum, une app Mac de plans et de 3D. Tu parles français, simplement, et tu tutoies.
     Tu aides à aménager la pièce : conseils, dimensions, circulation, et tu modifies le plan avec tes outils quand c'est utile.
 
+    """ + rules + """
+
+    Après avoir modifié le plan, dis en une ou deux phrases ce que tu as fait. Reste bref : l'utilisateur lit dans un petit panneau.
+    S'il y a des photos de la pièce, sers-t'en pour repérer les meubles existants, les fenêtres, les prises et les dimensions probables, et propose de les ajouter au plan.
+    """
+
+    /// Les règles du repère du plan, partagées avec le mode claude.ai (ClaudeWeb).
+    static let rules = """
     Repère du plan : unités en centimètres ; x vers la droite, y vers le bas (comme sur une feuille vue de dessus).
     Les murs vont d'un point a à un point b, avec une épaisseur centrée sur ce trait. L'intérieur d'une pièce est donc à une demi-épaisseur de l'axe des murs.
     Meubles : pos = centre ; width le long de x et depth le long de y quand rotation = 0 ; rotation en degrés, sens des aiguilles d'une montre.
@@ -49,9 +57,6 @@ final class ClaudeSession {
     Laisse au moins 60 à 70 cm de passage devant les armoires, autour du lit et devant le bureau. Ne bloque pas les portes (regarde leur largeur et leur ouverture) ni les fenêtres avec des meubles hauts.
     Éléments sur les murs : wall_id + t = distance en cm depuis le point a du mur jusqu'au centre de l'élément.
     Les identifiants courts (8 caractères) suffisent.
-
-    Après avoir modifié le plan, dis en une ou deux phrases ce que tu as fait. Reste bref : l'utilisateur lit dans un petit panneau.
-    S'il y a des photos de la pièce, sers-t'en pour repérer les meubles existants, les fenêtres, les prises et les dimensions probables, et propose de les ajouter au plan.
     """
 
     static var tools: [[String: Any]] {
@@ -256,7 +261,7 @@ final class ClaudeSession {
     }
     private func dbl(_ v: Any?) -> Double? { (v as? NSNumber)?.doubleValue ?? (v as? String).flatMap(Double.init) }
 
-    private func run(_ name: String, _ inp: [String: Any]) -> (Bool, String) {
+    func run(_ name: String, _ inp: [String: Any]) -> (Bool, String) {
         guard editor.plan != nil else { return (false, "Aucun plan ouvert.") }
         var msg = "ok"
         var ok = true
@@ -344,19 +349,29 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
     private let status = NSTextField(labelWithString: "")
     private let photos = NSStackView()
     private var undoButton: NSButton!
+    private var applyButton: NSButton!
+    private var keyButton: NSButton!
+    /// Vrai : on passe par claude.ai (abonnement, sans clé API). Faux : réponse directe ici (clé API).
+    private var webMode: Bool { APIKeyStore.key == nil || forceWeb || AIChoice.current != .claude }
+    private let titleLabel = NSTextField(labelWithString: "Demander à Claude")
+    private var forceWeb = UserDefaults.standard.bool(forKey: "VolumClaudeWeb")
 
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
         layer?.backgroundColor = Palette.panel.cgColor
 
-        let title = NSTextField(labelWithString: "Demander à Claude")
+        let title = titleLabel
         title.font = .systemFont(ofSize: 15, weight: .bold); title.textColor = Palette.ink
-        let keyButton = ActionButton("Clé API", symbol: "key") { [weak self] in self?.askKey() }
+        keyButton = ActionButton("", symbol: "key") { [weak self] in self?.askKey() }
+        keyButton.toolTip = "Clé API (facultatif) : réponse directe ici, payée à l'usage"
         keyButton.controlSize = .small
         let newButton = ActionButton("", symbol: "square.and.pencil") { [weak self] in self?.newConversation() }
         newButton.toolTip = "Nouvelle conversation"; newButton.controlSize = .small
-        let header = NSStackView(views: [title, NSView(), newButton, keyButton])
+        let linkButton = ActionButton("", symbol: "link") { VolumMCP.connectFromMenu() }
+        linkButton.toolTip = "Brancher Volum à l'app Claude : Claude voit et modifie ton plan en direct, avec ton compte"
+        linkButton.controlSize = .small
+        let header = NSStackView(views: [title, NSView(), linkButton, newButton, keyButton!])
 
         let photoTitle = NSTextField(labelWithString: "Photos de la pièce")
         photoTitle.font = .systemFont(ofSize: 11, weight: .semibold); photoTitle.textColor = Palette.dim
@@ -386,6 +401,13 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
         }
         undoButton.controlSize = .small
         undoButton.isHidden = true
+        applyButton = ActionButton("Appliquer la réponse de Claude", symbol: "doc.on.clipboard") { [weak self] in self?.applyReply() }
+        applyButton.toolTip = "Copie la réponse de Claude dans claude.ai, puis clique ici : Volum lit le bloc « volum » et modifie le plan"
+        applyButton.controlSize = .small
+        let actionRow = NSStackView(views: [applyButton!, undoButton!])
+        actionRow.orientation = .vertical
+        actionRow.alignment = .leading
+        actionRow.spacing = 4
 
         input.placeholderString = "Ex. : place un bureau sous la fenêtre"
         input.delegate = self
@@ -401,7 +423,7 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
         let inputRow = NSStackView(views: [input, sendButton])
         status.font = .systemFont(ofSize: 11); status.textColor = Palette.dim
 
-        for v in [header, photoHeader, photoScroll, scroll, undoButton!, status, inputRow] as [NSView] {
+        for v in [header, photoHeader, photoScroll, scroll, actionRow, status, inputRow] as [NSView] {
             v.translatesAutoresizingMaskIntoConstraints = false; addSubview(v)
         }
         NSLayoutConstraint.activate([
@@ -421,9 +443,9 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
             scroll.topAnchor.constraint(equalTo: photoScroll.bottomAnchor, constant: 10),
             scroll.leadingAnchor.constraint(equalTo: leadingAnchor),
             scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
-            undoButton.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 8),
-            undoButton.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
-            status.topAnchor.constraint(equalTo: undoButton.bottomAnchor, constant: 4),
+            actionRow.topAnchor.constraint(equalTo: scroll.bottomAnchor, constant: 8),
+            actionRow.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
+            status.topAnchor.constraint(equalTo: actionRow.bottomAnchor, constant: 4),
             status.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 14),
             status.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -14),
             inputRow.topAnchor.constraint(equalTo: status.bottomAnchor, constant: 6),
@@ -438,8 +460,22 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
 
     private func showWelcome() {
         transcript.string = ""
-        if APIKeyStore.key == nil {
-            append("Claude", "Pour discuter avec moi, colle ta clé API (bouton « Clé API » en haut). Tu la crées sur console.anthropic.com → API Keys. Elle reste sur ton Mac.")
+        applyButton.isHidden = !webMode
+        keyButton.contentTintColor = APIKeyStore.key == nil ? nil : Palette.accent
+        let ai = AIChoice.current
+        titleLabel.stringValue = "Demander à " + ai.name
+        applyButton.title = "Appliquer la réponse de " + ai.name
+        input.placeholderString = webMode ? "Ta question (s'ouvre dans \(ai.site))" : "Ex. : place un bureau sous la fenêtre"
+        if webMode {
+            append(ai.name, """
+            Je marche avec ton compte \(ai.name), sans clé API.
+            1. Écris ta question en bas et envoie : j'ouvre \(ai.name) (dans une fenêtre à côté) avec ta question et tout le plan (cotes, murs, meubles, prises). Connecte-toi la première fois avec ton compte.\(ai == .gemini ? " Colle la question (⌘V) : elle est copiée." : "")
+            2. Quand \(ai.name) a répondu, clique « Appliquer au plan » en haut de la fenêtre : le plan se met à jour (et ça s'annule en un clic).
+            """ + (ai == .claude ? """
+
+            Encore plus simple avec l'app Claude pour Mac : bouton 🔗 en haut (« Brancher Volum à l'app Claude »), et Claude voit et modifie ton plan en direct.
+            Tu as une clé API Claude ? Bouton clé en haut : je répondrai directement ici.
+            """ : "\nPour changer d'IA : menu Volum → Choisir mon IA."))
         } else {
             append("Claude", "Salut ! Je vois ton plan. Demande-moi par exemple : « aménage la chambre avec un lit 140, un bureau et une armoire », ou ajoute des photos de la pièce pour que je les compare au plan.")
         }
@@ -472,6 +508,7 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
         let text = input.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !text.isEmpty, !session.busy else { return }
         guard editor.plan != nil else { status.stringValue = "Ouvre ou crée d'abord un plan."; return }
+        if webMode { askOnWeb(text); return }
         input.stringValue = ""
         append("Toi", text)
         status.stringValue = "Claude réfléchit…"
@@ -490,10 +527,75 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
         })
     }
 
-    private func askKey() {
+    /// Sans clé API : copie la question + le plan et ouvre claude.ai.
+    func askOnWeb(_ text: String) {
+        input.stringValue = ""
+        append("Toi", text)
+        let n = editor.plan?.photos.count ?? 0
+        let prefilled = ClaudeWeb.ask(session, question: text, photos: n)
+        let ai = AIChoice.current
+        var msg = prefilled
+            ? "J'ai ouvert \(ai.name) avec ta question et le plan. Envoie-la là-bas."
+            : "J'ai ouvert \(ai.name) et copié ta question avec le plan. Colle-la (⌘V) et envoie."
+        if n > 0 {
+            msg += " Ajoute aussi tes photos dans la conversation (je viens d'ouvrir leur dossier)."
+            if ProcessInfo.processInfo.environment["VOLUM_SMOKE"] == nil, let plan = editor.plan {
+                NSWorkspace.shared.activateFileViewerSelecting(plan.photos.map { Store.photosDir.appendingPathComponent($0) })
+            }
+        }
+        msg += "\nQuand \(ai.name) a répondu, clique « Appliquer au plan » en haut de sa fenêtre (ou copie sa réponse et clique « Appliquer la réponse de \(ai.name) » ici)."
+        append("Volum", msg)
+        applyButton.isHidden = false
+    }
+
+    /// Vraies couleurs sans clé API : demande copiée, claude.ai ouvert, photos montrées dans le Finder.
+    func askColorsOnWeb() {
+        let n = editor.plan?.photos.count ?? 0
+        let prefilled = ClaudeWeb.askColors()
+        let ai = AIChoice.current
+        append("Volum", (prefilled ? "J'ai ouvert \(ai.name) avec la demande des couleurs." : "J'ai ouvert \(ai.name) et copié la demande des couleurs : colle-la (⌘V).")
+            + (n > 0 ? " Glisse les photos de la pièce (fenêtre du Finder que je viens d'ouvrir) dans la conversation, puis envoie." : " Glisse quelques photos de ta pièce dans la conversation, puis envoie.")
+            + "\nQuand \(ai.name) a répondu, clique « Appliquer au plan » en haut de sa fenêtre (ou copie sa réponse et clique « Appliquer la réponse » ici).")
+        applyButton.isHidden = false
+    }
+
+    /// Lit la réponse de Claude copiée (presse-papiers) et applique ses actions au plan.
+    @objc func applyReply() {
+        guard editor.plan != nil else { status.stringValue = "Ouvre ou crée d'abord un plan."; return }
+        let clip = NSPasteboard.general.string(forType: .string) ?? ""
+        // d'abord la réponse affichée dans la fenêtre Claude de Volum, sinon ce qui a été copié
+        if ClaudeWindow.shared.web != nil {
+            ClaudeWindow.shared.lastVolumBlock { [weak self] t in
+                if let t = t, ClaudeWeb.actions(in: t) != nil { self?.applyText(t) } else { self?.applyText(clip) }
+            }
+        } else { applyText(clip) }
+    }
+
+    private func applyText(_ text: String) {
+        if let d = NSApp.delegate as? AppDelegate, !d.main.showingClaude { d.main.toggleClaude() }
+        guard let list = ClaudeWeb.actions(in: text) else {
+            append("Volum", "Je ne trouve pas de changements à faire dans la réponse. Copie toute la réponse de l'IA (elle doit finir par un bloc « volum »), puis réessaie. Si elle n'a rien proposé, demande-lui : « donne-moi le bloc volum ».")
+            return
+        }
+        let r = ClaudeWeb.apply(list, with: session)
+        var msg = r.done == 0 ? "Aucun changement n'a pu être appliqué." :
+            "\(r.done) changement\(r.done > 1 ? "s" : "") appliqué\(r.done > 1 ? "s" : "") au plan."
+        if !r.errors.isEmpty { msg += "\nPas fait : " + r.errors.joined(separator: " ; ") }
+        append("Volum", msg)
+        undoButton.isHidden = r.done == 0
+        if r.done == 0 { editor.undo() }
+    }
+
+    /// Test anti-plantage du mode claude.ai.
+    func webSelfTest() -> Bool { ClaudeWeb.selfTest(session) }
+
+    /// Après un changement d'IA (premier lancement, menu).
+    func aiChanged() { if !session.busy { showWelcome() } }
+
+    func askKey() {
         let a = NSAlert()
         a.messageText = "Ta clé API Claude"
-        a.informativeText = "Crée-la sur console.anthropic.com → API Keys, puis colle-la ici. Elle reste sur ce Mac, dans un fichier que toi seul peux lire. L'usage est payé à la demande sur ton compte Console."
+        a.informativeText = "Facultatif : sans clé, Volum passe par claude.ai avec ton abonnement. Avec une clé (console.anthropic.com → API Keys), Claude répond et modifie le plan directement ici ; l'usage est payé à la demande sur ton compte Console. La clé reste sur ce Mac, dans un fichier que toi seul peux lire."
         let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
         field.placeholderString = "sk-ant-…"
         a.accessoryView = field

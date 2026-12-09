@@ -87,4 +87,6 @@ export function floor(id) {
   const f = FLOORS.find((x) => x.id === base) || FLOORS[0];
   return hex && /^[0-9A-Fa-f]{6}$/.test(hex) ? { ...f, hex: '#' + hex } : f;
 }
-export const model = (id) => MODELS.find((m) => m.id === id);
+/** Objets perso (« Mes objets »), remplis par library.js. */
+export const CUSTOM = [];
+export const model = (id) => MODELS.find((m) => m.id === id) || CUSTOM.find((m) => m.id === id);

@@ -728,6 +728,13 @@ final class MainController: NSObject, NSToolbarDelegate {
         return b
     }()
 
+    /// Vraies couleurs par claude.ai (sans clé API) : le panneau Claude s'ouvre avec le bouton « Appliquer la réponse ».
+    func askColorsOnWeb() {
+        if showing3D { set3D(false) }
+        if !showingClaude { toggleClaude() }
+        claudePanel.askColorsOnWeb()
+    }
+
     @objc func toggleClaude() {
         showingClaude.toggle()
         claudeButton.state = showingClaude ? .on : .off
@@ -995,9 +1002,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         VolumIntro.play(in: main.root) { [weak self] in
             self?.main.setChromeVisible(true)
             if let self = self { let l = self.pendingOpen; self.pendingOpen = []; l.forEach(self.openDocument) }
+            // tout premier lancement : la présentation (générique, dossier, bibliothèque, IA)
+            if ProcessInfo.processInfo.environment["VOLUM_SMOKE"] == nil, let self = self {
+                WelcomeFlow.start(in: self.window)
+            }
         }
         // Les données (projets, plans) sont chargées plus haut : l'intro peut se fermer dès la fin de l'animation.
         VolumIntro.markReady()
+        VolumBridge.shared.start()
         if ProcessInfo.processInfo.environment["VOLUM_SMOKE"] != nil { runSmokeTest(); return }
         DispatchQueue.main.asyncAfter(deadline: .now() + VolumIntro.duration + 1) { MarcUpdater.check(userInitiated: false) }
         NSApp.activate(ignoringOtherApps: true)
@@ -1189,6 +1201,63 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         step("2D") { self.main.set3D(false) }
         step("Claude") { self.main.toggleClaude() }
         step("Claude off") { self.main.toggleClaude() }
+        step("Claude via claude.ai (sans clé)") {
+            guard self.main.claudePanel.webSelfTest() else { print("SMOKE ÉCHEC claude.ai"); exit(19) }
+        }
+        step("présentation du premier lancement") {
+            guard WelcomeFlow.selfTest(in: self.window) else { print("SMOKE ÉCHEC présentation"); exit(23) }
+            for ai in AIChoice.allCases { _ = ai.link(for: "test") }
+            guard AIChoice.chatgpt.link(for: "x").url.absoluteString.hasPrefix("https://chatgpt.com/?q="), !AIChoice.gemini.link(for: "x").prefilled else { print("SMOKE ÉCHEC IA"); exit(23) }
+        }
+        step("dossier des projets") {
+            let before = Store.projectsRoot
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("VolumDossierTest-\(UUID().uuidString)/Volum", isDirectory: true)
+            self.editorSaveAndMove(to: tmp)
+            let ok = Store.projectsRoot.path == tmp.path && ed.project.plans.count > 0 && Store.currentDir.path.hasPrefix(tmp.path)
+            print("SMOKE dossier des projets : \(ok) \(Store.listProjects().count) projets")
+            UserDefaults.standard.removeObject(forKey: "VolumDossierProjets")
+            if before.path != Store.defaultProjectsRoot.path { UserDefaults.standard.set(before.path, forKey: "VolumDossierProjets") }
+            ed.openProject(before.appendingPathComponent(Store.projectName, isDirectory: true))
+            guard ok, Store.projectsRoot.path == before.path else { print("SMOKE ÉCHEC dossier des projets"); exit(24) }
+        }
+        step("fenêtre Claude") { ClaudeWindow.shared.load(URL(string: "about:blank")!) }
+        step("vraies couleurs du scan (photos + profondeur)") {
+            guard let hex = ScanColors.selfTest() else { print("SMOKE ÉCHEC couleurs du scan"); exit(20) }
+            print("SMOKE couleurs du scan : mur \(hex)")
+        }
+        step("connecteur Claude : outils") {
+            let b = VolumBridge.shared
+            let call: (String, [String: Any]) -> [String: Any] = { b.perform($0, $1) }
+            let ini = VolumMCP.handle(["jsonrpc": "2.0", "id": 1, "method": "initialize", "params": ["protocolVersion": "2025-06-18"]], call: call)
+            let list = VolumMCP.handle(["jsonrpc": "2.0", "id": 2, "method": "tools/list"], call: call)
+            let names = (((list?["result"] as? [String: Any])?["tools"] as? [[String: Any]]) ?? []).compactMap { $0["name"] as? String }
+            let n0 = ed.plan?.items.count ?? 0
+            let wid = ed.plan?.walls.first.map { String($0.id.uuidString.prefix(8)) } ?? ""
+            let add = VolumMCP.handle(["jsonrpc": "2.0", "id": 3, "method": "tools/call",
+                                       "params": ["name": "ajouter_element", "arguments": ["type": "prise", "wall_id": wid, "t": 40]]], call: call)
+            let added = (ed.plan?.items.count ?? 0) == n0 + 1
+            let read = b.perform("lire_plan", [:])
+            _ = b.perform("annuler", [:])
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("claude-test-\(UUID().uuidString).json")
+            try? Data("{\"mcpServers\":{\"autre\":{\"command\":\"x\"}},\"theme\":\"dark\"}".utf8).write(to: tmp)
+            let err = VolumMCP.install(executable: "/Applications/Volum.app/Contents/MacOS/Volum", config: tmp)
+            let conf = (try? Data(contentsOf: tmp)).flatMap { try? JSONSerialization.jsonObject(with: $0) as? [String: Any] }
+            let servers = conf?["mcpServers"] as? [String: Any]
+            print("SMOKE connecteur : \(names.count) outils, prise ajoutée \(added), réglages \(servers?.keys.sorted() ?? [])")
+            guard ini?["result"] != nil, names.contains("lire_plan"), names.contains("couleurs_reelles"), add?["result"] != nil, added,
+                  ((read["content"] as? [[String: Any]])?.first?["text"] as? String)?.contains("murs") == true,
+                  err == nil, servers?["volum"] != nil, servers?["autre"] != nil, conf?["theme"] as? String == "dark",
+                  (ed.plan?.items.count ?? 0) == n0 else { print("SMOKE ÉCHEC connecteur"); exit(21) }
+        }
+        step("connecteur Claude : connexion locale") { VolumBridge.shared.selfTestStart() }
+        step("connecteur Claude : attente 1") {}
+        step("connecteur Claude : attente 2") {}
+        step("connecteur Claude : attente 3") {}
+        step("connecteur Claude : réponse") {
+            let r = VolumBridge.shared.selfTestResult ?? "pas de réponse"
+            print("SMOKE connexion locale : port \(VolumBridge.shared.port), \(r.prefix(40))")
+            guard r.hasPrefix("Plan") else { print("SMOKE ÉCHEC connexion locale"); exit(22) }
+        }
         step("plan 1") { ed.currentIndex = 1 }
         step("plan 2") { ed.currentIndex = 2 }
         step("dupliquer/tourner") { ed.selection = ed.plan?.furniture.first.map { .furniture($0.id) }; ed.duplicateSelection(); ed.rotateSelection() }
@@ -1261,9 +1330,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let ph = NSMenuItem(title: "Nouveau plan depuis des photos…", action: #selector(photoPlanMenu), keyEquivalent: "n")
         ph.keyEquivalentModifierMask = [.command, .option]
         menu.addItem(ph)
-        menu.addItem(NSMenuItem(title: "Nouveau plan depuis un scan iPhone (USDZ)…", action: #selector(scanPlanMenu), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Nouveau plan depuis un scan iPhone (zip All Data ou USDZ)…", action: #selector(scanPlanMenu), keyEquivalent: ""))
         menu.addItem(.separator())
-        menu.addItem(NSMenuItem(title: "Reprendre les vraies couleurs (photos)…", action: Editor.shared.plan == nil ? nil : #selector(realColorsMenu), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Reprendre les vraies couleurs (scan ou photos)…", action: Editor.shared.plan == nil ? nil : #selector(realColorsMenu), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Brancher Volum à l'app Claude…", action: #selector(connectClaudeMenu), keyEquivalent: ""))
         if let plan = Editor.shared.plan {
             let vm = NSMenuItem(title: "Versions du plan", action: nil, keyEquivalent: "")
             let sub = NSMenu()
@@ -1322,6 +1392,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: "Afficher / masquer les plans et pièces", action: #selector(toggleSidebarMenu), keyEquivalent: "l")
     }
     @objc func photoPlanMenu() { main.photoPlan() }
+    @objc func showWelcomeMenu() { WelcomeFlow.start(in: window, force: true) }
+    @objc func chooseAIMenu(_ sender: NSMenuItem) {
+        if let id = sender.representedObject as? String, let ai = AIChoice(rawValue: id) { AIChoice.current = ai; main.claudePanel.aiChanged() }
+    }
+    @objc func chooseProjectsFolderMenu() {
+        let a = NSAlert()
+        a.messageText = "Dossier de mes projets"
+        a.informativeText = "Aujourd'hui : " + Store.projectsRoot.path.replacingOccurrences(of: NSHomeDirectory(), with: "~") + "\nSi tu en choisis un autre, tes projets y sont copiés (les originaux restent en place)."
+        a.addButton(withTitle: "Choisir un autre dossier…"); a.addButton(withTitle: "Afficher dans le Finder"); a.addButton(withTitle: "Annuler")
+        switch a.runModal() {
+        case .alertFirstButtonReturn:
+            let p = NSOpenPanel(); p.canChooseFiles = false; p.canChooseDirectories = true; p.canCreateDirectories = true; p.prompt = "Choisir"
+            guard p.runModal() == .OK, let u = p.url else { return }
+            let dest = u.lastPathComponent == "Volum" ? u : u.appendingPathComponent("Volum", isDirectory: true)
+            editorSaveAndMove(to: dest)
+        case .alertSecondButtonReturn: NSWorkspace.shared.activateFileViewerSelecting([Store.projectsRoot])
+        default: break
+        }
+    }
+    func editorSaveAndMove(to dest: URL) {
+        Editor.shared.saveNow()
+        Store.moveProjectsRoot(to: dest)
+        Editor.shared.openProject(Store.currentDir)
+        main.home.reload()
+    }
+    @objc func openClaudeWindowMenu() { ClaudeWindow.shared.load() }
+    @objc func connectClaudeMenu() { VolumMCP.connectFromMenu() }
     @objc func realColorsMenu() { if main.showing3D { main.set3D(false) }; RealColors.start(in: window) }
     @objc func newCustomObject() {
         CustomObjectMaker.start(in: window) { [weak self] o in
@@ -1537,6 +1634,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         appMenu.addItem(withTitle: "À propos de \(appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
         appMenu.addItem(withTitle: "Rechercher des mises à jour…", action: #selector(AppDelegate.checkForUpdatesManually), keyEquivalent: "")
         appMenu.addItem(.separator())
+        appMenu.addItem(withTitle: "Revoir la présentation de Volum…", action: #selector(AppDelegate.showWelcomeMenu), keyEquivalent: "")
+        let aiItem = appMenu.addItem(withTitle: "Choisir mon IA", action: nil, keyEquivalent: "")
+        let aiMenu = NSMenu()
+        for ai in AIChoice.allCases {
+            let it = NSMenuItem(title: ai.name + " (" + ai.site + ")", action: #selector(AppDelegate.chooseAIMenu(_:)), keyEquivalent: "")
+            it.representedObject = ai.rawValue
+            aiMenu.addItem(it)
+        }
+        aiItem.submenu = aiMenu
+        appMenu.addItem(withTitle: "Dossier de mes projets…", action: #selector(AppDelegate.chooseProjectsFolderMenu), keyEquivalent: "")
+        appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Masquer \(appName)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Quitter \(appName)", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -1608,6 +1716,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         viewMenu.addItem(withTitle: "Vue 3D", action: #selector(show3D), keyEquivalent: "2")
         viewMenu.addItem(withTitle: "Visite 3D à hauteur d'yeux", action: #selector(walkMenu), keyEquivalent: "3")
         viewMenu.addItem(withTitle: "Demander à Claude", action: #selector(toggleClaudeMenu), keyEquivalent: "k")
+        viewMenu.addItem(withTitle: "Ouvrir Claude dans une fenêtre de Volum", action: #selector(openClaudeWindowMenu), keyEquivalent: "")
         viewMenu.addItem(.separator())
         let dims = viewMenu.addItem(withTitle: "Afficher les cotes", action: #selector(toggleDims(_:)), keyEquivalent: "d")
         dims.keyEquivalentModifierMask = [.command, .shift]
@@ -1631,6 +1740,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NSApp.mainMenu = mainMenu
     }
 }
+
+// Lancé par l'app Claude comme connecteur : pas de fenêtre, on fait le lien entre Claude et l'app ouverte.
+if CommandLine.arguments.contains("--mcp") { VolumMCP.runStdio() }
 
 let app = NSApplication.shared
 let delegate = AppDelegate()

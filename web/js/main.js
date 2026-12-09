@@ -7,7 +7,8 @@ import {
 } from './model.js';
 import * as Cat from './catalog.js';
 import { newVersion, switchVersion, deleteCurrentVersion, straighten, wallNormal, makeWall, makeItem as makeItemFor } from './model.js';
-import { buildPrompt, claudeLink, parseActions, applyActions } from './claude.js';
+import { buildPrompt, aiLink, AIS, currentAI, setAI, parseActions, applyActions } from './claude.js';
+import * as Lib from './library.js';
 import { checkNorms, completeNorms, usageOf, setUsage, spotGrid, roomCenter, USAGES, isSpot, makeSpot, pointIn as pointInPoly } from './norms.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -194,9 +195,10 @@ function openFurniture(anchor) {
   const pop = $('#furniture-pop');
   if (!pop.hidden) { closeFurniture(); return; }
   pop.innerHTML = '';
-  for (const c of Cat.CATEGORIES) {
+  const cats = Cat.CUSTOM.length ? [Lib.CATEGORY, ...Cat.CATEGORIES] : Cat.CATEGORIES;
+  for (const c of cats) {
     pop.append(h('div', { class: 'cat' }, c));
-    for (const m of Cat.MODELS.filter((x) => x.category === c)) {
+    for (const m of (c === Lib.CATEGORY ? Cat.CUSTOM : Cat.MODELS.filter((x) => x.category === c))) {
       pop.append(h('button', { onclick: () => { closeFurniture(); editor.placing = m; editor.select(null); editor.setTool('furniture'); editor.placing = m; updateHint(); } },
         m.name, h('span', {}, `${m.width} × ${m.depth} × ${m.height}`)));
     }
@@ -640,7 +642,10 @@ function buildMenu() {
     item('Nouvelle version du plan (avant / après)…', askNewVersion),
     item('Redresser les angles (90°)', doStraighten),
     item('Vérifier la norme électrique (NF C 15-100)…', showNorms),
-    item('Demander à Claude…', askClaude, 'K'),
+    item('Demander à ' + currentAI().name + '…', askClaude, 'K'),
+    item('Choisir mon IA…', () => showWelcome(AI_PAGE)),
+    item('Importer des objets ou une bibliothèque…', () => importLibrary(false)),
+    item('Revoir la présentation de Volum', () => showWelcome(0)),
     item('Visite 3D à hauteur d\'yeux', async () => { if (view === 'plan') setView('3d'); await ensure3D(); toggleWalk(); }),
     h('hr'),
     item('Raccourcis clavier', showShortcuts),
@@ -688,7 +693,8 @@ function askClaude() {
   const close = () => { back.hidden = true; back.innerHTML = ''; };
   const q = h('textarea', { rows: 3, placeholder: 'Ex. : aménage la chambre avec un lit 140, un bureau et une armoire', style: 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid #d5d9e0' });
   q.value = claudeText;
-  const reply = h('textarea', { rows: 4, placeholder: 'Colle ici la réponse de Claude (bouton « Copier » sous sa réponse)', style: 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid #d5d9e0' });
+  const ai = currentAI();
+  const reply = h('textarea', { rows: 4, placeholder: `Colle ici la réponse de ${ai.name} (bouton « Copier » sous sa réponse)`, style: 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid #d5d9e0' });
   const note = h('p', { class: 'muted small', id: 'claude-note' }, '');
   const send = async () => {
     const text = q.value.trim(); if (!text) { q.focus(); return; }
@@ -696,16 +702,17 @@ function askClaude() {
     const prompt = buildPrompt(editor.plan, text);
     let copied = false;
     try { await navigator.clipboard.writeText(prompt); copied = true; } catch { /* navigateur sans presse-papiers */ }
-    const l = claudeLink(prompt);
+    const ai = currentAI();
+    const l = aiLink(ai, prompt);
     window.open(l.url, '_blank', 'noopener');
-    note.textContent = (l.prefilled ? 'claude.ai est ouvert avec ta question et le plan : envoie-la là-bas.'
-      : copied ? 'Le plan est long : colle la question dans claude.ai (Ctrl/⌘ V) et envoie.' : 'Le plan est long et je n\'ai pas pu le copier : réessaie depuis un navigateur récent.')
-      + ' Quand Claude a répondu, copie sa réponse et colle-la ci-dessous.';
+    note.textContent = (l.prefilled ? `${ai.name} est ouvert avec ta question et le plan : envoie-la là-bas.`
+      : copied ? `${ai.name} est ouvert : colle la question (Ctrl/⌘ V, elle est copiée) et envoie.` : 'Je n\'ai pas pu copier la question : réessaie depuis un navigateur récent.')
+      + ` Quand ${ai.name} a répondu, copie sa réponse et colle-la ci-dessous.`;
     reply.focus();
   };
   const apply = () => {
     const list = parseActions(reply.value || '');
-    if (!list) { note.textContent = 'Je ne trouve pas de changements dans ce texte. Copie toute la réponse de Claude (elle finit par un bloc « volum »). Si Claude n\'a rien proposé, demande-lui : « donne-moi le bloc volum ».'; return; }
+    if (!list) { note.textContent = `Je ne trouve pas de changements dans ce texte. Copie toute la réponse de ${ai.name} (elle finit par un bloc « volum »). Si elle n'a rien proposé, demande-lui : « donne-moi le bloc volum ».`; return; }
     let r;
     editor.change((p) => { r = applyActions(p, list); });
     if (!r.done) editor.undo();
@@ -714,18 +721,96 @@ function askClaude() {
     if (r.done) { reply.value = ''; rebuild3D(true); }
   };
   const box = h('div', { class: 'dialog', style: 'width:min(520px,92vw)' },
-    h('h3', {}, 'Demander à Claude'),
-    h('p', { class: 'muted small' }, 'Avec ton compte Claude, sans clé API : Volum ouvre claude.ai avec ta question et tout le plan (cotes, murs, portes, prises, meubles). Tu peux y glisser des photos de la pièce pour les couleurs et les matières.'),
+    h('h3', {}, 'Demander à ' + ai.name),
+    h('p', { class: 'muted small' }, `Avec ton compte ${ai.name}, sans clé API : Volum ouvre ${ai.site} avec ta question et tout le plan (cotes, murs, portes, prises, meubles). Tu peux y glisser des photos de la pièce pour les couleurs et les matières.`),
     q,
-    h('div', { class: 'actions', style: 'justify-content:flex-start;margin:8px 0 14px' }, h('button', { type: 'button', class: 'btn primary', onclick: send }, 'Ouvrir dans claude.ai')),
+    h('div', { class: 'actions', style: 'justify-content:space-between;align-items:center;margin:8px 0 14px' },
+      h('button', { type: 'button', class: 'btn primary', onclick: send }, 'Ouvrir dans ' + ai.site),
+      h('button', { type: 'button', class: 'link', onclick: () => { close(); showWelcome(AI_PAGE); } }, 'Changer d\'IA')),
     reply,
     note,
     h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'btn', onclick: close }, 'Fermer'),
-      h('button', { type: 'button', class: 'btn primary', onclick: apply }, 'Appliquer la réponse de Claude')));
+      h('button', { type: 'button', class: 'btn primary', onclick: apply }, 'Appliquer la réponse de ' + ai.name)));
   back.onclick = (e) => { if (e.target === back) close(); };
   back.append(box); back.hidden = false;
   q.focus();
+}
+
+// ---------- « Mes objets » : import d'objets ou d'une bibliothèque (dossier) ----------
+function importLibrary(folder, after) {
+  const inp = h('input', { type: 'file', multiple: true, accept: '.volumobjet,.volum,.json' });
+  if (folder) inp.webkitdirectory = true;
+  inp.onchange = async () => {
+    let msg;
+    try {
+      const names = await Lib.importFiles(inp.files);
+      msg = names.length ? `${names.length} objet${names.length > 1 ? 's' : ''} ajouté${names.length > 1 ? 's' : ''} à « Mes objets » (bouton Meubles).` : 'Aucun objet Volum (.volumobjet) trouvé.';
+    } catch (e) { msg = e.message; }
+    if (after) after(msg); else await dialog('Mes objets', msg, [], 'OK');
+  };
+  inp.click();
+}
+
+// ---------- premier lancement : générique, bibliothèque, IA ----------
+const SLIDES = [
+  ['M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3', 'Bienvenue dans Volum', 'Dessine le plan de ta chambre, d\'une pièce, de toute la maison ou de l\'extérieur, avec les vraies cotes. Volum s\'occupe des surfaces et des hauteurs.'],
+  ['M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z M4 7.5 12 12l8-4.5M12 12v9', 'Ton plan en 3D', 'Passe en 3D d\'un clic. Lâche le petit personnage dans la pièce pour la visiter à hauteur d\'yeux, à l\'heure que tu veux. Clic droit pour ajouter une prise, une fenêtre ou un meuble.'],
+  ['M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z M11 18h2', 'Scan iPhone et photos', 'Sur l\'app Mac, importe le scan de ton iPhone : murs, portes, meubles et vraies couleurs arrivent tout seuls. Les plans passent du Mac au site avec les fichiers .volum.'],
+  ['M13 2 4 14h7l-1 8 9-12h-7l1-8Z', 'Prises, lampes, norme', 'Place prises, interrupteurs, lampes et spots. Volum vérifie la norme électrique NF C 15-100 et garde des versions avant / après travaux.'],
+  ['M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6', 'Une IA pour t\'aider', 'Demande à Claude, ChatGPT ou Gemini d\'aménager la pièce : elle voit ton plan et le modifie pour toi. On la choisit juste après.'],
+];
+const LIB_PAGE = SLIDES.length, AI_PAGE = SLIDES.length + 1, END_PAGE = SLIDES.length + 2;
+function showWelcome(start = 0) {
+  const back = $('#dialog'); back.innerHTML = '';
+  let page = start, timer = null;
+  const body = h('div', { style: 'min-height:290px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:10px;transition:opacity .2s' });
+  const dots = h('div', { style: 'display:flex;gap:6px;align-items:center' });
+  const prev = h('button', { type: 'button', class: 'btn' }, 'Retour');
+  const next = h('button', { type: 'button', class: 'btn primary' }, 'Suivant');
+  const skip = h('button', { type: 'button', class: 'link' }, 'Passer le générique');
+  const close = () => { clearTimeout(timer); localStorage.setItem('volum.bienvenue', '1'); back.hidden = true; back.innerHTML = ''; buildMenu(); };
+  const go = (p) => { body.style.opacity = 0; setTimeout(() => { render(p); body.style.opacity = 1; }, 180); };
+  const big = (path) => { const s = svg(path.split(' M').map((d, i) => `<path d="${i ? 'M' + d : d}"/>`).join('')); s.setAttribute('style', 'width:64px;height:64px;stroke:#3B82F5;fill:none;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round'); return s; };
+  function render(p) {
+    page = p; clearTimeout(timer); body.innerHTML = '';
+    if (p < SLIDES.length) {
+      const [ic, t, x] = SLIDES[p];
+      body.append(big(ic), h('h2', { style: 'margin:12px 0 0;color:var(--ink);font-size:24px' }, t), h('p', { style: 'max-width:440px;color:var(--text,#333);font-size:15px;line-height:1.45' }, x));
+      if (p < SLIDES.length - 1) timer = setTimeout(() => go(p + 1), 6000);
+    } else if (p === LIB_PAGE) {
+      const note = h('p', { class: 'muted small' }, Cat.CUSTOM.length ? `${Cat.CUSTOM.length} objet(s) dans « Mes objets ».` : 'Aucun objet perso pour l\'instant.');
+      body.append(h('h2', { style: 'margin:0;color:var(--ink);font-size:22px' }, 'Tes objets et ta bibliothèque'),
+        h('p', { style: 'max-width:440px' }, 'Volum a déjà un catalogue de meubles. Ajoute tes propres objets (fichiers .volumobjet, faits sur l\'app Mac ou envoyés par quelqu\'un), un par un ou tout un dossier. Ils restent gardés dans ce navigateur.'),
+        h('div', { style: 'display:flex;gap:8px;flex-wrap:wrap;justify-content:center' },
+          h('button', { type: 'button', class: 'btn', onclick: () => importLibrary(false, (m) => { note.textContent = m; }) }, 'Importer des objets…'),
+          h('button', { type: 'button', class: 'btn', onclick: () => importLibrary(true, (m) => { note.textContent = m; }) }, 'Importer un dossier…')),
+        note);
+    } else if (p === AI_PAGE) {
+      const cur = currentAI().id;
+      body.append(h('h2', { style: 'margin:0;color:var(--ink);font-size:22px' }, 'Choisis ton IA'),
+        h('p', { style: 'max-width:460px;font-size:13.5px' }, 'Elle voit ton plan (pièces, cotes, portes, prises, meubles) et les photos que tu lui donnes. Elle conseille l\'aménagement, propose des meubles aux bonnes dimensions, vérifie les passages, trouve les vraies couleurs… et modifie le plan pour toi (ça s\'annule en un clic). Avec ton propre compte, sans clé API.'),
+        ...AIS.map((ai) => h('label', { style: 'display:flex;gap:10px;align-items:flex-start;text-align:left;max-width:460px;width:100%;padding:8px 10px;border:1px solid #e3e6eb;border-radius:10px;cursor:pointer' },
+          h('input', { type: 'radio', name: 'ia', checked: ai.id === cur, onchange: () => { setAI(ai.id); buildMenu(); } }),
+          h('span', {}, h('b', {}, ai.name + ' '), h('span', { class: 'muted small' }, '(' + ai.company + ') ' + ai.how)))));
+    } else {
+      body.append(big('M20 6 9 17l-5-5'), h('h2', { style: 'margin:8px 0 0;color:var(--ink);font-size:24px' }, 'C\'est parti !'),
+        h('p', { style: 'max-width:440px' }, `Crée ton premier plan depuis l'accueil. Demander à ${currentAI().name} : bouton étoile en haut ou touche K. Pour revoir cette présentation : menu ⋯.`));
+    }
+    dots.innerHTML = '';
+    for (let k = 0; k <= END_PAGE; k++) dots.append(h('span', { style: `display:block;height:7px;border-radius:4px;width:${k === page ? 18 : 7}px;background:${k === page ? '#3B82F5' : '#cfd5de'}` }));
+    prev.style.visibility = page === 0 ? 'hidden' : 'visible';
+    skip.style.visibility = page < SLIDES.length ? 'visible' : 'hidden';
+    next.textContent = page === END_PAGE ? 'Commencer' : 'Suivant';
+  }
+  prev.onclick = () => go(Math.max(0, page - 1));
+  next.onclick = () => (page === END_PAGE ? close() : go(page + 1));
+  skip.onclick = () => go(LIB_PAGE);
+  const box = h('div', { class: 'dialog', id: 'welcome', style: 'width:min(600px,94vw)' }, body,
+    h('div', { style: 'display:flex;align-items:center;gap:10px;margin-top:14px' }, skip, h('span', { style: 'flex:1' }), dots, h('span', { style: 'flex:1' }), prev, next));
+  back.onclick = null;
+  back.append(box); back.hidden = false;
+  render(start);
 }
 
 function showNorms() {
@@ -820,6 +905,7 @@ $('#update-btn').addEventListener('click', () => { if (editor.project) Store.sav
 
 // ---------- démarrage ----------
 async function start() {
+  Lib.refresh();
   VERSION = (await fetchVersion()) || VERSION;
   buildTools();
   plan2d = new PlanCanvas($('#plan'), { onLength: (typed) => updateHint(typed) });
@@ -855,6 +941,10 @@ async function start() {
   const skipIntro = new URLSearchParams(location.search).has('nointro') || sessionStorage.getItem('volum.intro');
   if (!skipIntro) { showHome(); await playIntro(VERSION.version); sessionStorage.setItem('volum.intro', '1'); }
   else showHome();
+
+  // tout premier passage sur le site : la présentation (sauf liens de démo ou de test)
+  const qs = new URLSearchParams(location.search);
+  if (!localStorage.getItem('volum.bienvenue') && !qs.has('demo') && !qs.has('nowelcome')) showWelcome(0);
 
   // ?demo : ouvre directement un projet d'exemple
   if (new URLSearchParams(location.search).has('demo')) editor.open(demoProject());

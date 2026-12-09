@@ -62,12 +62,20 @@ Ma question : ${question}`;
 }
 
 export const MAX_URL = 14000;
-/** Lien claude.ai, la question déjà écrite si elle n'est pas trop longue. */
-export function claudeLink(text) {
+/** Les IA proposées (même choix que l'app Mac). Gemini ne reçoit pas de question par lien : elle est copiée. */
+export const AIS = [
+  { id: 'claude', name: 'Claude', company: 'Anthropic', site: 'claude.ai', home: 'https://claude.ai/new', q: 'https://claude.ai/new?q=', how: 'claude.ai s\'ouvre avec ta question et le plan.' },
+  { id: 'chatgpt', name: 'ChatGPT', company: 'OpenAI', site: 'chatgpt.com', home: 'https://chatgpt.com/', q: 'https://chatgpt.com/?q=', how: 'chatgpt.com s\'ouvre avec ta question et le plan.' },
+  { id: 'gemini', name: 'Gemini', company: 'Google', site: 'gemini.google.com', home: 'https://gemini.google.com/app', q: null, how: 'Gemini s\'ouvre, tu colles la question (déjà copiée).' },
+];
+export const currentAI = () => AIS.find((a) => a.id === localStorage.getItem('volum.ia')) || AIS[0];
+export const setAI = (id) => localStorage.setItem('volum.ia', id);
+/** Lien vers l'IA, la question déjà écrite si possible. */
+export function aiLink(ai, text) {
   const q = encodeURIComponent(text);
-  const base = 'https://claude.ai/new';
-  return q.length + base.length + 3 <= MAX_URL ? { url: base + '?q=' + q, prefilled: true } : { url: base, prefilled: false };
+  return ai.q && ai.q.length + q.length <= MAX_URL ? { url: ai.q + q, prefilled: true } : { url: ai.home, prefilled: false };
 }
+export const claudeLink = (text) => aiLink(AIS[0], text);
 
 /** Les actions trouvées dans la réponse : bloc ```volum (ou ```json), ou liste JSON collée seule. */
 export function parseActions(text) {

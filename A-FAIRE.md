@@ -6,17 +6,32 @@ Chaque version arrive par la mise à jour automatique.
 - Volum existe en **app Mac** (`Sources/`) et en **site web** (`web/`, en ligne sur GitHub Pages). Même dépôt, même numéro de version (celui d'`Info.plist`), mêmes fichiers `.volum`.
 - Chaque nouvelle fonction se fait **des deux côtés** dans la même version. Seule la façon de l'utiliser change (menus du Mac ↔ menu ⋯ du site).
 - Chaque push sur `main` remet le site en ligne (workflow « Site web ») ; la page ouverte propose « Rafraîchir » dès qu'une nouvelle version est en ligne.
-- Pas encore dans le web (à rattraper) : Claude dans Volum, plan depuis des photos, scan iPhone (USDZ et All Data), export PDF, mes objets (image + lien), vraies couleurs depuis les photos.
+- Pas encore dans le web (à rattraper) : connecteur app Claude (Mac seulement : le site ne peut pas lancer de connecteur local ; il a « Demander à Claude » par claude.ai), Claude par clé API, clés API ChatGPT / Gemini (pas encore, ni Mac ni site), plan depuis des photos, scan iPhone (USDZ et All Data), export PDF, création d'objets depuis une image ou un lien (l'import marche sur le site), vraies couleurs depuis les photos.
 
 ## En cours
-- [ ] v1.14 — Plan électrique : circuits, lien interrupteurs ↔ lampes.
-- [ ] v1.15 — Plusieurs étages, escaliers, toit.
+- [ ] v1.16 — Plan électrique : circuits, lien interrupteurs ↔ lampes.
+- [ ] v1.17 — Plusieurs étages, escaliers, toit.
 - [ ] Photos de la pièce : textures réalistes tirées des photos dans la 3D.
+
+## Pour les pros (archi, maîtres d'œuvre) — ajouté le 2026-12-09
+Ce qui manque face à AutoCAD, SketchUp, ArchiCAD et Twinmotion, dans l'ordre conseillé (le plus utile d'abord) :
+- [ ] v1.18 — Échanger avec leurs logiciels (1/2) : export DXF/DWG du plan 2D (AutoCAD), export 3D FBX / OBJ / USDZ (Twinmotion, SketchUp), import DXF.
+- [ ] v1.19 — Impression à l'échelle (1/50, 1/100) avec cartouche (projet, client, date, indice).
+- [ ] v1.20 — Échanger avec leurs logiciels (2/2) : import / export IFC (BIM, ArchiCAD).
+- [ ] v1.21 — Plans de pro : calques, hachures, cotes en chaîne, niveaux, coupes et façades générées.
+- [ ] v1.22 — Bâtiment complet : dalles, poteaux, poutres, murs en couches (isolant, placo) — avec les étages et le toit (v1.17).
+- [ ] v1.23 — Quantités : liste des portes et fenêtres, surfaces de murs (peinture) et de sols, surface habitable et Carrez, métrés.
+- [ ] v1.24 — Rendu réaliste façon Twinmotion : vraies matières, lumière réaliste, images et vidéos HD, panoramas 360°, réalité virtuelle.
+- [ ] v1.25 — Terrain : pentes, implantation sur la parcelle, cadastre.
+- [ ] v1.26 — Dessin précis : saisie de coordonnées, lignes de construction, décalage, arcs, accrochages fins.
+Atouts de Volum à garder en avant : scan iPhone avec vraies couleurs, IA qui modifie le plan, norme NF C 15-100, site web gratuit, prise en main en 5 minutes.
 
 ## Écarté
 - Liste de courses / devis (choix de Marc, 2026-12-08).
 
 ## Fait
+- [x] Présentation au premier lancement : générique, dossier des projets (Mac), bibliothèque d'objets, choix de l'IA (Claude, ChatGPT, Gemini) ; « Mes objets » sur le site (v1.15, Mac + web)
+- [x] Claude sans clé API : connecteur dans l'app Claude (Mac), « Demander à Claude » par claude.ai + « Appliquer la réponse » (Mac + web) ; vraies couleurs relevées automatiquement sur les photos du zip du scan (v1.14)
 - [x] Ajouter / enlever des éléments dans la vue 3D (clic droit), visite façon Street View avec un personnage à lâcher (v1.13, Mac + web)
 - [x] Versions du plan (avant / après travaux) avec comparaison, mètre, redresser les angles à 90° (v1.12, Mac + web)
 - [x] Visite 3D à hauteur d'yeux, lumière selon l'heure, ombres (v1.11, Mac + web)
