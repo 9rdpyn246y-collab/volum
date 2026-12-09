@@ -9,15 +9,15 @@ Chaque version arrive par la mise à jour automatique.
 - Pas encore dans le web (à rattraper) : connecteur app Claude (Mac seulement : le site ne peut pas lancer de connecteur local ; il a « Demander à Claude » par claude.ai), Claude par clé API, clés API ChatGPT / Gemini (pas encore, ni Mac ni site), plan depuis des photos, scan iPhone (USDZ et All Data), export PDF, création d'objets depuis une image ou un lien (l'import marche sur le site), vraies couleurs depuis les photos.
 
 ## En cours
+Ordre validé par Marc le 2026-12-09 : de v1.17 à v1.28, une MAJ par étape (Mac + site), puis les clés API ChatGPT / Gemini.
 - [ ] v1.17 — Plan électrique : circuits, lien interrupteurs ↔ lampes.
 - [ ] v1.18 — Plusieurs étages, escaliers, toit.
-- [ ] Photos de la pièce : textures réalistes tirées des photos dans la 3D.
 
 ## Pour les pros (archi, maîtres d'œuvre) — ajouté le 2026-12-09
 Ce qui manque face à AutoCAD, SketchUp, ArchiCAD et Twinmotion, dans l'ordre conseillé (le plus utile d'abord) :
 - [ ] v1.19 — Échanger avec leurs logiciels (1/2) : export DXF/DWG du plan 2D (AutoCAD), export 3D FBX / OBJ / USDZ (Twinmotion, SketchUp), import DXF.
 - [ ] v1.20 — Impression à l'échelle (1/50, 1/100) avec cartouche (projet, client, date, indice).
-  - Demandé par Marc le 2026-12-09 : export PDF « dossier pro » façon plans électriques : page de garde (infos du projet à remplir : client, adresse, auteur, date, indice), nomenclature / légende des symboles (prises, interrupteurs, lampes, spots…), cartouche sur chaque page. À faire après les demandes en cours, selon les priorités.
+  - Demandé par Marc le 2026-12-09 : export PDF « dossier pro » façon plans électriques : page de garde (infos du projet à remplir : client, adresse, auteur, date, indice), nomenclature / légende des symboles (prises, interrupteurs, lampes, spots…), cartouche sur chaque page. Prévu avec la v1.20.
 - [ ] v1.21 — Échanger avec leurs logiciels (2/2) : import / export IFC (BIM, ArchiCAD).
 - [ ] v1.22 — Plans de pro : calques, hachures, cotes en chaîne, niveaux, coupes et façades générées.
 - [ ] v1.23 — Bâtiment complet : dalles, poteaux, poutres, murs en couches (isolant, placo) — avec les étages et le toit (v1.18).
@@ -25,6 +25,8 @@ Ce qui manque face à AutoCAD, SketchUp, ArchiCAD et Twinmotion, dans l'ordre co
 - [ ] v1.25 — Rendu réaliste façon Twinmotion : vraies matières, lumière réaliste, images et vidéos HD, panoramas 360°, réalité virtuelle.
 - [ ] v1.26 — Terrain : pentes, implantation sur la parcelle, cadastre.
 - [ ] v1.27 — Dessin précis : saisie de coordonnées, lignes de construction, décalage, arcs, accrochages fins.
+- [ ] v1.28 — Photos de la pièce : textures réalistes tirées des photos dans la 3D.
+- [ ] Ensuite : clés API ChatGPT / Gemini (réponse directe dans Volum, comme la clé Claude).
 Atouts de Volum à garder en avant : scan iPhone avec vraies couleurs, IA qui modifie le plan, norme NF C 15-100, site web gratuit, prise en main en 5 minutes.
 
 ## Écarté

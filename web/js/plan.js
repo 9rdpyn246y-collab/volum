@@ -372,6 +372,28 @@ export class PlanCanvas {
   flash(msg) { this.flashMsg = { msg, t: performance.now() }; this.draw(); setTimeout(() => this.draw(), 1600); }
 
   // ---------- dessin ----------
+  /** Entoure en bleu, quelques secondes, ce que l'IA vient d'ajouter ou de modifier. */
+  highlightIds(ids) {
+    this.highlight = new Set(ids); this.draw();
+    clearTimeout(this._hl); this._hl = setTimeout(() => { this.highlight = null; this.draw(); }, 6000);
+  }
+  drawHighlights(plan) {
+    const g = this.g, spots = [];
+    for (const f of plan.furniture) if (this.highlight.has(f.id)) spots.push([f.pos, Math.max(f.width, f.depth) / 2 + 15]);
+    for (const i of plan.items) if (this.highlight.has(i.id)) {
+      const w = i.wallID && plan.walls.find((x) => x.id === i.wallID);
+      spots.push(w ? [wallPoint(w, i.t), Math.max(i.width / 2, 20) + 10] : [i.pos, 30]);
+    }
+    for (const w of plan.walls) if (this.highlight.has(w.id)) spots.push([mul(add(w.a, w.b), 0.5), wallLength(w) / 2 + 10]);
+    g.save();
+    for (const [p, r] of spots) {
+      const v = this.toView(p), rr = r * this.scale;
+      g.beginPath(); g.arc(v.x, v.y, rr, 0, Math.PI * 2);
+      g.fillStyle = 'rgba(59,130,245,.12)'; g.fill();
+      g.setLineDash([6, 4]); g.lineWidth = 2.5; g.strokeStyle = PAL.accent; g.stroke();
+    }
+    g.restore();
+  }
   draw() {
     if (this._raf) return;
     this._raf = requestAnimationFrame(() => { this._raf = null; this.render(); });
@@ -430,6 +452,7 @@ export class PlanCanvas {
       }
     }
 
+    if (this.highlight?.size) this.drawHighlights(plan);
     if (this.measure && editor.tool === 'measure') this.drawMeasure();
     if (ghost) {
       const t = `Comparaison avec « ${ghost.versionName} » : en rouge ce qui n'est plus là, en vert ce qui est nouveau`;
