@@ -877,6 +877,10 @@ final class MainController: NSObject, NSToolbarDelegate {
         // À l'accueil, la barre du haut est vide (seulement les boutons de la fenêtre).
         for v in [toolPicker, fitButton, modePicker, claudeButton, saveGroup, homeButton, sidebarButton] as [NSView] { v.isHidden = hideTools }
         if onHome && showingSidebar { toggleSidebar() }
+        // macOS 15 et plus (Liquid Glass) : cacher aussi les éléments de la barre, sinon leurs « bulles » vides restent
+        if #available(macOS 15.0, *), let items = root.window?.toolbar?.items {
+            for it in items where it.itemIdentifier != .flexibleSpace { it.isHidden = hideTools }
+        }
         refreshSaveState()
     }
 

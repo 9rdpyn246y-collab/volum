@@ -7,6 +7,7 @@
   - En 3D, tout le bâtiment s'empile, avec un plancher de 20 cm entre les niveaux. Les étages au-dessus sont transparents pour voir dedans.
 - Nouveau : les escaliers (Meubles → Bâtiment) : escalier droit, large, ou en béton pour le sous-sol. Sur le plan, ils ont des marches et une flèche qui monte ; en 3D, des marches de 18 cm et une rampe.
 - Nouveau : le toit : plat, 2 pans ou 4 pans, avec la pente réglable (35° par défaut) et 30 cm de débord. Sur le plan, il apparaît en pointillés avec son faîtage.
+- Accueil : plus de « bulles » grises vides dans la barre du haut sur les macOS récents.
 - Test automatique : il couvre maintenant le lancement avec un plan déjà ouvert (le plantage de la 1.17).
 
 ## v1.17.1 — 2026-12-09
