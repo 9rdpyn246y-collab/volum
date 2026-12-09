@@ -416,7 +416,8 @@ final class Inspector: NSView {
                 NSApp.sendAction(#selector(AppDelegate.toggleElectric(_:)), to: nil, from: nil)
             }
             showEl.setButtonType(.switch)
-            showEl.state = (NSApp.delegate as? AppDelegate)?.main.canvas.showElectric == true ? .on : .off
+            // réglage lu directement : au lancement, la fenêtre principale n'existe pas encore (plantage de la 1.17)
+            showEl.state = UserDefaults.standard.bool(forKey: "VolumPlanElectrique") ? .on : .off
             stack.addArrangedSubview(showEl)
             for c in plan.circuits {
                 let n = Electric.points(of: c, in: plan).count, mx = Electric.maxPoints(c)
@@ -433,7 +434,7 @@ final class Inspector: NSView {
             let elButtons = NSStackView(views: [
                 ActionButton(plan.circuits.isEmpty ? "Proposer les circuits" : "Refaire les circuits", symbol: "bolt") {
                     self.editor.acting(as: Editor.volumAuthor) { self.editor.edit { _ = Electric.propose(&$0) } }
-                    if (NSApp.delegate as? AppDelegate)?.main.canvas.showElectric == false {
+                    if !UserDefaults.standard.bool(forKey: "VolumPlanElectrique") {
                         NSApp.sendAction(#selector(AppDelegate.toggleElectric(_:)), to: nil, from: nil)
                     }
                 },

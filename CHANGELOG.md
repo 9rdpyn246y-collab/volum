@@ -1,5 +1,8 @@
 # Journal des versions
 
+## v1.17.1 — 2026-12-09
+- Correction : la 1.17 se fermait au lancement quand un plan était déjà ouvert (panneau de droite créé avant la fenêtre).
+
 ## v1.17 — 2026-12-09
 - Nouveau : le plan électrique (Mac et site).
   - Chaque prise, lampe, spot et interrupteur peut être mis sur un circuit du tableau (éclairage, prises ou spécialisé), avec son nom, son calibre (10, 16, 20 ou 32 A) et sa couleur.
