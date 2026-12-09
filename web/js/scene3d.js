@@ -130,7 +130,7 @@ export class Scene3D {
 
     this.hemi = new THREE.HemisphereLight('#ffffff', '#b9a98f', 1.3);
     this.scene.add(this.hemi);
-    this.hour = Math.min(Math.max(parseFloat(localStorage.getItem('volum.heure')) || 15, 6), 22);
+    this.hour = 15;   // heure par défaut : chaque passage en 3D repart de là
     this.walking = false;
     this.keys = new Set();
     this.lampLights = [];
@@ -343,7 +343,7 @@ export class Scene3D {
   }
 
   // ---------- lumière selon l'heure (même calcul que l'app Mac : View3D.sun) ----------
-  setHour(h) { this.hour = h; localStorage.setItem('volum.heure', String(h)); this.applyHour(); this.render(); }
+  setHour(h) { this.hour = h; this.applyHour(); this.render(); }
 
   applyHour() {
     const b = this.b || { min: { x: 0, y: 0 }, max: { x: 400, y: 400 } };
@@ -372,7 +372,11 @@ export class Scene3D {
       if (low > 0.7) boost = 1.3;
       const sc = this.sun.shadow.camera; sc.left = -size; sc.right = size; sc.top = size; sc.bottom = -size; sc.near = 0.1; sc.far = size * 6; sc.updateProjectionMatrix();
     }
-    for (const l of this.lampLights) l.intensity = (l.userData.base || 1) * boost;
+    // Lampes : plafonnées au total (avec beaucoup de spots, tout devenait blanc), presque éteintes en plein jour.
+    const total = this.lampLights.reduce((a, l) => a + (l.userData.base || 1), 0);
+    const isDay = this.sun.visible && boost <= 1;
+    const k = Math.min(1, (isDay ? 3 : 8) / Math.max(total, 0.01)) * (isDay ? 0.6 : boost);
+    for (const l of this.lampLights) l.intensity = (l.userData.base || 1) * k;
   }
 
   // ---------- ce qu'il y a sous le pointeur (clic droit, personnage lâché) ----------

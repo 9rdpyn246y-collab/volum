@@ -261,10 +261,14 @@ enum Scene3D {
             sun.position = SCNVector3(m((b.min.x + b.max.x) / 2), 0, m((b.min.y + b.max.y) / 2))
             root.addChildNode(sun)
         }
-        // la nuit, les lampes éclairent plus fort
-        for n in root.childNodes where n.light?.type == .omni || n.light?.type == .spot {
-            n.light?.intensity *= sunInfo.lampBoost
-        }
+        // Lampes : la nuit elles éclairent plus fort ; le jour elles sont presque éteintes.
+        // Leur total est plafonné : avec beaucoup de spots, tout devenait blanc et on ne voyait plus les couleurs.
+        let lamps = root.childNodes.filter { $0.light?.type == .omni || $0.light?.type == .spot }
+        let day = sunInfo.intensity > 0 && sunInfo.lampBoost <= 1
+        let total = lamps.reduce(CGFloat(0)) { $0 + ($1.light?.intensity ?? 0) }
+        let cap: CGFloat = day ? 500 : 1400
+        let k = min(1, cap / max(total, 1)) * (day ? 0.6 : sunInfo.lampBoost)
+        for n in lamps { n.light?.intensity *= k }
 
         // caméra : en hauteur, en biais, qui regarde le centre de la pièce
         let center = SCNVector3(m((b.min.x + b.max.x) / 2), m(plan.wallHeight / 3), m((b.min.y + b.max.y) / 2))
@@ -274,7 +278,11 @@ enum Scene3D {
         cam.camera?.fieldOfView = 50
         cam.camera?.zNear = 0.05
         cam.camera?.zFar = 500
-        cam.camera?.wantsHDR = false
+        // HDR + exposition fixe : les zones très éclairées gardent leur couleur au lieu de devenir blanches
+        cam.camera?.wantsHDR = true
+        cam.camera?.wantsExposureAdaptation = false
+        cam.camera?.exposureOffset = -0.3
+        cam.camera?.bloomIntensity = 0
         // ombres de contact dans les coins (rendu plus réaliste)
         cam.camera?.screenSpaceAmbientOcclusionIntensity = walk ? 0.9 : 0.6
         cam.camera?.screenSpaceAmbientOcclusionRadius = 0.25

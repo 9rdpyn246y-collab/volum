@@ -1,5 +1,15 @@
 # Journal des versions
 
+## v1.16 — 2026-12-09
+- Sauvegarde : tout à gauche de la barre du haut, un bouton Enregistrer (⌘S) et un bouton « Auto ».
+  - Auto allumé (par défaut) : chaque changement est enregistré tout de suite, comme avant.
+  - Auto éteint : rien n'est écrit tant que tu n'appuies pas sur ⌘S. Le bouton Enregistrer devient bleu (avec un point) quand il y a des changements non enregistrés. En changeant de projet, en revenant à l'accueil ou en quittant, Volum demande « Enregistrer / Ne pas enregistrer / Annuler ».
+  - Aussi dans le menu Fichier (Mac) et le menu ⋯ (site). Sur le site, Ctrl/⌘ S enregistre et Maj Ctrl/⌘ S télécharge le .volum.
+- Barre du haut : les outils de dessin sont maintenant bien au centre de la fenêtre, et tous les boutons ont la même forme.
+- Accueil : les outils de dessin, la vue 2D/3D, Claude et la sauvegarde sont cachés ; ils reviennent quand un plan est ouvert.
+- 3D : les couleurs du sol (parquet, carrelage…) et des meubles se voient comme sur le plan. Avant, les lampes et les spots s'additionnaient et tout devenait blanc, surtout le soir. Leur lumière est maintenant plafonnée et l'exposition de la caméra est fixe.
+- 3D : l'heure du soleil n'existe que dans la vue 3D. Chaque passage du plan à la 3D repart de l'heure par défaut (15 h). Sur le site, le réglage de l'heure n'apparaît qu'en vue « 3D ».
+
 ## v1.15 — 2026-12-09
 - Nouveau : présentation au tout premier lancement, juste après l'intro (Mac et site). Chaque étape peut être passée.
   - Un petit générique qui présente Volum (plan, 3D et visite, scan iPhone, prises et norme, IA). Il avance tout seul ; « Passer le générique » va directement aux réglages.

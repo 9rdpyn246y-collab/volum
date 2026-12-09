@@ -33,6 +33,36 @@ final class PlanCanvas: NSView {
     }
     /// Mesure en cours avec l'outil Mètre (pas gardée dans le plan).
     var measure: (Pt, Pt)?
+    /// Éléments que l'IA vient d'ajouter ou de modifier : entourés en bleu quelques secondes.
+    var highlight = Set<UUID>()
+    private var highlightToken = 0
+    func highlightIDs(_ ids: Set<UUID>) {
+        highlight = ids
+        highlightToken += 1
+        let token = highlightToken
+        needsDisplay = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 6) { [weak self] in
+            guard let self = self, self.highlightToken == token else { return }
+            self.highlight = []; self.needsDisplay = true
+        }
+    }
+    private func drawHighlights(_ plan: Plan) {
+        guard !highlight.isEmpty else { return }
+        var spots: [(Pt, Double)] = []
+        for f in plan.furniture where highlight.contains(f.id) { spots.append((f.pos, max(f.width, f.depth) / 2 + 15)) }
+        for i in plan.items where highlight.contains(i.id) {
+            if let wid = i.wallID, let w = plan.wall(wid) { spots.append((w.point(at: i.t), max(i.width / 2, 20) + 10)) }
+            else { spots.append((i.pos, 30)) }
+        }
+        for w in plan.walls where highlight.contains(w.id) { spots.append(((w.a + w.b) * 0.5, w.length / 2 + 10)) }
+        for (p, r) in spots {
+            let v = toView(p), rr = CGFloat(r) * scale
+            let c = NSBezierPath(ovalIn: CGRect(x: v.x - rr, y: v.y - rr, width: rr * 2, height: rr * 2))
+            Palette.accent.withAlphaComponent(0.12).setFill(); c.fill()
+            Palette.accent.setStroke(); c.lineWidth = 2.5
+            c.setLineDash([6, 4], count: 2, phase: 0); c.stroke()
+        }
+    }
     /// Version du plan affichée en fantôme pour comparer (avant / après travaux).
     var compareVersion: UUID? { didSet { needsDisplay = true } }
     private var drag: Drag = .none
@@ -292,6 +322,7 @@ final class PlanCanvas: NSView {
             }
         }
         drawRoomPreview(plan)
+        if printing == nil { drawHighlights(plan) }
         drawMeasure()
         drawScaleBar()
         drawHint(plan)

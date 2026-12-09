@@ -406,13 +406,21 @@ final class MainController: NSObject, NSToolbarDelegate {
         didSet { if showingHome != oldValue { updateRightPanel(); refreshVisibility() } }
     }
     let center = NSView()
+    /// Faux pendant l'intro (barre du haut vide).
+    var chromeVisible = true
     let toolPicker = NSSegmentedControl()
     let modePicker = NSSegmentedControl(labels: ["Plan 2D", "Vue 3D"], trackingMode: .selectOne, target: nil, action: nil)
     var showing3D = false
+    private var showing3DBefore = false
     var scenePlanID: UUID?
     static let furnitureSegment = Tool.allCases.count
     lazy var furnitureMenu = MainController.furnitureMenu(target: self, action: #selector(addFurniture(_:)))
-    lazy var fitButton = ActionButton("", symbol: "scope") { [weak self] in self?.fit() }
+    lazy var fitButton: NSButton = {
+        let b = ActionButton("", symbol: "scope") { [weak self] in self?.fit() }
+        b.bezelStyle = .texturedRounded
+        b.toolTip = "Recentrer le plan"
+        return b
+    }()
 
     override init() {
         super.init()
@@ -538,6 +546,7 @@ final class MainController: NSObject, NSToolbarDelegate {
             if self.showing3D { self.rebuild3D() }
         }
         NotificationCenter.default.addObserver(forName: .volumFit, object: nil, queue: .main) { [weak self] _ in self?.fit() }
+        NotificationCenter.default.addObserver(forName: .volumSaveState, object: nil, queue: .main) { [weak self] _ in self?.refreshSaveState() }
         refreshVisibility()
         updateRightPanel()
     }
@@ -557,6 +566,48 @@ final class MainController: NSObject, NSToolbarDelegate {
         sidebar.isHidden = !showingSidebar
         sidebarWidth.constant = showingSidebar ? 230 : 0
         if showingSidebar { sidebar.reload() }
+    }
+
+    static let saveID = NSToolbarItem.Identifier("sauvegarde")
+    lazy var saveButton: NSButton = {
+        let b = ActionButton("", symbol: "square.and.arrow.down") { [weak self] in self?.saveProject() }
+        b.bezelStyle = .texturedRounded
+        return b
+    }()
+    lazy var autoButton: NSButton = {
+        let b = ActionButton("Auto", symbol: "arrow.triangle.2.circlepath") { [weak self] in
+            Editor.autoSave = self?.autoButton.state == .on
+        }
+        b.bezelStyle = .texturedRounded
+        b.setButtonType(.pushOnPushOff)
+        return b
+    }()
+    lazy var saveGroup: NSStackView = {
+        let st = NSStackView(views: [saveButton, autoButton])
+        st.orientation = .horizontal
+        st.spacing = 6
+        return st
+    }()
+
+    @objc func saveProject() {
+        guard editor.plan != nil || !editor.project.plans.isEmpty else { NSSound.beep(); return }
+        editor.saveNow()
+        home.reload()
+    }
+
+    /// Met à jour le bouton Enregistrer et le bouton Auto (point « non enregistré » compris).
+    func refreshSaveState() {
+        let unsaved = editor.unsaved && !Editor.autoSave
+        autoButton.state = Editor.autoSave ? .on : .off
+        autoButton.contentTintColor = Editor.autoSave ? Palette.accent : nil
+        autoButton.toolTip = Editor.autoSave
+            ? "Sauvegarde auto activée : chaque changement est enregistré tout de suite. Clique pour passer en manuel."
+            : "Sauvegarde auto désactivée : enregistre avec ⌘S. Clique pour la réactiver."
+        saveButton.image = NSImage(systemSymbolName: unsaved ? "square.and.arrow.down.fill" : "square.and.arrow.down",
+                                   accessibilityDescription: "Enregistrer")
+        saveButton.contentTintColor = unsaved ? Palette.accent : nil
+        saveButton.toolTip = unsaved ? "Enregistrer le projet (⌘S) : modifications non enregistrées" : "Enregistrer le projet (⌘S) : tout est enregistré"
+        root.window?.isDocumentEdited = unsaved
     }
 
     static let projectID = NSToolbarItem.Identifier("projet")
@@ -785,7 +836,7 @@ final class MainController: NSObject, NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [MainController.homeID, MainController.sidebarID, .flexibleSpace, MainController.toolsID, .flexibleSpace, MainController.fitID, MainController.modeID, MainController.claudeID]
+        [MainController.saveID, MainController.homeID, MainController.sidebarID, .flexibleSpace, MainController.toolsID, .flexibleSpace, MainController.fitID, MainController.modeID, MainController.claudeID]
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         toolbarDefaultItemIdentifiers(toolbar)
@@ -797,6 +848,7 @@ final class MainController: NSObject, NSToolbarDelegate {
         case MainController.claudeID: item.view = claudeButton; item.label = "Claude"
         case MainController.sidebarID: item.view = sidebarButton; item.label = "Plans"
         case MainController.homeID: item.view = homeButton; item.label = "Accueil"
+        case MainController.saveID: item.view = saveGroup; item.label = "Enregistrer"
         case MainController.planID: item.view = planPicker; item.label = "Plan"
         case MainController.projectID: item.view = projectPicker; item.label = "Projet"
         case MainController.fitID: item.view = fitButton; item.label = "Recentrer"
@@ -808,7 +860,9 @@ final class MainController: NSObject, NSToolbarDelegate {
 
     /// Cache les commandes de la barre du haut pendant l'intro (tout reste noir).
     func setChromeVisible(_ visible: Bool) {
-        for v in [toolPicker, fitButton, modePicker, claudeButton, sidebarButton, homeButton] as [NSView] { v.isHidden = !visible }
+        chromeVisible = visible
+        for v in [sidebarButton, homeButton] as [NSView] { v.isHidden = !visible }
+        refreshVisibility()
         root.window?.backgroundColor = visible ? Palette.panel : .black
     }
 
@@ -818,15 +872,17 @@ final class MainController: NSObject, NSToolbarDelegate {
         canvas.isHidden = onHome || showing3D
         scnView.isHidden = onHome || !showing3D
         bar3D.isHidden = scnView.isHidden
-        toolPicker.isEnabled = !onHome && !showing3D
-        modePicker.isEnabled = !onHome
-        fitButton.isEnabled = !onHome
+        toolPicker.isEnabled = !showing3D
+        // À l'accueil, les outils de travail sont cachés (pas seulement grisés).
+        let hideTools = onHome || !chromeVisible
+        for v in [toolPicker, fitButton, modePicker, claudeButton, saveGroup] as [NSView] { v.isHidden = hideTools }
+        refreshSaveState()
     }
 
     /// Revient à l'écran d'accueil (projets récents).
     func showHome() {
         if showing3D { set3D(false) }
-        editor.saveNow()
+        guard editor.resolveUnsaved() else { return }
         home.reload()
         showingHome = true
         updateRightPanel(); refreshVisibility()
@@ -953,6 +1009,9 @@ final class MainController: NSObject, NSToolbarDelegate {
         if !on && scnView.walking { scnView.stopWalk(); bar3D.setWalking(false) }
         showing3D = on
         modePicker.selectedSegment = on ? 1 : 0
+        // En entrant dans la 3D depuis le plan : heure par défaut (les réglages de la 3D ne vivent que dans la 3D).
+        if on && !showing3DBefore { View3D.hour = View3D.defaultHour; bar3D.syncHour() }
+        showing3DBefore = on
         if on { scnView.scene = nil; rebuild3D() }
         updateRightPanel()
         refreshVisibility()
@@ -966,7 +1025,7 @@ final class MainController: NSObject, NSToolbarDelegate {
 
 // MARK: - Application
 
-final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
+final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
     var window: NSWindow!
     var main: MainController!
 
@@ -989,8 +1048,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false
         toolbar.showsBaselineSeparator = false
+        // Les outils de dessin sont centrés sur la fenêtre (et non entre les groupes de gauche et de droite).
+        toolbar.centeredItemIdentifiers = [MainController.toolsID]
         window.toolbar = toolbar
         window.toolbarStyle = .unified
+        window.delegate = self
         window.isMovableByWindowBackground = true
         window.contentView = main.root
         window.center()
@@ -1181,6 +1243,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             print("SMOKE 3D clic droit au centre : " + (menu?.items.map(\.title).joined(separator: " | ") ?? "rien"))
             if let item = menu?.items.first(where: { $0.title.hasPrefix("Ajouter") && $0.submenu == nil }) as? BlockMenuItem { item.fire() }
         }
+        step("3D couleurs (images de test)") {
+            // Rend la 3D à 15 h et à 21 h avec un parquet foncé : images gardées par le test pour vérifier les couleurs.
+            ed.edit { $0.floor = "parquet-fonce" }
+            for h in [15.0, 21.0] {
+                let scene = Scene3D.build(ed.plan!, hour: h)
+                let r = SCNRenderer(device: nil, options: nil)
+                r.scene = scene
+                r.pointOfView = scene.rootNode.childNode(withName: "camera", recursively: false)
+                let img = r.snapshot(atTime: 0, with: CGSize(width: 900, height: 600), antialiasingMode: .multisampling4X)
+                if let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) {
+                    let url = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("volum-3d-\(Int(h))h.png")
+                    try? png.write(to: url)
+                    var sum = 0.0, white = 0
+                    let n = 40
+                    for i in 0..<n { for j in 0..<n {
+                        guard let c = rep.colorAt(x: i * rep.pixelsWide / n, y: j * rep.pixelsHigh / n)?.usingColorSpace(.deviceRGB) else { continue }
+                        let l = Double(c.redComponent + c.greenComponent + c.blueComponent) / 3
+                        sum += l; if l > 0.97 { white += 1 }
+                    } }
+                    print("SMOKE 3D \(Int(h)) h : luminosité moyenne \(Int(sum / Double(n * n) * 100)) %, pixels blancs \(white * 100 / (n * n)) %")
+                }
+            }
+        }
         step("3D le soir") { View3D.hour = 21.5; self.main.rebuild3D() }
         step("3D la nuit") { View3D.hour = 22; self.main.rebuild3D() }
         step("3D le matin") { View3D.hour = 8; self.main.rebuild3D(); View3D.hour = 15 }
@@ -1258,6 +1343,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             print("SMOKE connexion locale : port \(VolumBridge.shared.port), \(r.prefix(40))")
             guard r.hasPrefix("Plan") else { print("SMOKE ÉCHEC connexion locale"); exit(22) }
         }
+        step("ce que Claude a changé (liste + surlignage)") {
+            guard let before = ed.plan, let m = Catalog.models.first, let w = before.walls.first else { return }
+            ed.addFurniture(m)
+            ed.edit { p in if let k = p.walls.firstIndex(where: { $0.id == w.id }) { p.walls[k].color = "beige" } }
+            let d = PlanDiff.describe(before, ed.plan!)
+            print("SMOKE changements :\n" + PlanDiff.text(d.lines))
+            guard d.lines.count >= 2, d.changed.count >= 2 else { print("SMOKE ÉCHEC liste des changements"); exit(27) }
+            self.main.claudePanel.report("Claude", from: before)
+            self.main.canvas.display()
+            ed.undo(); ed.undo()
+            // journal : un changement de l'utilisateur puis un de Volum
+            let n0 = ed.project.journal?.count ?? 0
+            ed.flushJournal()
+            ed.addFurniture(m)
+            ed.acting(as: Editor.volumAuthor) { ed.edit { p in if let k = p.walls.firstIndex(where: { $0.id == w.id }) { p.walls[k].color = "beige" } } }
+            let j = ed.project.journal ?? []
+            print("SMOKE journal : " + j.suffix(2).map { "\($0.author) : \($0.changes.joined(separator: ", "))" }.joined(separator: " | "))
+            guard j.count == n0 + 2, j.last?.author == Editor.volumAuthor, j[j.count - 2].author == Editor.userAuthor else { print("SMOKE ÉCHEC journal"); exit(28) }
+            JournalWindow.shared.show(); JournalWindow.shared.window?.close()
+            ed.undo(); ed.undo()
+        }
+        step("sauvegarde manuelle + auto") {
+            Editor.autoSave = false
+            if let w = ed.plan?.walls.first { ed.setWallLength(w.id, 420) }
+            guard ed.unsaved, self.main.saveButton.contentTintColor != nil else { print("SMOKE ÉCHEC sauvegarde : pas marqué non enregistré"); exit(25) }
+            self.main.saveProject()
+            guard !ed.unsaved else { print("SMOKE ÉCHEC sauvegarde : ⌘S"); exit(25) }
+            if let w = ed.plan?.walls.first { ed.setWallLength(w.id, 430) }
+            Editor.autoSave = true
+            guard !ed.unsaved else { print("SMOKE ÉCHEC sauvegarde : auto"); exit(25) }
+            print("SMOKE sauvegarde : manuelle + auto OK")
+        }
+        step("accueil : outils cachés") {
+            self.main.showHome()
+            guard self.main.toolPicker.isHidden, self.main.saveGroup.isHidden else { print("SMOKE ÉCHEC accueil : outils visibles"); exit(26) }
+            self.main.showingHome = false
+            guard !self.main.toolPicker.isHidden else { print("SMOKE ÉCHEC outils cachés hors accueil"); exit(26) }
+        }
         step("plan 1") { ed.currentIndex = 1 }
         step("plan 2") { ed.currentIndex = 2 }
         step("dupliquer/tourner") { ed.selection = ed.plan?.furniture.first.map { .furniture($0.id) }; ed.duplicateSelection(); ed.rotateSelection() }
@@ -1288,7 +1411,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
-    func applicationWillTerminate(_ notification: Notification) { Editor.shared.saveNow() }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        Editor.shared.resolveUnsaved() ? .terminateNow : .terminateCancel
+    }
+    func applicationWillTerminate(_ notification: Notification) { if Editor.autoSave { Editor.shared.saveNow() } }
 
     @objc func checkForUpdatesManually() { MarcUpdater.check(userInitiated: true) }
     @objc func undo(_ sender: Any?) { Editor.shared.undo() }
@@ -1299,6 +1425,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func toggleClaudeMenu() { main.toggleClaude() }
     @objc func toggleSidebarMenu() { main.toggleSidebar() }
     @objc func newProjectMenu() { main.newProjectDialog() }
+    @objc func saveProjectMenu() { main.saveProject() }
+    @objc func journalMenu() { Editor.shared.flushJournal(); JournalWindow.shared.show() }
+    @objc func toggleAutoSaveMenu() { Editor.autoSave.toggle() }
+    func windowShouldClose(_ sender: NSWindow) -> Bool { Editor.shared.resolveUnsaved() }
     @objc func showHomeMenu() { main.showHome() }
     @objc func renameProjectMenu() { main.renameProjectDialog() }
     @objc func revealProject() { NSWorkspace.shared.activateFileViewerSelecting([Store.currentDir]) }
@@ -1334,6 +1464,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Reprendre les vraies couleurs (scan ou photos)…", action: Editor.shared.plan == nil ? nil : #selector(realColorsMenu), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Brancher Volum à l'app Claude…", action: #selector(connectClaudeMenu), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Journal des modifications…", action: #selector(journalMenu), keyEquivalent: "j"))
         if let plan = Editor.shared.plan {
             let vm = NSMenuItem(title: "Versions du plan", action: nil, keyEquivalent: "")
             let sub = NSMenu()
@@ -1412,7 +1543,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
     }
     func editorSaveAndMove(to dest: URL) {
-        Editor.shared.saveNow()
+        guard Editor.shared.resolveUnsaved() else { return }
         Store.moveProjectsRoot(to: dest)
         Editor.shared.openProject(Store.currentDir)
         main.home.reload()
@@ -1531,7 +1662,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
     @objc func straightenMenu() {
         var n = 0
-        Editor.shared.edit { n = $0.straighten() }
+        Editor.shared.acting(as: Editor.volumAuthor) { Editor.shared.edit { n = $0.straighten() } }
         MarcUpdater.showAlert(n == 0 ? "Le plan est déjà à l'équerre" : "\(n) mur\(n > 1 ? "s" : "") redressé\(n > 1 ? "s" : "")",
                               n == 0 ? "Les murs presque droits (à 7° près) sont déjà bien droits." : "Les angles presque droits sont maintenant de vrais 90°, les coins restent accrochés. ⌘Z pour annuler.")
     }
@@ -1556,7 +1687,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         a.addButton(withTitle: "OK")
         if todo > 0 && a.runModal() == .alertFirstButtonReturn {
             var n = 0
-            Editor.shared.edit { n = Norms.complete(&$0) }
+            Editor.shared.acting(as: Editor.volumAuthor) { Editor.shared.edit { n = Norms.complete(&$0) } }
             let left = Norms.check(Editor.shared.plan ?? plan).filter { $0.level > 0 }
             MarcUpdater.showAlert("\(n) élément\(n > 1 ? "s" : "") ajouté\(n > 1 ? "s" : "")",
                                   left.isEmpty ? "Le plan respecte maintenant les minimums. Tu peux déplacer chaque prise ou interrupteur à ta guise (⌘Z pour annuler)."
@@ -1566,6 +1697,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(toggleDims(_:)) { item.state = main.canvas.showDims ? .on : .off }
         if item.action == #selector(toggleNorms(_:)) { item.state = main.canvas.showNorms ? .on : .off }
+        if item.action == #selector(toggleAutoSaveMenu) { item.state = Editor.autoSave ? .on : .off }
         return true
     }
     @objc func zoomIn() { main.canvas.zoom(by: 1.25) }
@@ -1663,6 +1795,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         let homeItem = fileMenu.addItem(withTitle: "Accueil (projets récents)", action: #selector(showHomeMenu), keyEquivalent: "h")
         homeItem.keyEquivalentModifierMask = [.command, .shift]
         fileMenu.addItem(.separator())
+        fileMenu.addItem(withTitle: "Enregistrer", action: #selector(saveProjectMenu), keyEquivalent: "s")
+        fileMenu.addItem(withTitle: "Sauvegarde automatique", action: #selector(toggleAutoSaveMenu), keyEquivalent: "")
         let sv = fileMenu.addItem(withTitle: "Enregistrer le projet en fichier .volum…", action: #selector(saveVolumFile), keyEquivalent: "s")
         sv.keyEquivalentModifierMask = [.command, .shift]
         fileMenu.addItem(withTitle: "Ouvrir un fichier .volum…", action: #selector(openVolumFile), keyEquivalent: "")
