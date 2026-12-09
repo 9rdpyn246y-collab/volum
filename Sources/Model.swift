@@ -180,6 +180,8 @@ struct Plan: Codable, Equatable {
     /// Toit posé sur ce plan : "plat", "deux-pans" ou "quatre-pans" (nil = pas de toit). Pente en degrés.
     var roof: String?
     var roofPitch: Double?
+    /// Fond de plan DXF importé (traits gris à décalquer) : [x1, y1, x2, y2] en cm.
+    var underlay: [[Double]]?
 
     init(name: String, type: PlanType) {
         self.name = name
@@ -187,7 +189,7 @@ struct Plan: Codable, Equatable {
         self.floor = type == .exterieur ? "pelouse" : "parquet-clair"
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor, photos, rooms, versionName, versions, circuits, level, roof, roofPitch }
+    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor, photos, rooms, versionName, versions, circuits, level, roof, roofPitch, underlay }
 
     // Les anciens fichiers (v1.0) n'ont pas les nouveaux champs : on met des valeurs par défaut.
     init(from decoder: Decoder) throws {
@@ -208,6 +210,7 @@ struct Plan: Codable, Equatable {
         level = try c.decodeIfPresent(Int.self, forKey: .level)
         roof = try c.decodeIfPresent(String.self, forKey: .roof)
         roofPitch = try c.decodeIfPresent(Double.self, forKey: .roofPitch)
+        underlay = try c.decodeIfPresent([[Double]].self, forKey: .underlay)
     }
 
     // MARK: versions (avant / après travaux…)

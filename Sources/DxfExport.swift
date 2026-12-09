@@ -1,0 +1,367 @@
+// DxfExport — le plan en DXF (même dessin que le site, web/js/dxf.js) et la maquette 3D en OBJ / USDZ / STL.
+// DXF « R12 » en texte, en Windows-1252 : s'ouvre dans AutoCAD, DraftSight, LibreCAD, SketchUp, ArchiCAD, Revit…
+// Unité du DXF : le centimètre (comme dans Volum). L'axe y est retourné (dans un DXF, y monte).
+import Cocoa
+import SceneKit
+import ModelIO
+import SceneKit.ModelIO
+import UniformTypeIdentifiers
+
+enum DxfExport {
+    /// Calques : nom + couleur AutoCAD (1 rouge, 3 vert, 4 cyan, 5 bleu, 6 magenta, 7 noir/blanc, 8 gris).
+    static let layers: [(String, Int)] = [("MURS", 7), ("PORTES", 1), ("FENETRES", 4), ("MOBILIER", 8), ("ELECTRICITE", 6), ("COTES", 5), ("PIECES", 3)]
+
+    private final class Writer {
+        var out: [String] = []
+        func pair(_ code: Int, _ v: Any) { out.append(String(code)); out.append("\(v)") }
+        func f(_ n: Double) -> String {
+            let v = (n * 1000).rounded() / 1000
+            if v == v.rounded(), abs(v) < 1e12 { return String(Int(v)) }
+            return String(v)
+        }
+        func line(_ layer: String, _ a: Pt, _ b: Pt) {
+            guard a.dist(b) >= 0.01 else { return }
+            pair(0, "LINE"); pair(8, layer)
+            pair(10, f(a.x)); pair(20, f(-a.y)); pair(30, 0)
+            pair(11, f(b.x)); pair(21, f(-b.y)); pair(31, 0)
+        }
+        func poly(_ layer: String, _ p: [Pt]) { for k in p.indices { line(layer, p[k], p[(k + 1) % p.count]) } }
+        func circle(_ layer: String, _ c: Pt, _ r: Double) {
+            pair(0, "CIRCLE"); pair(8, layer); pair(10, f(c.x)); pair(20, f(-c.y)); pair(30, 0); pair(40, f(r))
+        }
+        /// Angles en degrés dans le repère du plan (y vers le bas), a0 < a1.
+        func arc(_ layer: String, _ c: Pt, _ r: Double, _ a0: Double, _ a1: Double) {
+            pair(0, "ARC"); pair(8, layer); pair(10, f(c.x)); pair(20, f(-c.y)); pair(30, 0); pair(40, f(r))
+            pair(50, f(-a1)); pair(51, f(-a0))
+        }
+        func text(_ layer: String, _ p: Pt, _ h: Double, _ s: String, angle: Double = 0) {
+            pair(0, "TEXT"); pair(8, layer)
+            pair(10, f(p.x)); pair(20, f(-p.y)); pair(30, 0); pair(40, f(h))
+            pair(1, s.replacingOccurrences(of: "\n", with: " "))
+            if angle != 0 { pair(50, f(angle)) }
+            pair(72, 1); pair(73, 2); pair(11, f(p.x)); pair(21, f(-p.y)); pair(31, 0)
+        }
+    }
+
+    static func deg(_ v: Pt) -> Double { atan2(v.y, v.x) * 180 / .pi }
+    static func cmText(_ cm: Double) -> String {
+        let v = (cm * 10).rounded() / 10
+        return (v == v.rounded() ? String(Int(v)) : String(format: "%.1f", v).replacingOccurrences(of: ".", with: ",")) + " cm"
+    }
+
+    /// Le texte du fichier DXF de ce plan.
+    static func text(_ plan: Plan) -> String {
+        let w = Writer()
+        w.pair(0, "SECTION"); w.pair(2, "HEADER")
+        w.pair(9, "$ACADVER"); w.pair(1, "AC1009")
+        w.pair(9, "$DWGCODEPAGE"); w.pair(3, "ANSI_1252")
+        w.pair(9, "$INSUNITS"); w.pair(70, 5)
+        w.pair(0, "ENDSEC")
+        w.pair(0, "SECTION"); w.pair(2, "TABLES")
+        w.pair(0, "TABLE"); w.pair(2, "LAYER"); w.pair(70, layers.count)
+        for (name, color) in layers { w.pair(0, "LAYER"); w.pair(2, name); w.pair(70, 0); w.pair(62, color); w.pair(6, "CONTINUOUS") }
+        w.pair(0, "ENDTAB"); w.pair(0, "ENDSEC")
+        w.pair(0, "SECTION"); w.pair(2, "ENTITIES")
+
+        // murs : les deux faces, coupées aux portes et fenêtres
+        for wall in plan.walls {
+            let L = wall.length; guard L >= 0.5 else { continue }
+            let n = wall.normal * (wall.thickness / 2)
+            let gaps = plan.items.filter { $0.wallID == wall.id && $0.kind.isOpening }
+                .map { (max($0.t - $0.width / 2, 0), min($0.t + $0.width / 2, L)) }.sorted { $0.0 < $1.0 }
+            var t = 0.0
+            var segs: [(Double, Double)] = []
+            for (g0, g1) in gaps { if g0 > t { segs.append((t, g0)) }; t = max(t, g1) }
+            if t < L { segs.append((t, L)) }
+            // un bout relié à un autre mur : la face intérieure de l'angle s'arrête sur l'autre mur, l'extérieure va jusqu'au coin
+            func joined(_ p: Pt) -> Wall? { plan.walls.first { $0.id != wall.id && ($0.a.dist(p) < 2 || $0.b.dist(p) < 2) } }
+            let ja = joined(wall.a), jb = joined(wall.b)
+            func away(_ o: Wall, _ p: Pt) -> Pt { let q = o.a.dist(p) < 2 ? o.b : o.a; let l = max(q.dist(p), 0.001); return (q - p) * (1 / l) }
+            func ext(_ t: Double, _ k: Double) -> Double {
+                var end: (Wall, Pt, Double)?
+                if t <= 0, let o = ja { end = (o, wall.a, -1) } else if t >= L, let o = jb { end = (o, wall.b, 1) }
+                guard let e = end else { return t }
+                let (o, p, sgn) = e
+                let d = away(o, p)
+                let dot = (wall.normal.x * k * d.x + wall.normal.y * k * d.y)
+                return t + sgn * (dot > 0.2 ? -1 : dot < -0.2 ? 1 : 0) * o.thickness / 2
+            }
+            for (s0, s1) in segs { for k in [1.0, -1.0] { w.line("MURS", wall.point(at: ext(s0, k)) + n * k, wall.point(at: ext(s1, k)) + n * k) } }
+            var caps = gaps.flatMap { [$0.0, $0.1] }.filter { $0 > 0.01 && $0 < L - 0.01 }
+            if ja == nil { caps.append(0) }
+            if jb == nil { caps.append(L) }
+            for c in caps { w.line("MURS", wall.point(at: c) + n, wall.point(at: c) - n) }
+
+            // cote de longueur, à l'extérieur du mur
+            let off = wall.normal * (wall.thickness / 2 + 30)
+            let a = wall.a + off, b = wall.b + off
+            w.line("COTES", a, b)
+            let tick = (wall.dir + wall.normal) * 5
+            for p in [a, b] { w.line("COTES", p + tick, p - tick) }
+            var ang = -deg(wall.dir); if ang > 90 { ang -= 180 }; if ang <= -90 { ang += 180 }
+            w.text("COTES", (a + b) * 0.5 + wall.normal * 12, 12, cmText(L), angle: ang)
+        }
+
+        // portes et fenêtres
+        for i in plan.items where i.kind.isOpening {
+            guard let wall = plan.wall(i.wallID) else { continue }
+            let L = wall.length, t0 = max(i.t - i.width / 2, 0), t1 = min(i.t + i.width / 2, L)
+            let n = wall.normal * (wall.thickness / 2)
+            if i.kind == .window {
+                for k in [-0.6, 0, 0.6] { w.line("FENETRES", wall.point(at: t0) + n * k, wall.point(at: t1) + n * k) }
+            } else {
+                let side = i.side == 0 ? 1 : i.side, r = t1 - t0
+                let hinge = wall.point(at: t0) + n * side
+                w.line("PORTES", hinge, hinge + wall.normal * (side * r))
+                let a0 = deg(wall.dir), a1 = deg(wall.normal * side)
+                var d = a1 - a0; while d > 180 { d -= 360 }; while d < -180 { d += 360 }
+                if d > 0 { w.arc("PORTES", hinge, r, a0, a0 + d) } else { w.arc("PORTES", hinge, r, a0 + d, a0) }
+            }
+        }
+
+        // prises, interrupteurs, lampes
+        for i in plan.items where !i.kind.isOpening {
+            if i.kind == .lamp {
+                let r = i.isSpot ? 5.0 : 12.0
+                w.circle("ELECTRICITE", i.pos, r)
+                if !i.isSpot {
+                    let k = r * 0.7
+                    w.line("ELECTRICITE", i.pos + Pt(x: -k, y: -k), i.pos + Pt(x: k, y: k))
+                    w.line("ELECTRICITE", i.pos + Pt(x: -k, y: k), i.pos + Pt(x: k, y: -k))
+                }
+                continue
+            }
+            guard let wall = plan.wall(i.wallID) else { continue }
+            let nn = wall.normal * (i.side == 0 ? 1 : i.side)
+            let base = wall.point(at: i.t) + nn * (wall.thickness / 2)
+            let c = base + nn * 12
+            w.line("ELECTRICITE", base, c)
+            if i.kind == .outlet {
+                let a = deg(nn)
+                w.arc("ELECTRICITE", c + nn * 8, 8, a - 90, a + 90)
+            } else {
+                w.circle("ELECTRICITE", c, 5)
+                w.line("ELECTRICITE", c, c + Pt(x: nn.x * 10 - nn.y * 10, y: nn.y * 10 + nn.x * 10))
+            }
+        }
+
+        // meubles
+        for f in plan.furniture {
+            w.poly("MOBILIER", f.corners)
+            var ang = -f.rotation
+            ang = (ang.truncatingRemainder(dividingBy: 180) + 270).truncatingRemainder(dividingBy: 180) - 90
+            w.text("MOBILIER", f.pos, max(6, min(12, min(f.width, f.depth) / 6)), f.name, angle: ang)
+        }
+
+        // pièces : nom + surface
+        let rooms = Rooms.find(in: plan)
+        for r in rooms {
+            let u = Norms.usage(of: r, in: plan, roomCount: rooms.count).0
+            w.text("PIECES", r.center, 16, u.short)
+            w.text("PIECES", r.center + Pt(x: 0, y: 22), 11, String(format: "%.2f", r.area).replacingOccurrences(of: ".", with: ",") + " m²")
+        }
+
+        w.pair(0, "ENDSEC"); w.pair(0, "EOF")
+        return w.out.joined(separator: "\r\n") + "\r\n"
+    }
+
+    static func data(_ plan: Plan) -> Data {
+        text(plan).data(using: .windowsCP1252, allowLossyConversion: true) ?? Data(text(plan).utf8)
+    }
+
+    static func safeName(_ s: String) -> String {
+        let bad = CharacterSet(charactersIn: "/\\:*?\"<>|")
+        return s.components(separatedBy: bad).joined(separator: "-")
+    }
+
+    /// Fichier → Exporter le plan en DXF…
+    static func exportPlan() {
+        guard let plan = Editor.shared.plan else { return }
+        let panel = NSSavePanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "dxf") ?? .data]
+        panel.nameFieldStringValue = safeName(plan.name) + ".dxf"
+        panel.message = "Le plan en DXF (centimètres), avec un calque par sorte d'élément : murs, portes, fenêtres, meubles, électricité, cotes, pièces."
+        guard panel.runModal() == .OK, let url = panel.url else { return }
+        do { try data(plan).write(to: url, options: .atomic) }
+        catch { MarcUpdater.showAlert("Export impossible", error.localizedDescription) }
+    }
+
+    // MARK: 3D
+
+    static let formats3D: [(ext: String, label: String)] = [
+        ("usdz", "USDZ (iPhone, iPad, Mac : réalité augmentée, Blender)"),
+        ("obj", "OBJ (tous les logiciels 3D)"),
+        ("stl", "STL (impression 3D)"),
+    ]
+
+    /// Écrit la maquette 3D du plan (en mètres) dans le format de l'extension du fichier.
+    static func write3D(_ plan: Plan, project: Project?, to url: URL) throws {
+        let scene = Scene3D.build(plan, walk: false, hour: View3D.defaultHour, building: true, project: project)
+        let ext = url.pathExtension.lowercased()
+        if ext == "usdz" {
+            guard scene.write(to: url, options: nil, delegate: nil, progressHandler: nil) else {
+                throw NSError(domain: "Volum", code: 1, userInfo: [NSLocalizedDescriptionKey: "Le fichier USDZ n'a pas pu être écrit."])
+            }
+            return
+        }
+        // OBJ / STL : on ne garde que les objets (pas de lumières ni de caméra)
+        let only = SCNScene()
+        for c in scene.rootNode.childNodes where c.light == nil && c.camera == nil { only.rootNode.addChildNode(c.clone()) }
+        let asset = MDLAsset(scnScene: only)
+        guard MDLAsset.canExportFileExtension(ext) else {
+            throw NSError(domain: "Volum", code: 2, userInfo: [NSLocalizedDescriptionKey: "Ce Mac ne sait pas écrire le format \(ext.uppercased())."])
+        }
+        try asset.export(to: url)
+    }
+
+    /// Fichier → Exporter la 3D…
+    static func export3D() {
+        guard let plan = Editor.shared.plan else { return }
+        let panel = NSSavePanel()
+        let pop = NSPopUpButton(frame: .zero, pullsDown: false)
+        for f in formats3D { pop.addItem(withTitle: f.label) }
+        let saved = UserDefaults.standard.integer(forKey: "VolumFormat3D")
+        if saved < formats3D.count { pop.selectItem(at: saved) }
+        let label = NSTextField(labelWithString: "Format :")
+        let row = NSStackView(views: [label, pop]); row.orientation = .horizontal; row.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
+        panel.accessoryView = row
+        func apply() {
+            let f = formats3D[max(pop.indexOfSelectedItem, 0)]
+            panel.allowedContentTypes = [UTType(filenameExtension: f.ext) ?? .data]
+            panel.nameFieldStringValue = safeName(plan.name) + "." + f.ext
+        }
+        apply()
+        let target = PopTarget(apply); pop.target = target; pop.action = #selector(PopTarget.fire)
+        panel.message = "La maquette 3D du plan (murs, sols, portes, fenêtres, meubles, étages), en mètres."
+        guard panel.runModal() == .OK, var url = panel.url else { return }
+        withExtendedLifetime(target) {}
+        UserDefaults.standard.set(pop.indexOfSelectedItem, forKey: "VolumFormat3D")
+        let ext = formats3D[max(pop.indexOfSelectedItem, 0)].ext
+        if url.pathExtension.lowercased() != ext { url = url.deletingPathExtension().appendingPathExtension(ext) }
+        do { try write3D(plan, project: Editor.shared.project, to: url) }
+        catch { MarcUpdater.showAlert("Export impossible", error.localizedDescription) }
+    }
+
+    private final class PopTarget: NSObject {
+        let fn: () -> Void
+        init(_ fn: @escaping () -> Void) { self.fn = fn }
+        @objc func fire() { fn() }
+    }
+
+    // MARK: import (fond de plan)
+
+    static let underlayMax = 30000
+
+    /// Lit les traits d'un DXF (LINE, LWPOLYLINE, POLYLINE, CIRCLE, ARC), en cm, y vers le bas, posés sur le plan.
+    /// Les blocs (INSERT) et les textes sont ignorés. Même règle que le site (web/js/dxf.js).
+    static func parse(_ text: String, plan: Plan?) -> (segs: [[Double]], unit: String) {
+        let lines = text.components(separatedBy: CharacterSet.newlines).filter { _ in true }
+        // \r\n donne des lignes vides : on les retire seulement si le fichier est en \r\n
+        let ls = text.contains("\r\n") ? text.components(separatedBy: "\r\n") : lines
+        var pairs: [(Int, String)] = []
+        var k = 0
+        while k + 1 < ls.count {
+            pairs.append((Int(ls[k].trimmingCharacters(in: .whitespaces)) ?? -1, ls[k + 1].trimmingCharacters(in: .whitespaces)))
+            k += 2
+        }
+        var raw: [[Double]] = []
+        func seg(_ a: (Double, Double), _ b: (Double, Double)) {
+            if raw.count < underlayMax, a != b { raw.append([a.0, a.1, b.0, b.1]) }
+        }
+        func chain(_ p: [(Double, Double)], _ closed: Bool) {
+            if p.count > 1 { for i in 0..<(p.count - 1) { seg(p[i], p[i + 1]) } }
+            if closed, p.count > 2 { seg(p[p.count - 1], p[0]) }
+        }
+        func arcPts(_ cx: Double, _ cy: Double, _ r: Double, _ a0: Double, _ a1In: Double) -> [(Double, Double)] {
+            var a1 = a1In; while a1 <= a0 { a1 += 360 }
+            let n = max(4, Int(((a1 - a0) / 10).rounded(.up)))
+            return (0...n).map { i in let a = (a0 + (a1 - a0) * Double(i) / Double(n)) * .pi / 180; return (cx + r * cos(a), cy + r * sin(a)) }
+        }
+        var section = "", insunits = 0
+        var poly: (pts: [(Double, Double)], closed: Bool)?
+        var i = 0
+        while i < pairs.count {
+            let (code, val) = pairs[i]
+            if code == 9, val == "$INSUNITS", i + 1 < pairs.count { insunits = Int(pairs[i + 1].1) ?? 0 }
+            guard code == 0 else { i += 1; continue }
+            if val == "SECTION" { section = i + 1 < pairs.count ? pairs[i + 1].1 : ""; i += 1; continue }
+            if val == "ENDSEC" { section = ""; i += 1; continue }
+            var e: [(Int, String)] = []
+            var j = i + 1
+            while j < pairs.count, pairs[j].0 != 0 { e.append(pairs[j]); j += 1 }
+            i = j
+            guard section == "ENTITIES" else { continue }
+            func num(_ c: Int) -> Double { e.first { $0.0 == c }.flatMap { Double($0.1) } ?? 0 }
+            let flag = Int(num(70))
+            switch val {
+            case "LINE": seg((num(10), num(20)), (num(11), num(21)))
+            case "CIRCLE": chain(arcPts(num(10), num(20), num(40), 0, 360), false)
+            case "ARC": chain(arcPts(num(10), num(20), num(40), num(50), num(51)), false)
+            case "LWPOLYLINE":
+                var pts: [(Double, Double)] = []; var x: Double?
+                for (c, v) in e { if c == 10 { x = Double(v) } else if c == 20, let xx = x { pts.append((xx, Double(v) ?? 0)); x = nil } }
+                chain(pts, flag & 1 == 1)
+            case "POLYLINE": poly = ([], flag & 1 == 1)
+            case "VERTEX": poly?.pts.append((num(10), num(20)))
+            case "SEQEND": if let p = poly { chain(p.pts, p.closed) }; poly = nil
+            default: break
+            }
+        }
+        guard !raw.isEmpty else { return ([], "") }
+        var lo = (Double.infinity, Double.infinity), hi = (-Double.infinity, -Double.infinity)
+        for q in raw { for (x, y) in [(q[0], q[1]), (q[2], q[3])] { lo = (min(lo.0, x), min(lo.1, y)); hi = (max(hi.0, x), max(hi.1, y)) } }
+        let size = max(hi.0 - lo.0, hi.1 - lo.1)
+        let units: [Int: (Double, String)] = [1: (2.54, "pouces"), 2: (30.48, "pieds"), 4: (0.1, "mm"), 5: (1, "cm"), 6: (100, "m")]
+        let (sc, unit) = units[insunits] ?? (size > 5000 ? (0.1, "mm (deviné)") : size < 100 ? (100, "m (deviné)") : (1, "cm (deviné)"))
+        var segs = raw.map { [$0[0] * sc, -$0[1] * sc, $0[2] * sc, -$0[3] * sc] }
+        let ulo = Pt(x: lo.0 * sc, y: -hi.1 * sc), uhi = Pt(x: hi.0 * sc, y: -lo.1 * sc)
+        var tmin = Pt(x: 0, y: 0), tmax = Pt(x: 0, y: 0)
+        if let p = plan, !p.walls.isEmpty {
+            let xs = p.walls.flatMap { [$0.a.x, $0.b.x] }, ys = p.walls.flatMap { [$0.a.y, $0.b.y] }
+            tmin = Pt(x: xs.min()!, y: ys.min()!); tmax = Pt(x: xs.max()!, y: ys.max()!)
+        }
+        let far = uhi.x < tmin.x - 1000 || ulo.x > tmax.x + 1000 || uhi.y < tmin.y - 1000 || ulo.y > tmax.y + 1000
+        if far { let dx = tmin.x - ulo.x, dy = tmin.y - ulo.y; segs = segs.map { [$0[0] + dx, $0[1] + dy, $0[2] + dx, $0[3] + dy] } }
+        segs = segs.map { $0.map { ($0 * 10).rounded() / 10 } }
+        return (segs, unit)
+    }
+
+    /// Fichier → Importer un DXF comme fond de plan…
+    static func importUnderlay() {
+        guard Editor.shared.plan != nil else { return }
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [UTType(filenameExtension: "dxf") ?? .data]
+        panel.message = "Choisis un plan DXF (AutoCAD…) : il sera posé en gris sous ton plan, pour redessiner les murs par-dessus."
+        guard panel.runModal() == .OK, let url = panel.url, let d = try? Data(contentsOf: url) else { return }
+        let txt = String(data: d, encoding: .utf8) ?? String(data: d, encoding: .windowsCP1252) ?? ""
+        let r = parse(txt, plan: Editor.shared.plan)
+        guard !r.segs.isEmpty else {
+            MarcUpdater.showAlert("Fond de plan", "Je n'ai trouvé aucun trait dans ce DXF (les blocs et les textes ne sont pas lus).")
+            return
+        }
+        Editor.shared.edit { $0.underlay = r.segs }
+        (NSApp.delegate as? AppDelegate)?.main?.canvas.fit()
+        MarcUpdater.showAlert("Fond de plan importé", "\(r.segs.count) traits, en \(r.unit). Ils sont en gris sous le plan : trace tes murs par-dessus. Fichier → « Retirer le fond de plan DXF » pour l'enlever.")
+    }
+
+    /// Test anti-plantage : le DXF du plan + les trois formats 3D dans un dossier temporaire.
+    static func selfTest(_ plan: Plan, project: Project?) -> String? {
+        let t = text(plan)
+        guard t.hasPrefix("0\r\nSECTION"), t.hasSuffix("EOF\r\n"), t.contains("\r\nMURS\r\n"), t.contains("LINE") else { return "DXF incomplet" }
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent("volum-export-\(UUID().uuidString)")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        var sizes: [String] = ["dxf \(data(plan).count) o"]
+        for f in formats3D {
+            let url = dir.appendingPathComponent("test." + f.ext)
+            do { try write3D(plan, project: project, to: url) } catch { return "\(f.ext) : \(error.localizedDescription)" }
+            let n = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
+            guard n > 200 else { return "\(f.ext) vide (\(n) o)" }
+            sizes.append("\(f.ext) \(n) o")
+        }
+        let back = parse(t, plan: plan)
+        guard back.segs.count > 20, back.unit == "cm" else { return "relecture du DXF : \(back.segs.count) traits, \(back.unit)" }
+        sizes.append("relu \(back.segs.count) traits")
+        print("SMOKE export : " + sizes.joined(separator: ", "))
+        return nil
+    }
+}

@@ -1,5 +1,11 @@
 # Journal des versions
 
+## v1.19 — 2026-12-09
+- Nouveau : exporter le plan en DXF (Mac : Fichier → « Exporter le plan en DXF » ; site : menu ⋯). Le fichier s'ouvre dans AutoCAD, DraftSight, LibreCAD, SketchUp, ArchiCAD, Revit. Il est en centimètres, avec un calque par sorte d'élément : murs (ouverts aux portes et fenêtres), portes avec leur ouverture, fenêtres, meubles avec leur nom, prises / interrupteurs / lampes, cotes des murs, nom et surface des pièces.
+- Nouveau : exporter la 3D (Fichier → « Exporter la 3D » ; site : menu ⋯), en mètres : USDZ (iPhone, iPad, Mac, réalité augmentée), OBJ (tous les logiciels 3D), STL (impression 3D), et GLB sur le site (Blender, SketchUp, Twinmotion). Tous les étages sont dedans.
+- Nouveau : importer un DXF comme fond de plan. Ses traits s'affichent en gris sous le plan pour redessiner les murs par-dessus. Les unités sont lues dans le fichier (mm, cm, m) ou devinées. « Retirer le fond de plan DXF » l'enlève.
+- Pas de DWG ni de FBX : ce sont des formats fermés d'Autodesk. AutoCAD ouvre le DXF et peut l'enregistrer en DWG ; Twinmotion et SketchUp lisent l'OBJ, le GLB ou l'USDZ.
+
 ## v1.18 — 2026-12-09
 - Nouveau : les étages (Mac et site).
   - Panneau de droite → « Étages et toit » : « Étage au-dessus » crée le niveau suivant avec les mêmes murs qui font le tour. « Sous-sol » fait pareil en dessous. Chaque plan peut aussi être rangé à la main dans un niveau (rez-de-chaussée, 1er étage, sous-sol…).

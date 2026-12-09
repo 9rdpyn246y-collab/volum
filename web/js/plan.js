@@ -56,7 +56,12 @@ export class PlanCanvas {
     const plan = editor.plan;
     if (!plan || !this.w || this.w < 120 || this.h < 120) return;
     this.fitted = true;
-    const b = bounds(plan) || { min: P(0, 0), max: P(400, 300) };
+    let b = bounds(plan);
+    if (!b && plan.underlay?.length) {
+      const xs = plan.underlay.flatMap((q) => [q[0], q[2]]), ys = plan.underlay.flatMap((q) => [q[1], q[3]]);
+      b = { min: P(Math.min(...xs), Math.min(...ys)), max: P(Math.max(...xs), Math.max(...ys)) };
+    }
+    b = b || { min: P(0, 0), max: P(400, 300) };
     const bw = Math.max(b.max.x - b.min.x, 200), bh = Math.max(b.max.y - b.min.y, 200);
     const mx = Math.min(160, this.w * 0.25), my = Math.min(160, this.h * 0.25);
     this.scale = Math.min((this.w - mx) / bw, (this.h - my) / bh, 4);
@@ -381,6 +386,12 @@ export class PlanCanvas {
   }
   /** Plan électrique : couleur du circuit autour de chaque élément, liens interrupteur → lampes, légende. */
   /** L'étage du dessous en gris clair, et ses escaliers en bleu. */
+  /** Fond de plan DXF importé : traits gris fins, à décalquer. */
+  drawUnderlay(segs) {
+    const g = this.g; g.save(); g.lineWidth = 1; g.strokeStyle = 'rgba(122,130,143,.55)'; g.beginPath();
+    for (const [x1, y1, x2, y2] of segs) { const a = this.toView({ x: x1, y: y1 }), b = this.toView({ x: x2, y: y2 }); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); }
+    g.stroke(); g.restore();
+  }
   drawLevelBelow(lb) {
     const g = this.g; g.save();
     g.setLineDash([4, 3]); g.lineWidth = 1;
@@ -480,6 +491,7 @@ export class PlanCanvas {
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.fillStyle = PAL.sheet; g.fillRect(0, 0, this.w, this.h);
     this.drawGrid();
+    if (plan.underlay?.length) this.drawUnderlay(plan.underlay);
 
     const rooms = findRooms(plan);
     const fl = Cat.floor(plan.floor);
