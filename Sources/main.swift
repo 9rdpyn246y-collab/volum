@@ -524,6 +524,10 @@ final class MainController: NSObject, NSToolbarDelegate {
         ])
 
         var lastPlanID = editor.plan?.id
+        editor.observers.append { [weak self] _ in
+            self?.undoButton.isEnabled = self?.editor.canUndo ?? false
+            self?.redoButton.isEnabled = self?.editor.canRedo ?? false
+        }
         editor.observers.append { [weak self] structure in
             guard let self = self else { return }
             if structure { self.rebuildPlanPicker() }
@@ -582,8 +586,20 @@ final class MainController: NSObject, NSToolbarDelegate {
         b.setButtonType(.pushOnPushOff)
         return b
     }()
+    lazy var undoButton: NSButton = {
+        let b = ActionButton("", symbol: "arrow.uturn.backward") { [weak self] in self?.editor.undo() }
+        b.bezelStyle = .texturedRounded
+        b.toolTip = "Annuler la dernière modification (⌘Z)"
+        return b
+    }()
+    lazy var redoButton: NSButton = {
+        let b = ActionButton("", symbol: "arrow.uturn.forward") { [weak self] in self?.editor.redo() }
+        b.bezelStyle = .texturedRounded
+        b.toolTip = "Rétablir (⇧⌘Z)"
+        return b
+    }()
     lazy var saveGroup: NSStackView = {
-        let st = NSStackView(views: [saveButton, autoButton])
+        let st = NSStackView(views: [saveButton, autoButton, undoButton, redoButton])
         st.orientation = .horizontal
         st.spacing = 6
         return st
@@ -597,6 +613,8 @@ final class MainController: NSObject, NSToolbarDelegate {
 
     /// Met à jour le bouton Enregistrer et le bouton Auto (point « non enregistré » compris).
     func refreshSaveState() {
+        undoButton.isEnabled = editor.canUndo
+        redoButton.isEnabled = editor.canRedo
         let unsaved = editor.unsaved && !Editor.autoSave
         autoButton.state = Editor.autoSave ? .on : .off
         autoButton.contentTintColor = Editor.autoSave ? Palette.accent : nil

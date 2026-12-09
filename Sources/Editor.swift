@@ -92,6 +92,8 @@ final class Editor {
 
     /// Appelé à chaque changement. `structure` = la liste des plans a changé.
     var observers: [(Bool) -> Void] = []
+    var canUndo: Bool { !undoStack.isEmpty }
+    var canRedo: Bool { !redoStack.isEmpty }
     private var undoStack: [Project] = []
     private var redoStack: [Project] = []
     private var saveScheduled = false
