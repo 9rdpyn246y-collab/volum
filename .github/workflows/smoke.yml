@@ -24,6 +24,12 @@ jobs:
           sleep 5
           for f in $(ls -t ~/Library/Logs/DiagnosticReports/Volum* 2>/dev/null | head -1); do echo "=== $f"; head -c 20000 "$f"; done
           grep -q "SMOKE OK" smoke.log
+      - name: Connecteur Claude (Volum --mcp)
+        run: |
+          printf '%s\n' '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"test","version":"1"}}}' '{"jsonrpc":"2.0","method":"notifications/initialized"}' '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            | "build/Volum.app/Contents/MacOS/Volum" --mcp > mcp.log
+          head -c 600 mcp.log; echo
+          grep -q '"protocolVersion"' mcp.log && grep -q 'lire_plan' mcp.log && grep -q 'couleurs_reelles' mcp.log
       - name: Garder le PDF de test
         if: always()
         uses: actions/upload-artifact@v4

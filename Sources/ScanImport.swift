@@ -16,6 +16,8 @@ enum ScanImport {
         var depth: Double
         var height: Double
         var bottom: Double
+        /// Vraie couleur relevée sur les photos du scan (#RRGGBB), si on l'a.
+        var color: String? = nil
     }
 
     static let structure = ["wall", "door", "window", "opening", "floor"]
@@ -116,7 +118,9 @@ enum ScanImport {
             guard a.dist(b) > 5 else { continue }
             let h = max(w.height, 100)
             heights.append(h)
-            plan.walls.append(Wall(a: a, b: b, thickness: max(min(w.depth, 30), type.defaultThickness), height: h))
+            var wall = Wall(a: a, b: b, thickness: max(min(w.depth, 30), type.defaultThickness), height: h)
+            wall.color = w.color
+            plan.walls.append(wall)
         }
         // Portes, fenêtres, ouvertures : sur le mur le plus proche.
         var counts: [String: Int] = [:]
@@ -140,6 +144,7 @@ enum ScanImport {
             var f = Furniture(from: m, at: o.center)
             f.width = max(o.length, 10); f.depth = max(o.depth, 10); f.height = max(o.height, 10)
             f.rotation = (atan2(o.b.y - o.a.y, o.b.x - o.a.x) * 180 / .pi).rounded()
+            if let c = o.color { f.color = c }
             plan.furniture.append(f)
         }
         // Une lampe au centre de chaque pièce trouvée.
@@ -168,35 +173,52 @@ enum ScanImport {
         if let t = UTType(filenameExtension: "usdc") { types.append(t) }
         open.allowedContentTypes = types
         guard open.runModal() == .OK, let url = open.url else { return }
-        let (plan, msg) = importFile(url)
-        guard let p = plan else { MarcUpdater.showAlert("Import du scan", msg); return }
-        onPlan(p)
+        // lire le scan et relever les couleurs prend quelques secondes : on montre une attente
+        let win = NSApp.mainWindow
+        let wait = WaitPanel(text: "Volum lit le scan et relève les vraies couleurs…", hint: "Quelques secondes.")
+        win?.beginSheet(wait)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+            let (plan, msg) = importFile(url)
+            win?.endSheet(wait)
+            guard let p = plan else { MarcUpdater.showAlert("Import du scan", msg); return }
+            onPlan(p)
+            showImported(p, msg)
+        }
+    }
+
+    static func showImported(_ p: Plan, _ msg: String) {
         let a = NSAlert()
         a.messageText = "Scan importé : « \(p.name) »"
+        let colored = p.walls.contains { $0.color != nil }
         let hasPhotos = !p.photos.isEmpty
-        a.informativeText = msg + "\n\nVérifie quelques cotes au mètre : le scan est en général juste à 1 ou 2 cm près.\n\n"
-            + (hasPhotos ? "Le modèle 3D du scan n'a pas de couleurs, mais les photos prises pendant le scan, oui : Claude peut y relever les vraies couleurs des murs, du sol et des meubles."
-                         : "Le scan ne garde pas les couleurs. Ajoute quelques photos de la pièce et Claude reprendra les vraies couleurs des murs, du sol et des meubles.")
-        a.addButton(withTitle: hasPhotos ? "Reprendre les vraies couleurs" : "Ajouter des photos pour les couleurs…")
-        a.addButton(withTitle: "Plus tard")
-        if a.runModal() == .alertFirstButtonReturn {
-            if hasPhotos { RealColors.runWithWait(in: NSApp.mainWindow, photos: p.photos.map { Store.photosDir.appendingPathComponent($0) }) }
-            else { RealColors.start(in: NSApp.mainWindow) }
+        a.informativeText = msg + "\n\nVérifie quelques cotes au mètre : le scan est en général juste à 1 ou 2 cm près."
+            + (colored ? "\n\nLes couleurs viennent des photos du scan. Pour les affiner, ou pour les matières, demande à Claude (menu Plan → Reprendre les vraies couleurs)."
+                       : "\n\nLe scan ne contient pas de photos exploitables pour les couleurs. Claude peut les relever sur des photos de la pièce.")
+        if !colored {
+            a.addButton(withTitle: "Reprendre les couleurs avec Claude")
+            a.addButton(withTitle: "Plus tard")
+            if a.runModal() == .alertFirstButtonReturn {
+                if APIKeyStore.key == nil { (NSApp.delegate as? AppDelegate)?.main.askColorsOnWeb() }
+                else if hasPhotos { RealColors.runWithWait(in: NSApp.mainWindow, photos: p.photos.map { Store.photosDir.appendingPathComponent($0) }) }
+                else { RealColors.startWithKey(in: NSApp.mainWindow) }
+            }
+        } else {
+            a.runModal()
         }
     }
 
     // MARK: le fichier room.json de RoomPlan (export « All Data » de 3D Scanner App : dossier roomplan/)
 
     /// Lit room.json (CapturedRoom d'Apple) : murs, portes, fenêtres, ouvertures et objets, avec leurs vraies dimensions.
-    static func roomJSONBoxes(_ data: Data) -> (boxes: [Box], sections: [String])? {
+    static func roomJSONBoxes(_ data: Data, colors: [String: String] = [:]) -> (boxes: [Box], sections: [String])? {
         guard let d = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any], let walls = d["walls"] as? [[String: Any]], !walls.isEmpty else { return nil }
         func num(_ v: Any?) -> Double { (v as? NSNumber)?.doubleValue ?? 0 }
-        struct Raw { var cat: String; var pos: SIMD3<Double>; var dir: SIMD2<Double>; var dims: [Double] }
+        struct Raw { var cat: String; var pos: SIMD3<Double>; var dir: SIMD2<Double>; var dims: [Double]; var color: String? }
         func raw(_ o: [String: Any], _ cat: String) -> Raw? {
             guard let t = (o["transform"] as? [Any])?.map(num), t.count == 16, let dm = (o["dimensions"] as? [Any])?.map(num), dm.count >= 2 else { return nil }
             let dir = SIMD2(t[0], t[2])
             let l = max((dir.x * dir.x + dir.y * dir.y).squareRoot(), 1e-6)
-            return Raw(cat: cat, pos: SIMD3(t[12], t[13], t[14]), dir: dir / l, dims: dm)
+            return Raw(cat: cat, pos: SIMD3(t[12], t[13], t[14]), dir: dir / l, dims: dm, color: (o["identifier"] as? String).flatMap { colors[$0] })
         }
         var raws: [Raw] = walls.compactMap { raw($0, "wall") }
         for (key, cat) in [("doors", "door"), ("windows", "window"), ("openings", "opening")] {
@@ -220,7 +242,7 @@ enum ScanImport {
             let a = rot(r.pos.x - r.dir.x * len / 2, r.pos.z - r.dir.y * len / 2)
             let b = rot(r.pos.x + r.dir.x * len / 2, r.pos.z + r.dir.y * len / 2)
             return Box(name: r.cat, category: r.cat, a: a, b: b, center: rot(r.pos.x, r.pos.z), length: len, depth: depth,
-                       height: h, bottom: r.pos.y - h / 2)
+                       height: h, bottom: r.pos.y - h / 2, color: r.color)
         }
         let sections = ((d["sections"] as? [[String: Any]]) ?? []).compactMap { $0["label"] as? String }
         return (boxes, sections)
@@ -231,10 +253,22 @@ enum ScanImport {
          "diningroom": "salle à manger", "diningRoom": "salle à manger", "unidentified": "pièce"][s] ?? s
     }
 
-    static func importRoomJSON(_ data: Data, name: String, type: PlanType) -> (Plan?, String)? {
-        guard let (b, sections) = roomJSONBoxes(data) else { return nil }
+    static func importRoomJSON(_ data: Data, name: String, type: PlanType, colors: [String: String] = [:]) -> (Plan?, String)? {
+        guard let (b, sections) = roomJSONBoxes(data, colors: colors) else { return nil }
         let t: PlanType = sections.count > 1 && type == .piece ? .maison : type
-        let (plan, msg) = build(b, name: name, type: t)
+        var (plan, msg) = build(b, name: name, type: t)
+        if var p = plan, !colors.isEmpty {
+            // le sol, et une couleur de murs par défaut (celle qui revient le plus) pour les murs ajoutés ensuite
+            if let f = colors["floor"] { p.floor = (p.floor.isEmpty ? Materials.floors[0].id : String(p.floor.split(separator: "#").first ?? "")) + f }
+            let wallCols = p.walls.compactMap(\.color)
+            if !wallCols.isEmpty {
+                let sorted = wallCols.sorted { (Materials.hex($0)?.brightnessComponent ?? 0) < (Materials.hex($1)?.brightnessComponent ?? 0) }
+                p.wallColor = sorted[sorted.count / 2]
+            }
+            let n = p.walls.filter { $0.color != nil }.count, m = p.furniture.filter { $0.color.hasPrefix("#") }.count
+            msg += " Vraies couleurs reprises des photos du scan : \(n) murs\(colors["floor"] != nil ? ", le sol" : "")\(m > 0 ? ", \(m) meubles" : "")."
+            plan = p
+        }
         let names = sections.map(sectionName)
         return (plan, (names.isEmpty ? "" : "Pièces du scan : " + names.joined(separator: ", ") + ". ") + msg)
     }
@@ -283,10 +317,18 @@ enum ScanImport {
         let ext = url.pathExtension.lowercased()
         if ext == "zip" || ext == "json" || url.hasDirectoryPath {
             let data: Data?
-            if ext == "zip" { data = roomJSON(inZip: url) }
-            else if url.hasDirectoryPath { data = (try? Data(contentsOf: url.appendingPathComponent("roomplan/room.json"))) ?? (try? Data(contentsOf: url.appendingPathComponent("room.json"))) }
+            var colors: [String: String] = [:]
+            if ext == "zip" {
+                data = roomJSON(inZip: url)
+                if let d = data { colors = ScanColors.colors(zip: url, room: d) }
+            } else if url.hasDirectoryPath, let d = (try? Data(contentsOf: url.appendingPathComponent("roomplan/room.json"))),
+                      let r = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any] {
+                data = d
+                colors = ScanColors.colors(folder: url, room: r)
+            }
+            else if url.hasDirectoryPath { data = (try? Data(contentsOf: url.appendingPathComponent("room.json"))) }
             else { data = try? Data(contentsOf: url) }
-            guard let d = data, let res = importRoomJSON(d, name: name, type: type) else {
+            guard let d = data, let res = importRoomJSON(d, name: name, type: type, colors: colors) else {
                 return (nil, "Je ne trouve pas le relevé RoomPlan (roomplan/room.json) dans ce fichier. Exporte « All Data » depuis 3D Scanner App, avec un scan fait en mode RoomPlan.")
             }
             // Les photos prises pendant le scan restent avec le plan : elles servent aux vraies couleurs et à Claude.

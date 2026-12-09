@@ -313,10 +313,10 @@ enum PhotoPlan {
 /// Petite fenêtre d'attente pendant que Claude travaille.
 final class WaitPanel: NSPanel {
     var cancelled = false
-    init(text: String) {
+    init(text: String, hint: String = "Ça prend en général 30 secondes à 2 minutes.") {
         super.init(contentRect: NSRect(x: 0, y: 0, width: 380, height: 120), styleMask: [.titled], backing: .buffered, defer: false)
         let spin = NSProgressIndicator(); spin.style = .spinning; spin.controlSize = .regular; spin.startAnimation(nil)
-        let label = NSTextField(wrappingLabelWithString: text + "\nÇa prend en général 30 secondes à 2 minutes.")
+        let label = NSTextField(wrappingLabelWithString: text + "\n" + hint)
         let cancel = NSButton(title: "Annuler", target: nil, action: nil)
         cancel.target = self; cancel.action = #selector(stop)
         let row = NSStackView(views: [spin, label]); row.spacing = 14; row.alignment = .centerY
