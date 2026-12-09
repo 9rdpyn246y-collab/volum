@@ -199,7 +199,11 @@ enum DxfExport {
         let scene = Scene3D.build(plan, walk: false, hour: View3D.defaultHour, building: true, project: project)
         let ext = url.pathExtension.lowercased()
         if ext == "usdz" {
-            guard scene.write(to: url, options: nil, delegate: nil, progressHandler: nil) else {
+            // les textures dessinées par Volum (sols…) font planter l'écriture USDZ : on les remplace par leur couleur moyenne
+            let clean = SCNScene()
+            for c in scene.rootNode.childNodes where c.light == nil && c.camera == nil { clean.rootNode.addChildNode(c.clone()) }
+            plainMaterials(clean.rootNode)
+            guard clean.write(to: url, options: nil, delegate: nil, progressHandler: nil) else {
                 throw NSError(domain: "Volum", code: 1, userInfo: [NSLocalizedDescriptionKey: "Le fichier USDZ n'a pas pu être écrit."])
             }
             return
@@ -212,6 +216,36 @@ enum DxfExport {
             throw NSError(domain: "Volum", code: 2, userInfo: [NSLocalizedDescriptionKey: "Ce Mac ne sait pas écrire le format \(ext.uppercased())."])
         }
         try asset.export(to: url)
+    }
+
+    /// Remplace les images des matières par leur couleur moyenne (copie des géométries : la scène d'origine ne change pas).
+    static func plainMaterials(_ node: SCNNode) {
+        node.light = nil
+        if let g = node.geometry?.copy() as? SCNGeometry {
+            g.materials = g.materials.map { m0 -> SCNMaterial in
+                let m = (m0.copy() as? SCNMaterial) ?? SCNMaterial()
+                if !(m.diffuse.contents is NSColor) { m.diffuse.contents = averageColor(m.diffuse.contents) }
+                for p in [m.normal, m.roughness, m.metalness, m.ambientOcclusion, m.emission, m.specular, m.transparent, m.displacement] where !(p.contents is NSColor) && !(p.contents is NSNumber) {
+                    p.contents = nil
+                }
+                return m
+            }
+            node.geometry = g
+        }
+        for c in node.childNodes { plainMaterials(c) }
+    }
+
+    static func averageColor(_ contents: Any?) -> NSColor {
+        var img: CGImage?
+        if let i = contents as? NSImage { img = i.cgImage(forProposedRect: nil, context: nil, hints: nil) }
+        guard let cg = img, let ctx = CGContext(data: nil, width: 1, height: 1, bitsPerComponent: 8, bytesPerRow: 4,
+                                                space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+            return NSColor(white: 0.85, alpha: 1)
+        }
+        ctx.interpolationQuality = .medium
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: 1, height: 1))
+        guard let d = ctx.data?.assumingMemoryBound(to: UInt8.self) else { return NSColor(white: 0.85, alpha: 1) }
+        return NSColor(srgbRed: CGFloat(d[0]) / 255, green: CGFloat(d[1]) / 255, blue: CGFloat(d[2]) / 255, alpha: 1)
     }
 
     /// Fichier → Exporter la 3D…
@@ -365,6 +399,7 @@ enum DxfExport {
         var sizes: [String] = ["dxf \(data(plan).count) o"]
         for f in formats3D {
             let url = dir.appendingPathComponent("test." + f.ext)
+            print("SMOKE export \(f.ext)…"); fflush(stdout)
             do { try write3D(plan, project: project, to: url) } catch { return "\(f.ext) : \(error.localizedDescription)" }
             let n = (try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int) ?? 0
             guard n > 200 else { return "\(f.ext) vide (\(n) o)" }
