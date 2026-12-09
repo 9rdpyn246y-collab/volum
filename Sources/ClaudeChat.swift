@@ -492,7 +492,7 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
         guard !d.lines.isEmpty else { return }
         append("Ce que \(who) a changé", PlanDiff.text(d.lines))
         undoButton.isHidden = false
-        (NSApp.delegate as? AppDelegate)?.main.canvas.flash(d.changed)
+        (NSApp.delegate as? AppDelegate)?.main.canvas.highlightIDs(d.changed)
     }
 
     private func append(_ who: String, _ text: String) {

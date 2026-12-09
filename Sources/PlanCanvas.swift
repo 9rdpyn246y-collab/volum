@@ -36,7 +36,7 @@ final class PlanCanvas: NSView {
     /// Éléments que l'IA vient d'ajouter ou de modifier : entourés en bleu quelques secondes.
     var highlight = Set<UUID>()
     private var highlightToken = 0
-    func flash(_ ids: Set<UUID>) {
+    func highlightIDs(_ ids: Set<UUID>) {
         highlight = ids
         highlightToken += 1
         let token = highlightToken

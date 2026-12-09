@@ -17,6 +17,7 @@ Chaque version arrive par la mise à jour automatique.
 Ce qui manque face à AutoCAD, SketchUp, ArchiCAD et Twinmotion, dans l'ordre conseillé (le plus utile d'abord) :
 - [ ] v1.19 — Échanger avec leurs logiciels (1/2) : export DXF/DWG du plan 2D (AutoCAD), export 3D FBX / OBJ / USDZ (Twinmotion, SketchUp), import DXF.
 - [ ] v1.20 — Impression à l'échelle (1/50, 1/100) avec cartouche (projet, client, date, indice).
+  - Demandé par Marc le 2026-12-09 : export PDF « dossier pro » façon plans électriques : page de garde (infos du projet à remplir : client, adresse, auteur, date, indice), nomenclature / légende des symboles (prises, interrupteurs, lampes, spots…), cartouche sur chaque page. À faire après les demandes en cours, selon les priorités.
 - [ ] v1.21 — Échanger avec leurs logiciels (2/2) : import / export IFC (BIM, ArchiCAD).
 - [ ] v1.22 — Plans de pro : calques, hachures, cotes en chaîne, niveaux, coupes et façades générées.
 - [ ] v1.23 — Bâtiment complet : dalles, poteaux, poutres, murs en couches (isolant, placo) — avec les étages et le toit (v1.18).

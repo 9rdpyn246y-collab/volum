@@ -1,6 +1,7 @@
 // Editor — l'état de l'app : projet ouvert, plan courant, outil, sélection, annuler/rétablir, sauvegarde.
 import { makePlan, normalizePlan, addRectangle, uid } from './model.js';
 import { embedded, install } from './library.js';
+import { describe, USER } from './journal.js';
 
 const KEY_INDEX = 'volum.projects';
 const keyOf = (id) => 'volum.project.' + id;
@@ -43,12 +44,12 @@ export function importProject(json, fallbackName) {
   const src = json.format === 'volum-projet' ? json.project || {} : json;
   const plans = (src.plans || (src.walls ? [src] : [])).map(normalizePlan);
   if (!plans.length) throw new Error('Aucun plan dans ce fichier.');
-  return { id: uid(), name: json.name || fallbackName || 'Projet importé', plans, updated: Date.now() };
+  return { id: uid(), name: json.name || fallbackName || 'Projet importé', plans, journal: Array.isArray(src.journal) ? src.journal : [], updated: Date.now() };
 }
 
 /** Fichier .volum, le même format que l'app Mac (Fichier → Ouvrir sur le Mac). */
 export function exportProject(p) {
-  return JSON.stringify({ format: 'volum-projet', version: 1, name: p.name, project: { plans: p.plans }, photos: {}, objects: embedded(p) });
+  return JSON.stringify({ format: 'volum-projet', version: 1, name: p.name, project: { plans: p.plans, journal: p.journal || [] }, photos: {}, objects: embedded(p) });
 }
 
 class EditorState {
@@ -66,7 +67,26 @@ class EditorState {
     this.showNorms = localStorage.getItem('volum.normes') !== 'off';
     this._saveTimer = null;
     this.unsaved = false;
+    this._journalBase = null;   // état du plan au dernier passage dans le journal (texte JSON)
+    this._journalTimer = null;
   }
+  // ---------- journal : qui a changé quoi (Utilisateur / Volum / Assistant IA) ----------
+  /** Note ce qui a changé depuis le dernier passage, au nom de `author`. */
+  flushJournal(author = USER) {
+    clearTimeout(this._journalTimer);
+    const base = this._journalBase ? JSON.parse(this._journalBase) : null;
+    const cur = this.plan;
+    this._journalBase = cur ? JSON.stringify(cur) : null;
+    if (!base || !cur || base.id !== cur.id) return;
+    const { lines } = describe(base, cur);
+    if (!lines.length) return;
+    const j = this.project.journal || (this.project.journal = []);
+    j.push({ date: new Date().toISOString(), author, plan: cur.name, changes: lines });
+    if (j.length > 500) j.splice(0, j.length - 500);
+    if (this.autoSave) Store.save(this.project); else this.unsaved = true;
+  }
+  /** Fait `fn` au nom de Volum ou de l'IA : ce qui précède est noté pour l'utilisateur. */
+  acting(author, fn) { this.flushJournal(); const r = fn(); this.flushJournal(author); return r; }
   /** Sauvegarde auto (par défaut) : chaque changement est enregistré. Sinon : Ctrl/⌘ S. */
   get autoSave() { return localStorage.getItem('volum.sauvegardeAuto') !== 'off'; }
   set autoSave(v) {
@@ -76,6 +96,7 @@ class EditorState {
   saveNow() {
     clearTimeout(this._saveTimer);
     if (!this.project) return;
+    this.flushJournal();
     Store.save(this.project);
     this.unsaved = false;
     this.emit('saved');
@@ -89,7 +110,7 @@ class EditorState {
   revert() {
     const p = this.project && Store.load(this.project.id);
     this.unsaved = false;
-    if (p) { this.project = p; this.planIndex = Math.min(this.planIndex, p.plans.length - 1); this.undoStack = []; this.redoStack = []; this.emit('plan'); }
+    if (p) { this.project = p; this._journalBase = null; this.planIndex = Math.min(this.planIndex, p.plans.length - 1); this.undoStack = []; this.redoStack = []; this.emit('plan'); }
     this.emit('saved');
   }
   get plan() { return this.project?.plans[this.planIndex]; }
@@ -103,9 +124,10 @@ class EditorState {
     this.undoStack = []; this.redoStack = [];
     Store.save(project);
     this.unsaved = false;
+    this._journalBase = this.plan ? JSON.stringify(this.plan) : null;
     this.emit('open');
   }
-  setPlan(i) { this.planIndex = i; this.sel = null; this.undoStack = []; this.redoStack = []; this.emit('plan'); }
+  setPlan(i) { this.flushJournal(); this.planIndex = i; this._journalBase = this.plan ? JSON.stringify(this.plan) : null; this.sel = null; this.undoStack = []; this.redoStack = []; this.emit('plan'); }
   setTool(t) { this.tool = t; if (t !== 'furniture') this.placing = null; this.emit('tool'); }
   select(sel) { this.sel = sel; this.emit('select'); }
 
@@ -123,12 +145,14 @@ class EditorState {
   }
   changed() {
     this.emit('change');
+    clearTimeout(this._journalTimer);
+    this._journalTimer = setTimeout(() => this.flushJournal(), 3000);
     const wasUnsaved = this.unsaved;
     this.unsaved = true;
     if (!wasUnsaved) this.emit('saved');
     if (!this.autoSave) return;
     clearTimeout(this._saveTimer);
-    this._saveTimer = setTimeout(() => this.saveNow(), 300);
+    this._saveTimer = setTimeout(() => { if (!this.project) return; Store.save(this.project); this.unsaved = false; this.emit('saved'); }, 300);
   }
   undo() {
     if (!this.undoStack.length) return;

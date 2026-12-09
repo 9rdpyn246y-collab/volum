@@ -8,6 +8,7 @@ import {
 import * as Cat from './catalog.js';
 import { newVersion, switchVersion, deleteCurrentVersion, straighten, wallNormal, makeWall, makeItem as makeItemFor } from './model.js';
 import { buildPrompt, aiLink, AIS, currentAI, setAI, parseActions, applyActions } from './claude.js';
+import { describe as describeChanges, USER, VOLUM, aiAuthor } from './journal.js';
 import * as Lib from './library.js';
 import { checkNorms, completeNorms, usageOf, setUsage, spotGrid, roomCenter, USAGES, isSpot, makeSpot, pointIn as pointInPoly } from './norms.js';
 
@@ -503,7 +504,7 @@ function renderInspector() {
     else {
       for (const n of issues.slice(0, 4)) el.append(h('p', { class: 'small', style: 'margin:4px 0;color:' + (n.level === 2 ? '#C62828' : '#9A6700') }, (n.level === 2 ? '⛔ ' : '⚠ ') + n.text));
       if (issues.length > 4) el.append(h('p', { class: 'muted small' }, '… et ' + (issues.length - 4) + ' autre' + (issues.length > 5 ? 's' : '') + '.'));
-      el.append(h('button', { class: 'btn', onclick: () => ch((p) => { completeNorms(p); }) }, 'Compléter selon la norme'));
+      el.append(h('button', { class: 'btn', onclick: () => editor.acting(VOLUM, () => ch((p) => { completeNorms(p); })) }, 'Compléter selon la norme'));
     }
     const hMax = plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : PLAN_TYPES[plan.type].height;
     el.append(h('div', { class: 'group-title' }, 'Tous les murs'));
@@ -629,6 +630,7 @@ function buildMenu() {
     h('div', { class: 'lbl' }, 'Projet'),
     item('Accueil', async () => { if (await leaveProject()) showHome(); }),
     item('Enregistrer', () => editor.saveNow(), 'Ctrl/⌘ S'),
+    item('Journal des modifications…', showJournal, 'J'),
     item((editor.autoSave ? '✓ ' : '') + 'Sauvegarde automatique', () => { editor.autoSave = !editor.autoSave; buildMenu(); }),
     item('Enregistrer en .volum…', () => download(safe(editor.project.name) + '.volum', exportProject(editor.project), 'application/json'), 'Maj Ctrl/⌘ S'),
     item('Ouvrir un .volum…', () => $('#file-input').click(), 'Ctrl/⌘ O'),
@@ -687,7 +689,7 @@ async function askDeleteVersion() {
 }
 async function doStraighten() {
   let n = 0;
-  editor.change((p) => { n = straighten(p); });
+  editor.acting(VOLUM, () => editor.change((p) => { n = straighten(p); }));
   await dialog(n ? `${n} mur${n > 1 ? 's' : ''} redressé${n > 1 ? 's' : ''}` : 'Le plan est déjà à l\'équerre',
     n ? 'Les angles presque droits (à 7° près) sont maintenant de vrais 90°. Les coins restent accrochés. Ctrl/⌘ Z pour annuler.' : 'Les murs presque droits sont déjà bien droits.', [], 'OK');
 }
@@ -703,6 +705,7 @@ function askClaude() {
   const ai = currentAI();
   const reply = h('textarea', { rows: 4, placeholder: `Colle ici la réponse de ${ai.name} (bouton « Copier » sous sa réponse)`, style: 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid #d5d9e0' });
   const note = h('p', { class: 'muted small', id: 'claude-note' }, '');
+  const changesBox = h('div', { class: 'ai-changes', id: 'ai-changes' });
   const send = async () => {
     const text = q.value.trim(); if (!text) { q.focus(); return; }
     claudeText = text;
@@ -721,11 +724,19 @@ function askClaude() {
     const list = parseActions(reply.value || '');
     if (!list) { note.textContent = `Je ne trouve pas de changements dans ce texte. Copie toute la réponse de ${ai.name} (elle finit par un bloc « volum »). Si elle n'a rien proposé, demande-lui : « donne-moi le bloc volum ».`; return; }
     let r;
-    editor.change((p) => { r = applyActions(p, list); });
+    const before = JSON.parse(JSON.stringify(editor.plan));
+    editor.acting(aiAuthor(ai.name), () => editor.change((p) => { r = applyActions(p, list); }));
     if (!r.done) editor.undo();
-    note.textContent = (r.done ? `${r.done} changement${r.done > 1 ? 's' : ''} appliqué${r.done > 1 ? 's' : ''} au plan (Ctrl/⌘ Z pour annuler).` : 'Aucun changement n\'a pu être appliqué.')
+    note.textContent = (r.done ? `${r.done} changement${r.done > 1 ? 's' : ''} appliqué${r.done > 1 ? 's' : ''} au plan.` : 'Aucun changement n\'a pu être appliqué.')
       + (r.errors.length ? ' Pas fait : ' + r.errors.join(' ; ') : '');
-    if (r.done) { reply.value = ''; rebuild3D(true); }
+    changesBox.innerHTML = '';
+    if (r.done) {
+      reply.value = ''; rebuild3D(true);
+      const d = describeChanges(before, editor.plan);
+      plan2d.highlightIds(d.changed);
+      changesBox.append(h('b', {}, `Ce que ${ai.name} a changé :`), h('ul', {}, d.lines.slice(0, 25).map((l) => h('li', {}, l))),
+        h('button', { type: 'button', class: 'btn', onclick: () => { editor.undo(); changesBox.innerHTML = ''; note.textContent = 'Changements annulés.'; } }, 'Annuler ces changements'));
+    }
   };
   const box = h('div', { class: 'dialog', style: 'width:min(520px,92vw)' },
     h('h3', {}, 'Demander à ' + ai.name),
@@ -736,6 +747,7 @@ function askClaude() {
       h('button', { type: 'button', class: 'link', onclick: () => { close(); showWelcome(AI_PAGE); } }, 'Changer d\'IA')),
     reply,
     note,
+    changesBox,
     h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'btn', onclick: close }, 'Fermer'),
       h('button', { type: 'button', class: 'btn primary', onclick: apply }, 'Appliquer la réponse de ' + ai.name)));
@@ -834,7 +846,7 @@ function showNorms() {
     h('p', { class: 'muted small' }, 'Volum vérifie les minimums du logement : prises par pièce, point de centre, interrupteur à chaque porte, hauteurs, volumes de la salle de bain. Le type de chaque pièce se règle à droite, quand rien n\'est sélectionné.'),
     h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'btn', onclick: close }, 'OK'),
-      todo ? h('button', { type: 'button', class: 'btn primary', onclick: () => { close(); editor.change((p) => { completeNorms(p); }); } }, 'Compléter selon la norme') : null));
+      todo ? h('button', { type: 'button', class: 'btn primary', onclick: () => { close(); editor.acting(VOLUM, () => editor.change((p) => { completeNorms(p); })); } }, 'Compléter selon la norme') : null));
   back.onclick = (e) => { if (e.target === back) close(); };
   back.append(box); back.hidden = false;
 }
@@ -880,6 +892,7 @@ addEventListener('keydown', (e) => {
   if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); download(safe(editor.project.name) + '.volum', exportProject(editor.project), 'application/json'); return; }
   if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); $('#file-input').click(); return; }
   if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); askClaude(); return; }
+  if (!mod && (e.key === 'j' || e.key === 'J')) { showJournal(); return; }
   if (mod) return;
   if (e.key === 'k' || e.key === 'K') { askClaude(); return; }
   if (plan2d.key(e)) { e.preventDefault(); return; }
@@ -919,6 +932,35 @@ async function leaveProject() {
   if (v === 'Ne pas enregistrer') { editor.revert(); return true; }
   if (!v) return false;
   editor.saveNow(); return true;
+}
+
+/** Journal des modifications : qui a changé quoi, et quand (Utilisateur / Volum / Assistant IA). */
+function showJournal() {
+  if (!editor.project) return;
+  editor.flushJournal();
+  const back = $('#dialog'); back.innerHTML = '';
+  const close = () => { back.hidden = true; back.innerHTML = ''; };
+  const list = h('div', { class: 'journal' });
+  let pick = 'all';
+  const fill = () => {
+    list.innerHTML = '';
+    const all = [...(editor.project.journal || [])].reverse().filter((e) => pick === 'all' || (pick === 'ai' ? e.author.startsWith('Assistant IA') : e.author === pick));
+    if (!all.length) list.append(h('p', { class: 'muted small' }, 'Rien pour l\'instant. Chaque changement du plan sera noté ici, avec qui l\'a fait : toi (Utilisateur), Volum (norme, redresser…) ou l\'assistant IA.'));
+    for (const e of all) {
+      const who = e.author === USER ? 'user' : e.author === VOLUM ? 'volum' : 'ai';
+      const d = new Date(e.date);
+      list.append(h('div', { class: 'jentry ' + who },
+        h('div', {}, h('b', {}, e.author), h('span', { class: 'muted small' }, '  ·  ' + d.toLocaleString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) + '  ·  ' + e.plan)),
+        h('ul', {}, e.changes.map((c) => h('li', {}, c)))));
+    }
+  };
+  const seg = h('div', { class: 'seg' }, [['all', 'Tout'], [USER, 'Utilisateur'], [VOLUM, 'Volum'], ['ai', 'Assistant IA']].map(([k, l]) =>
+    h('button', { type: 'button', class: k === pick ? 'on' : '', onclick: (e) => { pick = k; for (const b of seg.children) b.classList.toggle('on', b === e.target); fill(); } }, l)));
+  fill();
+  back.append(h('div', { class: 'dialog', style: 'width:min(560px,94vw)' }, h('h3', {}, 'Journal des modifications'), seg, list,
+    h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn primary', onclick: close }, 'Fermer'))));
+  back.onclick = (e) => { if (e.target === back) close(); };
+  back.hidden = false;
 }
 
 /** Bouton Enregistrer + bouton Auto (tout à gauche de la barre). */
