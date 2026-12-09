@@ -489,7 +489,7 @@ enum VolumFormat {
 
     static func exportCurrent() {
         let ed = Editor.shared
-        ed.saveNow()
+        if Editor.autoSave { ed.saveNow() }
         let p = NSSavePanel()
         p.allowedContentTypes = [type]
         p.nameFieldStringValue = Store.projectName + ".volum"
@@ -510,7 +510,7 @@ enum VolumFormat {
         }
         for o in f.objects where Library.object(o.object.id) == nil { Library.install(o) }
         let ed = Editor.shared
-        ed.saveNow()
+        guard ed.resolveUnsaved() else { return }
         let dir = Store.createProject(named: f.name.isEmpty ? url.deletingPathExtension().lastPathComponent : f.name)
         let photos = dir.appendingPathComponent("Photos", isDirectory: true)
         try? FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)

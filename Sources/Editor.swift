@@ -136,19 +136,69 @@ final class Editor {
         changed(structure: true)
     }
 
+    // MARK: sauvegarde (auto ou manuelle)
+
+    static let autoSaveKey = "VolumSauvegardeAuto"
+    static let isSmoke = ProcessInfo.processInfo.environment["VOLUM_SMOKE"] != nil
+    /// Sauvegarde auto (par défaut) : chaque changement est écrit tout de suite. Sinon : ⌘S.
+    static var autoSave: Bool {
+        get { UserDefaults.standard.object(forKey: autoSaveKey) as? Bool ?? true }
+        set {
+            UserDefaults.standard.set(newValue, forKey: autoSaveKey)
+            if newValue && shared.unsaved { shared.saveNow() }
+            NotificationCenter.default.post(name: .volumSaveState, object: nil)
+        }
+    }
+    /// Des changements pas encore enregistrés sur le disque.
+    private(set) var unsaved = false {
+        didSet { if oldValue != unsaved { NotificationCenter.default.post(name: .volumSaveState, object: nil) } }
+    }
+
+    /// Avant de quitter le projet (autre projet, accueil, quitter) : en mode manuel, demande s'il faut enregistrer.
+    /// Rend false si on annule.
+    func resolveUnsaved() -> Bool {
+        guard unsaved else { return true }
+        if Editor.autoSave || Editor.isSmoke { saveNow(); return true }
+        let a = NSAlert()
+        a.messageText = "Enregistrer les modifications de « \(Store.projectName) » ?"
+        a.informativeText = "La sauvegarde auto est désactivée. Si tu n'enregistres pas, tes derniers changements seront perdus."
+        a.addButton(withTitle: "Enregistrer")
+        a.addButton(withTitle: "Ne pas enregistrer")
+        a.addButton(withTitle: "Annuler")
+        switch a.runModal() {
+        case .alertFirstButtonReturn: saveNow(); return true
+        case .alertSecondButtonReturn: revertToSaved(); return true
+        default: return false
+        }
+    }
+
+    /// Oublie les changements non enregistrés (relit le projet sur le disque).
+    func revertToSaved() {
+        let keepID = plan?.id
+        project = Store.load()
+        undoStack.removeAll(); redoStack.removeAll()
+        selection = nil
+        if let id = keepID, let i = project.plans.firstIndex(where: { $0.id == id }) { currentIndex = i }
+        else { currentIndex = project.plans.isEmpty ? nil : 0 }
+        unsaved = false
+        notify(structure: true)
+    }
+
     private func changed(structure: Bool = false) {
         notify(structure: structure)
+        unsaved = true
+        guard Editor.autoSave else { return }
         if !saveScheduled {
             saveScheduled = true
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
                 guard let self = self else { return }
                 self.saveScheduled = false
-                Store.save(self.project)
+                if Editor.autoSave { self.saveNow() }
             }
         }
     }
 
-    func saveNow() { Store.save(project) }
+    func saveNow() { Store.save(project); unsaved = false }
 
     /// Change la longueur d'un mur (son bout b bouge ; les murs accrochés à ce bout suivent).
     func setWallLength(_ id: UUID, _ v: Double) {
@@ -173,11 +223,12 @@ final class Editor {
 
     /// Ouvre un autre projet (le projet en cours est enregistré avant).
     func openProject(_ dir: URL) {
-        saveNow()
+        guard resolveUnsaved() else { return }
         Store.currentDir = dir
         project = Store.load()
         undoStack.removeAll(); redoStack.removeAll()
         selection = nil
+        unsaved = false
         currentIndex = project.plans.isEmpty ? nil : 0
         notify(structure: true)
     }
@@ -187,7 +238,7 @@ final class Editor {
     }
 
     func renameProject(to name: String) -> Bool {
-        saveNow()
+        if Editor.autoSave { saveNow() }
         let ok = Store.rename(to: name)
         notify(structure: true)
         return ok
