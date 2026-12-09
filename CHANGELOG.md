@@ -1,5 +1,16 @@
 # Journal des versions
 
+## v1.24 — 2026-12-09
+- Nouveau : les métrés et quantités de tout le projet (Mac : Présentation → « Métrés et quantités… », ⌥⌘U ; site : menu ⋯, touche Q, ou le bouton « Métrés… » du panneau). Étage par étage :
+  - Pièces : surface au sol, périmètre, hauteur, murs à peindre (portes et fenêtres déduites), plafond, surface habitable / Carrez, et les totaux.
+  - Portes et fenêtres : regroupées par taille (largeur × hauteur, allège), avec la quantité, la surface et les étages.
+  - Murs : par composition (longueur, surface, volume) et par matière (brique, isolant, placo… en m² et m³).
+  - Structure : dalle et planchers (surface, épaisseur, volume de béton), poteaux et poutres.
+  - Électricité : prises, interrupteurs, points lumineux, spots et circuits par étage.
+  - Mobilier et escaliers : chaque meuble avec sa taille et sa quantité.
+- Nouveau : « Exporter en CSV » : le fichier s'ouvre directement dans Excel ou Numbers (en français, avec les virgules).
+- Site : la surface des pièces est maintenant calculée exactement comme sur Mac (au nu intérieur des murs, angles compris), le périmètre aussi.
+
 ## v1.23 — 2026-12-09
 - Nouveau : les murs en couches. Dans le panneau d'un mur, « Composition » (Mac : « Couches ») propose des murs tout faits : brique isolée, parpaing isolé, béton isolé, ossature bois, pierre ancienne, cloison placo 72/48, cloison brique, voile béton. L'épaisseur du mur devient la somme des couches, et le plan montre chaque couche en couleur (enduit, brique, isolant jaune, plaque de plâtre…). « Retourner les couches » met l'extérieur de l'autre côté. Taper une épaisseur à la main revient à un mur simple. Nouveau calque « Couches des murs ».
 - Nouveau : poteaux et poutres (Meubles → Bâtiment) : poteau béton 20 × 20, poteau bois 15 × 15, poutre béton 20 × 30, poutre bois 12 × 22, poutre acier IPN 200. Sur le plan, le poteau est plein (comme un mur coupé) et la poutre en tirets (elle est au-dessus). Une poutre se pose toute seule sous le plafond. Ils restent visibles même quand le calque Meubles est caché.

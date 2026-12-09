@@ -1403,6 +1403,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             self.main.set3D(true); self.main.set3D(false)
             ed.undo(); ed.undo(); ed.undo()
         }
+        step("métrés et quantités") {
+            if let err = Quantities.selfTest(ed.project) { print("SMOKE ÉCHEC métrés : " + err); exit(36) }
+            QuantitiesWindow.show()
+            QuantitiesWindow.shared?.window.orderOut(nil)
+        }
         step("calques + façades et coupe") {
             for l in PlanCanvas.Layer.allCases { let was = l.isOn; l.isOn = !was; self.main.canvas.display(); l.isOn = was }
             if let p = ed.plan, let err = Elevation.selfTest(ed.project, p) { print("SMOKE ÉCHEC façades : " + err); exit(34) }
@@ -1519,6 +1524,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         main.canvas.needsDisplay = true
     }
     @objc func showElevations() { ElevationWindow.show() }
+    @objc func showQuantities() { QuantitiesWindow.show() }
     @objc func toggleElectric(_ sender: Any?) {
         main.canvas.showElectric.toggle()
         if main.showing3D { main.set3D(false) }
@@ -1981,6 +1987,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         layersItem.submenu = layersMenu
         let fac = viewMenu.addItem(withTitle: "Façades et coupe…", action: #selector(showElevations), keyEquivalent: "g")
         fac.keyEquivalentModifierMask = [.command, .option]
+        let qty = viewMenu.addItem(withTitle: "Métrés et quantités…", action: #selector(showQuantities), keyEquivalent: "u")
+        qty.keyEquivalentModifierMask = [.command, .option]
         viewMenu.addItem(.separator())
         viewMenu.addItem(withTitle: "Recentrer", action: #selector(recentrer), keyEquivalent: "0")
         viewMenu.addItem(withTitle: "Zoom avant", action: #selector(zoomIn), keyEquivalent: "+")

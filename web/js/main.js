@@ -564,7 +564,7 @@ function renderInspector() {
     const lay = (label, k) => chk(label, editor.layers[k], (v) => { editor.layers[k] = v; localStorage.setItem('volum.calques', JSON.stringify(editor.layers)); });
     el.append(lay('Meubles', 'furniture'), lay('Prises, interrupteurs, lampes', 'items'), lay('Murs hachurés', 'hatch'), lay('Couches des murs', 'couches'), lay('Cotes des portes et fenêtres (en chaîne)', 'chain'));
     if (plan.underlay?.length) el.append(lay('Fond de plan DXF', 'underlay'));
-    el.append(h('button', { class: 'btn', style: 'margin-top:8px', onclick: showElevations }, 'Façades et coupe…'));
+    el.append(h('div', { class: 'btn-row', style: 'margin-top:8px' }, h('button', { class: 'btn', onclick: showElevations }, 'Façades et coupe…'), h('button', { class: 'btn', onclick: showQuantities }, 'Métrés…')));
     el.append(h('p', { class: 'muted small', style: 'margin-top:18px' }, 'Clique sur un mur, une porte, une prise ou un meuble pour régler ses mesures.'));
     return;
   }
@@ -713,6 +713,7 @@ function buildMenu() {
     item('Ouvrir un .volum…', () => $('#file-input').click(), 'Ctrl/⌘ O'),
     item('Exporter le plan en image (PNG)', exportPNG),
     item('Façades et coupe…', showElevations, 'G'),
+    item('Métrés et quantités…', showQuantities, 'Q'),
     item('Exporter en PDF (dossier de plans)…', exportPDF, 'Ctrl/⌘ P'),
     item('Exporter le plan en DXF (AutoCAD…)', exportDXF),
     item('Exporter la 3D (OBJ, GLB, USDZ, STL)…', export3D),
@@ -1004,6 +1005,27 @@ async function showElevations() {
   requestAnimationFrame(draw);
 }
 
+// Métrés (v1.24) : pièces, portes et fenêtres, murs, matériaux, structure, électricité, mobilier ; export CSV pour Excel / Numbers.
+async function showQuantities() {
+  const { quantities, quantitiesCSV } = await import('./quantities.js');
+  const tables = quantities(editor.project);
+  const num = (v) => (/^[-\d ,×—]+$/.test(v) ? 'n' : '');
+  const back = $('#dialog'); back.innerHTML = '';
+  const close = () => { back.hidden = true; back.innerHTML = ''; };
+  const body = h('div', { class: 'qty' }, tables.map((t) => h('section', {},
+    h('h4', {}, t.title),
+    t.rows.length ? h('table', {}, h('thead', {}, h('tr', {}, t.cols.map((c) => h('th', {}, c)))),
+      h('tbody', {}, t.rows.map((r) => h('tr', {}, r.map((v) => h('td', { class: num(v) }, v))))),
+      t.total ? h('tfoot', {}, h('tr', {}, t.total.map((v) => h('td', { class: num(v) }, v)))) : null) : h('p', { class: 'muted small' }, 'Rien pour l\'instant.'),
+    t.note ? h('p', { class: 'muted small' }, t.note) : null)));
+  const csv = () => download(safe(editor.project.name) + ' - métrés.csv', quantitiesCSV(tables, editor.project.name), 'text/csv;charset=utf-8');
+  const box = h('div', { class: 'dialog elev' }, h('h3', {}, 'Métrés et quantités'),
+    h('p', {}, 'Tout le projet, étage par étage. Le CSV s\'ouvre dans Excel ou Numbers.'), body,
+    h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn', onclick: csv }, 'Exporter en CSV'), h('button', { type: 'button', class: 'btn primary', onclick: close }, 'OK')));
+  back.onclick = (e) => { if (e.target === back) close(); };
+  back.append(box); back.hidden = false;
+}
+
 // Dossier PDF de pro : plans choisis, maison / électrique, échelle, page de garde, légende, cartouche.
 async function exportPDF() {
   const P0 = editor.project, cur = editor.plan;
@@ -1134,6 +1156,7 @@ addEventListener('keydown', (e) => {
   if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); askClaude(); return; }
   if (!mod && (e.key === 'j' || e.key === 'J')) { showJournal(); return; }
   if (!mod && (e.key === 'g' || e.key === 'G')) { showElevations(); return; }
+  if (!mod && (e.key === 'q' || e.key === 'Q')) { showQuantities(); return; }
   if (mod) return;
   if (e.key === 'k' || e.key === 'K') { askClaude(); return; }
   if (plan2d.key(e)) { e.preventDefault(); return; }
