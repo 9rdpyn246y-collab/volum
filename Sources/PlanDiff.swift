@@ -25,7 +25,7 @@ enum PlanDiff {
         // meubles
         for f in b.furniture {
             guard let old = a.furniture.first(where: { $0.id == f.id }) else {
-                lines.append("Ajouté : \(f.name) \(cm(f.width))×\(cm(f.depth)) cm"); changed.insert(f.id); continue
+                lines.append("Ajouté : \(f.name)" + (f.name.contains("×") ? "" : " \(cm(f.width))×\(cm(f.depth)) cm")); changed.insert(f.id); continue
             }
             var parts: [String] = []
             if old.pos.dist(f.pos) > 0.5 { parts.append("déplacé de \(cm(old.pos.dist(f.pos))) cm") }

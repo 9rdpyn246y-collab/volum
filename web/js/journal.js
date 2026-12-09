@@ -16,7 +16,7 @@ export function describe(a, b) {
   const wallName = (w) => `mur ${b.walls.findIndex((x) => x.id === w.id) + 1} (${cm(len(w))} cm)`;
   for (const f of b.furniture) {
     const o = a.furniture.find((x) => x.id === f.id);
-    if (!o) { lines.push(`Ajouté : ${f.name} ${cm(f.width)}×${cm(f.depth)} cm`); changed.add(f.id); continue; }
+    if (!o) { lines.push(`Ajouté : ${f.name}` + (f.name.includes('×') ? '' : ` ${cm(f.width)}×${cm(f.depth)} cm`)); changed.add(f.id); continue; }
     const parts = [];
     if (dist(o.pos, f.pos) > 0.5) parts.push(`déplacé de ${cm(dist(o.pos, f.pos))} cm`);
     if (Math.abs((o.rotation || 0) - (f.rotation || 0)) > 0.5) parts.push(`tourné à ${cm(f.rotation || 0)}°`);
