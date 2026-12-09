@@ -443,6 +443,31 @@ final class Inspector: NSView {
             stack.addArrangedSubview(elButtons)
             stack.addArrangedSubview(separator())
 
+            // bâtiment : étages et toit
+            stack.addArrangedSubview(subtitle("Étages et toit"))
+            var lv: [(id: String, name: String, color: NSColor?)] = [("", "Plan seul (pas d'étages)", nil)]
+            for l in -2...5 { lv.append(("\(l)", Building.levelName(l), nil)) }
+            stack.addArrangedSubview(popupRow("Niveau", ChoicePopup(lv, selected: plan.level.map { "\($0)" } ?? "") { v in
+                self.editor.edit { $0.level = Int(v) }
+            }))
+            stack.addArrangedSubview(NSStackView(views: [
+                ActionButton("Étage au-dessus", symbol: "square.stack.3d.up") { self.editor.addLevel(up: true) },
+                ActionButton("Sous-sol", symbol: "square.stack.3d.down.right") { self.editor.addLevel(up: false) },
+            ]))
+            let roofs: [(id: String, name: String, color: NSColor?)] = [("", "Pas de toit", nil), ("plat", "Toit plat", nil), ("deux-pans", "2 pans", nil), ("quatre-pans", "4 pans", nil)]
+            stack.addArrangedSubview(popupRow("Toit", ChoicePopup(roofs, selected: plan.roof ?? "") { v in
+                self.editor.edit { $0.roof = v.isEmpty ? nil : v }
+            }))
+            if let r = plan.roof, r != "plat" {
+                stack.addArrangedSubview(row("Pente", plan.roofPitch ?? 35, unit: "°") { v in
+                    self.editor.edit { $0.roofPitch = min(max(v, 5), 60) }
+                })
+            }
+            if plan.level != nil {
+                stack.addArrangedSubview(note("Sol à \(NumberField.text(Building.elevation(of: plan, in: self.editor.project))) cm. Les autres niveaux s'affichent en 3D ; l'étage du dessous apparaît en gris sur le plan. Pour monter : Meubles → Bâtiment → Escalier."))
+            }
+            stack.addArrangedSubview(separator())
+
             // matières
             stack.addArrangedSubview(subtitle("Matières"))
             let floors = Materials.floors.map { (id: $0.id, name: $0.name, color: Optional($0.base)) }

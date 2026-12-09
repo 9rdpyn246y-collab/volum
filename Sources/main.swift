@@ -1344,6 +1344,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             print("SMOKE connexion locale : port \(VolumBridge.shared.port), \(r.prefix(40))")
             guard r.hasPrefix("Plan") else { print("SMOKE ÉCHEC connexion locale"); exit(22) }
         }
+        step("étages + toit") {
+            guard let t = Building.selfTest() else { print("SMOKE ÉCHEC étages"); exit(30) }
+            print("SMOKE étages : " + t)
+            if let m = Catalog.model("escalier-droit") { ed.addFurniture(m) }
+            ed.addLevel(up: true)
+            ed.edit { $0.roof = "deux-pans" }
+            self.main.inspector.reload(); self.main.canvas.display()
+            self.main.set3D(true); self.main.set3D(false)
+            let n = ed.project.plans.count
+            ed.undo(); ed.undo()
+            print("SMOKE étages dans le projet : \(n) plans")
+        }
         step("plan électrique") {
             let t = Electric.selfTest()
             print("SMOKE plan électrique : " + t.text)
