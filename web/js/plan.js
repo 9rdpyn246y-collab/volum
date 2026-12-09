@@ -8,6 +8,7 @@ import * as Cat from './catalog.js';
 import { editor } from './editor.js';
 import { checkNorms, usageOf, USAGES, isSpot, itemPoint } from './norms.js';
 import * as Elec from './electric.js';
+import * as Bld from './building.js';
 import { planForVersion } from './model.js';
 
 export const PAL = {
@@ -379,6 +380,41 @@ export class PlanCanvas {
     clearTimeout(this._hl); this._hl = setTimeout(() => { this.highlight = null; this.draw(); }, 6000);
   }
   /** Plan électrique : couleur du circuit autour de chaque élément, liens interrupteur → lampes, légende. */
+  /** L'étage du dessous en gris clair, et ses escaliers en bleu. */
+  drawLevelBelow(lb) {
+    const g = this.g; g.save();
+    g.setLineDash([4, 3]); g.lineWidth = 1;
+    for (const w of lb.walls) {
+      const L = Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y) || 1, nx = -(w.b.y - w.a.y) / L * w.thickness / 2, ny = (w.b.x - w.a.x) / L * w.thickness / 2;
+      const pts = [{ x: w.a.x + nx, y: w.a.y + ny }, { x: w.b.x + nx, y: w.b.y + ny }, { x: w.b.x - nx, y: w.b.y - ny }, { x: w.a.x - nx, y: w.a.y - ny }].map((p) => this.toView(p));
+      g.beginPath(); pts.forEach((p, k) => (k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath();
+      g.fillStyle = 'rgba(122,130,143,.12)'; g.fill(); g.strokeStyle = 'rgba(122,130,143,.45)'; g.stroke();
+    }
+    for (const f of lb.furniture.filter((x) => x.shape === 'stairs')) {
+      const pts = furnCorners(f).map((p) => this.toView(p));
+      g.beginPath(); pts.forEach((p, k) => (k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath();
+      g.strokeStyle = 'rgba(59,130,245,.6)'; g.lineWidth = 1.5; g.stroke();
+    }
+    g.setLineDash([]); g.font = '500 11px ui-sans-serif, -apple-system, sans-serif'; g.fillStyle = PAL.dim; g.textBaseline = 'bottom'; g.textAlign = 'left';
+    g.fillText('Étage du dessous : ' + lb.name, 14, this.cv.clientHeight - 30);
+    g.restore();
+  }
+  /** Le toit vu de dessus : débord en pointillés et faîtage. */
+  drawRoof(plan) {
+    const r = Bld.roofShape(plan); if (!r) return;
+    const g = this.g, V = (x, z) => this.toView({ x: x * 100, y: z * 100 });
+    g.save(); g.setLineDash([8, 4]); g.lineWidth = 1.2; g.strokeStyle = 'rgba(156,74,51,.7)';
+    const [x0, x1, z0, z1] = r.flat ? [r.flat.x0, r.flat.x1, r.flat.z0, r.flat.z1] : r.rect;
+    const c = [V(x0, z0), V(x1, z0), V(x1, z1), V(x0, z1)];
+    g.beginPath(); c.forEach((p, k) => (k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath(); g.stroke();
+    if (!r.flat) {
+      const a = V(r.ridge[0][0], r.ridge[0][2]), b = V(r.ridge[1][0], r.ridge[1][2]);
+      g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y);
+      if (r.hip) { g.moveTo(c[0].x, c[0].y); g.lineTo(a.x, a.y); g.lineTo(c[3].x, c[3].y); g.moveTo(c[1].x, c[1].y); g.lineTo(b.x, b.y); g.lineTo(c[2].x, c[2].y); }
+      g.stroke();
+    }
+    g.restore();
+  }
   drawElectric(plan) {
     const g = this.g, circuits = plan.circuits || [];
     const col = (id) => circuits.find((c) => c.id === id)?.color || PAL.dim;
@@ -491,6 +527,8 @@ export class PlanCanvas {
       }
     }
 
+    if (editor.project) { const lb = Bld.below(plan, editor.project); if (lb) this.drawLevelBelow(lb); }
+    this.drawRoof(plan);
     if (editor.showElectric) this.drawElectric(plan);
     if (this.highlight?.size) this.drawHighlights(plan);
     if (this.measure && editor.tool === 'measure') this.drawMeasure();
@@ -710,6 +748,14 @@ export class PlanCanvas {
       case 'bed': rect(-hw + 6, -hd + 6, hw - 6, -hd + 30); g.beginPath(); { const a = W(-hw, -hd + 45), b = W(hw, -hd + 45); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); } break;
       case 'sofa': case 'armchair': rect(-hw, -hd, hw, -hd + Math.min(20, f.depth * 0.25)); rect(-hw, -hd, -hw + 15, hd); rect(hw - 15, -hd, hw, hd); break;
       case 'sink': case 'bathtub': rect(-hw + 8, -hd + 8, hw - 8, hd - 8); break;
+      case 'stairs': {
+        const n = Math.max(2, Math.round(f.height / 18));
+        g.beginPath();
+        for (let k = 1; k < n; k++) { const y = hd - f.depth * k / n, a = W(-hw, y), b = W(hw, y); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); }
+        const s0 = W(0, hd - 10), s1 = W(0, -hd + 12), l = W(-10, -hd + 26), r = W(10, -hd + 26);
+        g.moveTo(s0.x, s0.y); g.lineTo(s1.x, s1.y); g.moveTo(l.x, l.y); g.lineTo(s1.x, s1.y); g.lineTo(r.x, r.y); g.stroke();
+        break;
+      }
       case 'shower': { const a = W(-hw, -hd), b = W(hw, hd), c = W(hw, -hd), d2 = W(-hw, hd); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.moveTo(c.x, c.y); g.lineTo(d2.x, d2.y); g.stroke(); } break;
       case 'cabinet': case 'fridge': { const a = W(-hw, hd - 4), b = W(hw, hd - 4); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); } break;
       case 'tree': { const c = this.toView(f.pos); g.beginPath(); g.arc(c.x, c.y, Math.min(f.width, f.depth) / 2 * this.scale, 0, Math.PI * 2); g.fillStyle = rgba('#4F7A45', 0.35); g.fill(); g.stroke(); } break;

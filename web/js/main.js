@@ -10,6 +10,7 @@ import { newVersion, switchVersion, deleteCurrentVersion, straighten, wallNormal
 import { buildPrompt, aiLink, AIS, currentAI, setAI, parseActions, applyActions } from './claude.js';
 import { describe as describeChanges, USER, VOLUM, aiAuthor } from './journal.js';
 import * as Elec from './electric.js';
+import * as Bld from './building.js';
 import * as Lib from './library.js';
 import { checkNorms, completeNorms, usageOf, setUsage, spotGrid, roomCenter, USAGES, isSpot, makeSpot, pointIn as pointInPoly } from './norms.js';
 
@@ -434,7 +435,7 @@ let t3d = null;
 function rebuild3D(now = false) {
   if (!scene3d || view === 'plan' || !editor.plan) return;
   clearTimeout(t3d);
-  t3d = setTimeout(() => { if (editor.plan) scene3d.build(editor.plan); }, now ? 0 : 120);
+  t3d = setTimeout(() => { if (editor.plan) scene3d.build(editor.plan, editor.project); }, now ? 0 : 120);
 }
 
 // ---------- inspecteur ----------
@@ -524,6 +525,23 @@ function renderInspector() {
       h('button', { class: 'btn', onclick: () => { editor.acting(VOLUM, () => ch((p) => { Elec.propose(p); })); setElectric(true); } }, (plan.circuits || []).length ? 'Refaire les circuits' : 'Proposer les circuits'),
       h('select', { class: 'btn', onchange: (e) => { const k = e.target.value; e.target.value = ''; if (k) ch((p) => { (p.circuits ||= []).push(Elec.newCircuit(k, p)); }); } },
         h('option', { value: '' }, '+ Circuit'), ['eclairage', 'prises', 'specialise'].map((k) => h('option', { value: k }, Elec.kindLabel(k))))));
+    // bâtiment : étages et toit
+    el.append(h('div', { class: 'group-title' }, 'Étages et toit'));
+    el.append(selectField('Niveau', plan.level == null ? '' : String(plan.level), [['', 'Plan seul (pas d\'étages)'], ...[-2, -1, 0, 1, 2, 3, 4, 5].map((l) => [String(l), Bld.levelName(l)])],
+      (v) => ch((p) => { if (v === '') delete p.level; else p.level = +v; })));
+    const addLevel = (up) => {
+      const i = editor.planIndex;
+      if (editor.plan.level == null) editor.plan.level = 0;
+      editor.project.plans.push(Bld.newLevel(editor.plan, editor.project, up));
+      editor.setPlan(editor.project.plans.length - 1); editor.persist(); refreshTitles(); void i;
+    };
+    el.append(h('div', { class: 'btn-row' },
+      h('button', { class: 'btn', onclick: () => addLevel(true) }, 'Étage au-dessus'),
+      h('button', { class: 'btn', onclick: () => addLevel(false) }, 'Sous-sol')));
+    el.append(selectField('Toit', plan.roof || '', [['', 'Pas de toit'], ['plat', 'Toit plat'], ['deux-pans', '2 pans'], ['quatre-pans', '4 pans']],
+      (v) => ch((p) => { if (v) p.roof = v; else delete p.roof; })));
+    if (plan.roof && plan.roof !== 'plat') el.append(numField('Pente', plan.roofPitch ?? 35, '°', (v) => ch((p) => { p.roofPitch = Math.min(Math.max(v, 5), 60); }), { min: 5 }));
+    if (plan.level != null) el.append(h('p', { class: 'muted small' }, `Sol à ${Math.round(Bld.elevation(plan, editor.project))} cm. Les autres niveaux s'affichent en 3D ; l'étage du dessous apparaît en gris sur le plan. Pour monter : Meubles → Bâtiment → Escalier.`));
     const hMax = plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : PLAN_TYPES[plan.type].height;
     el.append(h('div', { class: 'group-title' }, 'Tous les murs'));
     el.append(numField('Hauteur', hMax, 'cm', (v) => ch((p) => p.walls.forEach((w) => { w.height = Math.max(v, 10); })), { min: 10 }));
