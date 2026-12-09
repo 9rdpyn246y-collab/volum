@@ -1,5 +1,14 @@
 # Journal des versions
 
+## v1.27 — 2026-12-09
+- Nouveau : le dessin précis.
+  - Au crayon, tape la longueur (« 350 »), la longueur et l'angle (« 350<30 » : 30° vers le haut à partir de la droite) ou un décalage (« 120;-40 » : 120 cm à droite, 40 cm vers le bas), puis Entrée.
+  - Accrochages fins, avec leur nom à côté du curseur : extrémité, milieu d'un mur, intersection, perpendiculaire, sur le mur, sur une ligne de construction.
+  - Outil « Ligne de construction » (touche C) : des lignes infinies en pointillés violets, pour caler les murs. Les murs s'accrochent aux lignes et à leurs croisements. Elles ne s'impriment pas (calque « Lignes de construction » ; panneau du plan : retirer la dernière ou tout effacer).
+  - Outil « Arc » (touche A) : un mur courbe par trois points (départ, arrivée, un point de la courbe).
+  - Mur choisi → « Décaler… » : une copie parallèle à la distance voulue, ou le mur déplacé.
+- Mac : la touche C sert maintenant aux lignes de construction (le crayon reste sur M).
+
 ## v1.26 — 2026-12-09
 - Nouveau : le terrain (panneau du plan du rez-de-chaussée → « Terrain et parcelle »).
   - Dessiner la parcelle : un rectangle autour de la maison, avec les reculs avant / arrière / gauche / droite que tu choisis.

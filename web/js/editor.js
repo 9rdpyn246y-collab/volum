@@ -66,7 +66,7 @@ class EditorState {
     this.showAreas = true;
     this.showNorms = localStorage.getItem('volum.normes') !== 'off';
     // calques du plan : meubles, électricité, fond DXF, murs hachurés, cotes des ouvertures (en chaîne)
-    this.layers = { furniture: true, items: true, underlay: true, hatch: false, chain: false, couches: true, terrain: true, ...JSON.parse(localStorage.getItem('volum.calques') || '{}') };
+    this.layers = { furniture: true, items: true, underlay: true, hatch: false, chain: false, couches: true, terrain: true, guides: true, ...JSON.parse(localStorage.getItem('volum.calques') || '{}') };
     this.showElectric = localStorage.getItem('volum.electrique') === 'on';
     this._saveTimer = null;
     this.unsaved = false;

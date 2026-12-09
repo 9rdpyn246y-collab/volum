@@ -14,6 +14,7 @@ import * as Bld from './building.js';
 import * as Lib from './library.js';
 import * as Struct from './structure.js';
 import * as Ter from './terrain.js';
+import * as Pre from './precise.js';
 import { checkNorms, completeNorms, usageOf, setUsage, spotGrid, roomCenter, USAGES, isSpot, makeSpot, pointIn as pointInPoly } from './norms.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -39,6 +40,8 @@ const ICONS = {
   window: '<rect x="4" y="4" width="16" height="16" rx="1"/><path d="M12 4v16M4 12h16"/>',
   outlet: '<rect x="4" y="4" width="16" height="16" rx="4"/><circle cx="9.5" cy="12" r="1"/><circle cx="14.5" cy="12" r="1"/>',
   lightSwitch: '<rect x="6" y="3" width="12" height="18" rx="3"/><rect x="9.5" y="7" width="5" height="10" rx="1.5"/><path d="M9.5 12h5"/>',
+  arc: '<path d="M4 19a15 15 0 0 1 15-15"/><circle cx="4" cy="19" r="1.6"/><circle cx="19" cy="4" r="1.6"/>',
+  guide: '<path d="M2 20 22 4" stroke-dasharray="4 2 1 2"/><path d="M8 4v16" stroke-dasharray="4 2 1 2"/>',
   measure: '<path d="M3 15.5 15.5 3 21 8.5 8.5 21z"/><path d="M7 12l2 2M10 9l2 2M13 6l2 2"/>',
   lamp: '<path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
   furniture: '<path d="M4 11V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v3"/><path d="M3 11h18v5H3zM5 16v3M19 16v3"/>',
@@ -58,13 +61,17 @@ const TOOLS = [
   { id: 'outlet', label: 'Prise', key: 'E' },
   { id: 'lightSwitch', label: 'Interrupteur', key: 'I' },
   { id: 'lamp', label: 'Lampe', key: 'L' },
+  { id: 'arc', label: 'Arc (mur courbe)', key: 'A' },
+  { id: 'guide', label: 'Ligne de construction', key: 'C' },
   { id: 'measure', label: 'Mètre (mesurer)', key: 'T' },
   { id: 'furniture', label: 'Meubles', key: 'B' },
 ];
 
 const HINTS = {
   room: 'Fais glisser pour tracer une pièce rectangulaire.',
-  wall: 'Clique pour poser chaque coin. Double-clic ou Échap pour finir. Tape une longueur puis <b>Entrée</b>.',
+  wall: 'Clique chaque coin, double-clic ou Échap pour finir. Tape <b>350</b>, <b>350&lt;30</b> (angle) ou <b>120;-40</b> puis <b>Entrée</b>.',
+  arc: 'Arc : clique le départ, puis l\'arrivée, puis un point du milieu de la courbe. Le mur courbe est fait de petits murs droits.',
+  guide: 'Ligne de construction : clique deux points. Les murs s\'accrochent aux lignes et à leurs croisements. Elles ne s\'impriment pas.',
   door: 'Clique sur un mur pour poser une porte.',
   window: 'Clique sur un mur pour poser une fenêtre.',
   outlet: 'Clique sur un mur, du côté où tu veux la prise.',
@@ -199,6 +206,7 @@ function pickTool(id, anchor) {
   if (id === 'furniture') { openFurniture(anchor || $('[data-tool=furniture]')); return; }
   closeFurniture();
   if (id !== 'select') editor.select(null);
+  if (plan2d) { plan2d.guideA = null; plan2d.arcPts = null; }
   editor.setTool(id);
 }
 
@@ -234,7 +242,7 @@ function updateHint(typed) {
   const el = $('#hint');
   let txt = HINTS[editor.tool];
   if (editor.tool === 'furniture' && editor.placing) txt = `Clique sur le plan pour poser : <b>${editor.placing.name}</b>. Échap pour annuler.`;
-  if (editor.tool === 'wall' && typed) txt = `Longueur : <b>${typed} cm</b> — Entrée pour valider`;
+  if (editor.tool === 'wall' && typed) txt = `${Pre.entryLabel(typed).replace('↵', '')} — <b>Entrée</b> pour valider`;
   el.innerHTML = txt || '';
   el.hidden = !txt || view === '3d';
 }
@@ -567,6 +575,13 @@ function renderInspector() {
       el.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => editParcel() }, 'Changer…'), h('button', { class: 'btn', onclick: () => findCadastre() }, 'Cadastre…'),
         h('button', { class: 'btn danger', onclick: () => ch((p) => { delete p.terrain; }) }, 'Retirer')));
     }
+    const ng = Pre.guidesOf(plan).length;
+    if (ng) {
+      el.append(h('div', { class: 'group-title' }, 'Lignes de construction'));
+      el.append(h('div', { class: 'btn-row' }, h('span', { class: 'small', style: 'align-self:center' }, `${ng} ligne${ng > 1 ? 's' : ''}`),
+        h('button', { class: 'btn', onclick: () => ch((p) => { p.guides = (p.guides || []).slice(0, -1); if (!p.guides.length) delete p.guides; }) }, 'Retirer la dernière'),
+        h('button', { class: 'btn danger', onclick: () => ch((p) => { delete p.guides; }) }, 'Tout effacer')));
+    }
     const hMax = plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : PLAN_TYPES[plan.type].height;
     el.append(h('div', { class: 'group-title' }, 'Tous les murs'));
     el.append(numField('Hauteur', hMax, 'cm', (v) => ch((p) => p.walls.forEach((w) => { w.height = Math.max(v, 10); })), { min: 10 }));
@@ -580,7 +595,7 @@ function renderInspector() {
     el.append(chk('Surfaces des pièces', editor.showAreas, (v) => { editor.showAreas = v; }));
     el.append(chk('Alertes de la norme', editor.showNorms, (v) => { editor.showNorms = v; localStorage.setItem('volum.normes', v ? 'on' : 'off'); }));
     const lay = (label, k) => chk(label, editor.layers[k], (v) => { editor.layers[k] = v; localStorage.setItem('volum.calques', JSON.stringify(editor.layers)); });
-    el.append(lay('Meubles', 'furniture'), lay('Prises, interrupteurs, lampes', 'items'), lay('Murs hachurés', 'hatch'), lay('Couches des murs', 'couches'), lay('Terrain et parcelle', 'terrain'), lay('Cotes des portes et fenêtres (en chaîne)', 'chain'));
+    el.append(lay('Meubles', 'furniture'), lay('Prises, interrupteurs, lampes', 'items'), lay('Murs hachurés', 'hatch'), lay('Couches des murs', 'couches'), lay('Terrain et parcelle', 'terrain'), lay('Lignes de construction', 'guides'), lay('Cotes des portes et fenêtres (en chaîne)', 'chain'));
     if (plan.underlay?.length) el.append(lay('Fond de plan DXF', 'underlay'));
     el.append(h('div', { class: 'btn-row', style: 'margin-top:8px' }, h('button', { class: 'btn', onclick: showElevations }, 'Façades et coupe…'), h('button', { class: 'btn', onclick: showQuantities }, 'Métrés…')));
     el.append(h('p', { class: 'muted small', style: 'margin-top:18px' }, 'Clique sur un mur, une porte, une prise ou un meuble pour régler ses mesures.'));
@@ -605,7 +620,8 @@ function renderInspector() {
     el.querySelector('.swatch').style.background = 'linear-gradient(135deg,#fff 45%,#d33 46%,#d33 54%,#fff 55%)';
     el.append(h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !w.hideDim, onchange: (e) => ch(() => { if (e.target.checked) delete w.hideDim; else w.hideDim = true; }) }), 'Afficher la cote'));
     el.append(h('div', { class: 'btn-row' },
-      h('button', { class: 'btn', onclick: () => ch((p) => { splitWall(p, w.id, wallLength(w) / 2); }) }, 'Couper en deux'), del));
+      h('button', { class: 'btn', onclick: () => ch((p) => { splitWall(p, w.id, wallLength(w) / 2); }) }, 'Couper en deux'),
+      h('button', { class: 'btn', onclick: () => offsetWall(w) }, 'Décaler…'), del));
   } else if (editor.sel.kind === 'item') {
     const i = sel, k = ITEM_KINDS[i.kind];
     el.append(h('h3', {}, isSpot(i) ? 'Spot encastré' : k.label));
@@ -1109,6 +1125,22 @@ async function exportDXF() {
 
 // La 3D du plan dans un fichier : OBJ (tous les logiciels), GLB (Blender, Twinmotion, web), USDZ (Apple, Réalité augmentée), STL (impression 3D).
 // Unité : le mètre.
+// Dessin précis (v1.27) : copie parallèle d'un mur.
+async function offsetWall(w) {
+  const r = await dialog('Décaler le mur', 'Crée une copie parallèle du mur, à la distance choisie (d\'axe en axe). Un nombre négatif la met de l\'autre côté.', [
+    { id: 'd', label: 'Distance', type: 'number', value: Math.round(w.thickness + 100), unit: 'cm' },
+    { id: 'm', label: 'Le mur d\'origine', type: 'select', value: 'copie', options: [['copie', 'Le garder (copie)'], ['deplace', 'Le déplacer']] },
+  ], 'Décaler');
+  const d = r ? parseFloat(String(r.d).replace(',', '.')) : 0;
+  if (!d) return;
+  editor.change((p) => {
+    const o = p.walls.find((x) => x.id === w.id); if (!o) return;
+    const [a, b] = Pre.offsetSegment(o.a, o.b, d);
+    if (r.m === 'deplace') { o.a = a; o.b = b; return; }
+    const c = { ...JSON.parse(JSON.stringify(o)), id: uid(), a, b };
+    p.walls.push(c); editor.sel = { kind: 'wall', id: c.id };
+  });
+}
 // Terrain (v1.26) : parcelle rectangulaire autour de la maison, ou trouvée au cadastre à partir de l'adresse.
 async function editParcel() {
   const plan = editor.plan, t = plan.terrain, b = bounds(plan) || { min: { x: 0, y: 0 }, max: { x: 1000, y: 800 } };

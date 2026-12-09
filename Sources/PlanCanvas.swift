@@ -90,7 +90,7 @@ final class PlanCanvas: NSView {
 
     /// Calques du plan (réglages gardés) : meubles, électricité, fond DXF, murs hachurés, cotes en chaîne.
     enum Layer: String, CaseIterable {
-        case furniture = "meubles", items = "electricite", underlay = "fond", hatch = "hachures", chain = "chaine", couches = "couches", terrain = "terrain"
+        case furniture = "meubles", items = "electricite", underlay = "fond", hatch = "hachures", chain = "chaine", couches = "couches", terrain = "terrain", guides = "guides"
         var label: String {
             switch self {
             case .furniture: return "Meubles"
@@ -100,6 +100,7 @@ final class PlanCanvas: NSView {
             case .chain: return "Cotes des portes et fenêtres (en chaîne)"
             case .couches: return "Couches des murs"
             case .terrain: return "Terrain et parcelle"
+            case .guides: return "Lignes de construction"
             }
         }
         var isOn: Bool {
@@ -124,6 +125,10 @@ final class PlanCanvas: NSView {
     private var typed = ""
     /// Lignes de repère (pointillés) de l'aimantation.
     private var guides: [(Pt, Pt)] = []
+    /// Dessin précis (v1.27) : 1er point de la ligne de construction, points de l'arc, accrochage visé.
+    private var guideA: Pt?
+    private var arcPts: [Pt] = []
+    private var snapHit: (p: Pt, kind: SnapKind)?
     private var downView: CGPoint?
     /// Où sont écrites les cotes des murs (pour cliquer dessus et taper la longueur).
     private var dimLabels: [(CGRect, UUID)] = []
@@ -233,9 +238,16 @@ final class PlanCanvas: NSView {
     /// puis alignement sur les coins (avec une ligne de repère en pointillés).
     private func infer(_ raw: Pt, from last: Pt?, shift: Bool) -> Pt {
         guides = []
+        snapHit = nil
         var q = snap(raw)
         let vertices = (editor.plan?.walls.flatMap { [$0.a, $0.b] } ?? []) + penPoints + roomPoints
-        if let v = vertices.first(where: { $0.dist(raw) < cm(10) }) { return v }
+        if let v = vertices.first(where: { $0.dist(raw) < cm(10) }) { snapHit = (v, .end); return v }
+        // dessin précis (v1.27) : milieu, intersection, perpendiculaire, sur le mur, lignes de construction
+        if [Tool.wall, .arc, .guide, .measure].contains(editor.tool), let plan = editor.plan,
+           let s = Precise.snap(plan, raw, radius: cm(10), from: last) {
+            snapHit = s
+            return s.p
+        }
         var lockX = false, lockY = false
         if let l = last {
             let s = straighten(from: l, to: q, force: shift)
@@ -304,12 +316,12 @@ final class PlanCanvas: NSView {
 
     /// Applique la longueur tapée dans la direction de la souris.
     private func applyTyped() -> Bool {
-        let len = Double(typed.replacingOccurrences(of: ",", with: ".")) ?? 0
+        let text = typed
         typed = ""
-        guard len > 0, let last = (editor.tool == .wall ? penPoints.last : roomPoints.last) else { return false }
-        var dir = (hover.map { infer($0, from: last, shift: NSEvent.modifierFlags.contains(.shift)) } ?? last + Pt(x: 1, y: 0)) - last
-        if dir.length < 0.001 { dir = Pt(x: 1, y: 0) }
-        let target = last + dir * (len / dir.length)
+        guard let last = (editor.tool == .wall ? penPoints.last : roomPoints.last) else { return false }
+        let toward = hover.map { infer($0, from: last, shift: NSEvent.modifierFlags.contains(.shift)) }
+        guard let t0 = Precise.parse(text, from: last, toward: toward) else { return false }
+        let target = Pt(x: (t0.x * 10).rounded() / 10, y: (t0.y * 10).rounded() / 10)
         if editor.tool == .wall { addPenSegment(to: target) } else { roomPoints.append(target) }
         needsDisplay = true
         return true
@@ -336,6 +348,7 @@ final class PlanCanvas: NSView {
         }
         if pr == nil, Layer.underlay.isOn, let u = plan.underlay, !u.isEmpty { drawUnderlay(u) }
         if (pr?.terrain ?? Layer.terrain.isOn), (plan.level ?? 0) == 0, let t = Terrains.of(plan, in: Editor.shared.project) { drawTerrain(plan, t) }
+        if pr == nil, Layer.guides.isOn { drawGuides(plan) }
         if pr == nil, let id = compareVersion, let other = plan.planFor(version: id) { drawGhost(other, current: plan) }
         if pr == nil, let below = Building.below(plan, in: Editor.shared.project) { drawLevelBelow(below) }
         // poteaux et poutres : structure, toujours dessinés (même sans le calque Meubles)
@@ -391,6 +404,7 @@ final class PlanCanvas: NSView {
             }
         }
         drawRoomPreview(plan)
+        drawPrecise(plan)
         if printing == nil { drawHighlights(plan) }
         drawMeasure()
         drawScaleBar()
@@ -413,9 +427,10 @@ final class PlanCanvas: NSView {
         let dot = NSBezierPath(ovalIn: CGRect(x: v.x - 4, y: v.y - 4, width: 8, height: 8))
         Palette.electric.setFill(); dot.fill()
         if editor.tool == .wall, let last = penPoints.last {
-            let w = Wall(a: last, b: q, thickness: editor.penThickness)
+            let end = Precise.parse(typed, from: last, toward: q) ?? q
+            let w = Wall(a: last, b: end, thickness: editor.penThickness)
             drawWall(w, plan: plan, preview: true)
-            drawDimension(a: last, b: q, side: 1, gap: w.thickness / 2, color: Palette.electric)
+            drawDimension(a: last, b: end, side: 1, gap: w.thickness / 2, color: Palette.electric)
             for (k, p) in penPoints.enumerated() {
                 let pv = toView(p), r: CGFloat = k == 0 && penPoints.count >= 3 ? 7 : 4
                 Palette.electric.setFill(); NSBezierPath(ovalIn: CGRect(x: pv.x - r, y: pv.y - r, width: 2 * r, height: 2 * r)).fill()
@@ -423,7 +438,7 @@ final class PlanCanvas: NSView {
         }
         // longueur tapée
         if !typed.isEmpty || !chain.isEmpty {
-            let txt = typed.isEmpty ? "tape une longueur…" : "Longueur : \(typed) cm  ↵"
+            let txt = Precise.label(typed)
             let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: typed.isEmpty ? .regular : .bold),
                                                         .foregroundColor: typed.isEmpty ? Palette.dim : NSColor.black]
             let sz = (txt as NSString).size(withAttributes: attrs)
@@ -466,11 +481,16 @@ final class PlanCanvas: NSView {
         } else if editor.tool == .wall {
             text = penPoints.isEmpty
                 ? "Crayon (\(Editor.penStyles[editor.penStyle].name)) : clique le point de départ."
-                : "Clique le point suivant, ou tape une longueur puis Entrée. Entrée ou Échap pour arrêter. Reviens au départ pour fermer la pièce."
+                : "Clique le point suivant, ou tape 350, 350<30 (angle) ou 120;-40 puis Entrée. Échap pour arrêter."
         } else if editor.tool.itemKind != nil && editor.tool != .lamp {
             text = "Clique sur un mur pour poser l'élément. Échap pour revenir à la sélection."
         } else if editor.tool == .lamp {
             text = "Clique où tu veux la lampe au plafond."
+        } else if editor.tool == .arc {
+            text = ["Arc : clique le point de départ.", "Clique le point d'arrivée.", "Clique un point du milieu de la courbe. Échap pour annuler."][min(arcPts.count, 2)]
+        } else if editor.tool == .guide {
+            text = guideA == nil ? "Ligne de construction : clique un premier point. Les murs s'accrochent aux lignes et à leurs croisements."
+                                 : "Clique un deuxième point pour la direction. Échap pour annuler."
         } else if editor.tool == .measure {
             text = "Mètre : clique-glisse d'un point à un autre. Il s'accroche aux coins et aux murs. Maj = bien droit. Échap pour effacer."
         } else if plan.furniture.isEmpty {
@@ -492,6 +512,93 @@ final class PlanCanvas: NSView {
     /// L'autre version du plan, en pointillés rouges : ce qui a été enlevé ou déplacé saute aux yeux.
     /// L'étage du dessous, en gris clair, pour caler les murs et l'escalier.
     /// Fond de plan DXF importé : traits gris fins, à décalquer.
+    /// Lignes de construction (v1.27) : droites infinies en tirets fins violets, jamais imprimées.
+    private func drawGuides(_ plan: Plan) {
+        let gs = Precise.guides(plan)
+        guard !gs.isEmpty else { return }
+        let violet = NSColor(calibratedRed: 0.55, green: 0.36, blue: 0.96, alpha: 0.7)
+        let far = Double((bounds.width + bounds.height) / scale) * 2
+        let c = toPlan(CGPoint(x: bounds.midX, y: bounds.midY))
+        for (a, b) in gs {
+            let u = (b - a) * (1 / a.dist(b))
+            let t = (c.x - a.x) * u.x + (c.y - a.y) * u.y
+            let path = NSBezierPath()
+            path.move(to: toView(a + u * (t - far)))
+            path.line(to: toView(a + u * (t + far)))
+            let dash: [CGFloat] = [8, 3, 2, 3]
+            path.setLineDash(dash, count: 4, phase: 0)
+            path.lineWidth = 1
+            violet.setStroke(); path.stroke()
+        }
+    }
+
+    /// Repère d'accrochage (carré, triangle, croix…) avec son nom, et aperçus des outils Arc et Ligne de construction.
+    private func drawPrecise(_ plan: Plan) {
+        let tool = editor.tool
+        guard [Tool.wall, .arc, .guide, .measure].contains(tool), let h = hover else { return }
+        let shift = NSEvent.modifierFlags.contains(.shift)
+        var from: Pt? = nil
+        if tool == .guide { from = guideA } else if tool == .arc { from = arcPts.last } else if tool == .wall { from = penPoints.last }
+        let q = infer(h, from: from, shift: shift)
+        let violet = NSColor(calibratedRed: 0.55, green: 0.36, blue: 0.96, alpha: 1)
+        if tool == .guide, let a = guideA {
+            let path = NSBezierPath(); path.move(to: toView(a)); path.line(to: toView(q))
+            let dash: [CGFloat] = [8, 3, 2, 3]
+            path.setLineDash(dash, count: 4, phase: 0); path.lineWidth = 1.2
+            violet.setStroke(); path.stroke()
+        }
+        if tool == .arc, !arcPts.isEmpty {
+            let pts = arcPts.count == 1 ? [arcPts[0], q] : Precise.arc(arcPts[0], q, arcPts[1])
+            let path = NSBezierPath()
+            for (k, p) in pts.enumerated() { if k == 0 { path.move(to: toView(p)) } else { path.line(to: toView(p)) } }
+            path.lineWidth = max(CGFloat(editor.penThickness) * scale, 2)
+            path.lineCapStyle = .round; path.lineJoinStyle = .round
+            Palette.accent.withAlphaComponent(0.45).setStroke(); path.stroke()
+            for p in arcPts {
+                let v = toView(p)
+                Palette.accent.setFill(); NSBezierPath(ovalIn: CGRect(x: v.x - 4, y: v.y - 4, width: 8, height: 8)).fill()
+            }
+        }
+        if tool == .arc || tool == .guide {
+            let v = toView(q)
+            Palette.accent.setFill(); NSBezierPath(ovalIn: CGRect(x: v.x - 3.5, y: v.y - 3.5, width: 7, height: 7)).fill()
+        }
+        guard let k = snapHit else { return }
+        if k.kind == .end && tool == .wall { return }
+        drawSnapMark(k.p, k.kind)
+    }
+
+    private func drawSnapMark(_ p: Pt, _ kind: SnapKind) {
+        let v = toView(p)
+        let red = NSColor(calibratedRed: 0.90, green: 0.28, blue: 0.30, alpha: 1)
+        let m = NSBezierPath()
+        switch kind {
+        case .end:
+            m.appendRect(CGRect(x: v.x - 5, y: v.y - 5, width: 10, height: 10))
+        case .mid:
+            m.move(to: CGPoint(x: v.x, y: v.y - 6))
+            m.line(to: CGPoint(x: v.x + 6, y: v.y + 5))
+            m.line(to: CGPoint(x: v.x - 6, y: v.y + 5))
+            m.close()
+        case .inter:
+            m.move(to: CGPoint(x: v.x - 5, y: v.y - 5)); m.line(to: CGPoint(x: v.x + 5, y: v.y + 5))
+            m.move(to: CGPoint(x: v.x + 5, y: v.y - 5)); m.line(to: CGPoint(x: v.x - 5, y: v.y + 5))
+        case .perp:
+            m.move(to: CGPoint(x: v.x - 6, y: v.y + 5)); m.line(to: CGPoint(x: v.x + 6, y: v.y + 5))
+            m.move(to: CGPoint(x: v.x - 2, y: v.y + 5)); m.line(to: CGPoint(x: v.x - 2, y: v.y - 6))
+        case .on, .guide:
+            m.appendOval(in: CGRect(x: v.x - 5, y: v.y - 5, width: 10, height: 10))
+        }
+        m.lineWidth = 1.6
+        red.setStroke(); m.stroke()
+        let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10, weight: .semibold), .foregroundColor: red]
+        let txt = kind.label as NSString
+        let sz = txt.size(withAttributes: attrs)
+        NSColor.white.withAlphaComponent(0.92).setFill()
+        CGRect(x: v.x + 9, y: v.y - 18, width: sz.width + 8, height: sz.height + 2).fill()
+        txt.draw(at: CGPoint(x: v.x + 13, y: v.y - 17), withAttributes: attrs)
+    }
+
     /// Parcelle (tirets verts, longueur des côtés), reculs de la maison, pente du terrain et nord (v1.26).
     private func drawTerrain(_ plan: Plan, _ t: Terrain) {
         let pts = t.points
@@ -1083,7 +1190,7 @@ final class PlanCanvas: NSView {
         hover = toPlan(mv)
         let tip = normMarks.first { $0.0.insetBy(dx: -3, dy: -3).contains(mv) }?.1
         if toolTip != tip { toolTip = tip }
-        if editor.tool == .wall || editor.tool == .room { needsDisplay = true }
+        if [Tool.wall, .room, .arc, .guide, .measure].contains(editor.tool) { needsDisplay = true }
     }
     override func mouseExited(with event: NSEvent) { hover = nil; needsDisplay = true }
 
@@ -1144,6 +1251,31 @@ final class PlanCanvas: NSView {
             let q = infer(p, from: nil, shift: false)
             measure = (q, q)
             drag = .measure
+        case .guide:
+            let q = infer(p, from: guideA, shift: event.modifierFlags.contains(.shift))
+            if let a = guideA {
+                guard a.dist(q) >= 1 else { return }
+                guideA = nil
+                let g = [a.x, a.y, q.x, q.y].map { ($0 * 10).rounded() / 10 }
+                editor.edit { $0.guides = ($0.guides ?? []) + [g] }
+            } else { guideA = q }
+        case .arc:
+            let q = infer(p, from: arcPts.last, shift: event.modifierFlags.contains(.shift))
+            arcPts.append(q)
+            if arcPts.count == 3 {
+                let pts = Precise.arc(arcPts[0], arcPts[2], arcPts[1])
+                arcPts = []
+                if pts.count > 2 {
+                    let t = editor.penThickness, h = editor.effectivePenHeight
+                    editor.edit { plan in
+                        for k in 0..<(pts.count - 1) {
+                            var w = Wall(a: pts[k], b: pts[k + 1], thickness: t, height: h)
+                            w.hideDim = true
+                            plan.walls.append(w)
+                        }
+                    }
+                } else { NSSound.beep() }
+            }
         case .wall:
             downView = v
             let q = infer(p, from: penPoints.last, shift: event.modifierFlags.contains(.shift))
@@ -1285,14 +1417,15 @@ final class PlanCanvas: NSView {
 
     override func keyDown(with event: NSEvent) {
         let drawing = (editor.tool == .wall && !penPoints.isEmpty) || (editor.tool == .room && !roomPoints.isEmpty)
-        if drawing, let ch = event.characters, !ch.isEmpty, ch.allSatisfy({ "0123456789,.".contains($0) }) {
+        if drawing, let ch = event.characters, !ch.isEmpty, ch.allSatisfy({ Precise.entryChars.contains($0) }) {
             typed += ch; needsDisplay = true; return
         }
         switch event.keyCode {
         case 51, 117:  // Effacer / Suppr
             if drawing && !typed.isEmpty { typed.removeLast() } else { editor.deleteSelection() }
         case 53:  // Échap
-            if measure != nil { measure = nil }
+            if guideA != nil || !arcPts.isEmpty { guideA = nil; arcPts = [] }
+            else if measure != nil { measure = nil }
             else if !penPoints.isEmpty { endPen() }
             else if !roomPoints.isEmpty { roomPoints = []; typed = "" }
             else { editor.tool = .select; editor.selection = nil }
@@ -1305,7 +1438,9 @@ final class PlanCanvas: NSView {
             switch event.charactersIgnoringModifiers {
             case "v": editor.tool = .select
             case "n": editor.tool = .room
-            case "m", "c": editor.tool = .wall
+            case "m": editor.tool = .wall
+            case "a": editor.tool = .arc
+            case "c": editor.tool = .guide
             case "p": editor.tool = .door
             case "f": editor.tool = .window
             case "e": editor.tool = .outlet
@@ -1335,6 +1470,8 @@ final class PlanCanvas: NSView {
     }
 
     func cancelRoom() {
+        if editor.tool != .guide { guideA = nil }
+        if editor.tool != .arc { arcPts = [] }
         if editor.tool != .room && !roomPoints.isEmpty { roomPoints = []; needsDisplay = true }
         if editor.tool != .wall && !penPoints.isEmpty { endPen() }
     }

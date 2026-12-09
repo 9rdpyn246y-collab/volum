@@ -8,7 +8,7 @@ enum Selection: Equatable {
 }
 
 enum Tool: Int, CaseIterable {
-    case select, room, wall, door, window, outlet, lightSwitch, lamp, measure
+    case select, room, wall, door, window, outlet, lightSwitch, lamp, measure, arc, guide
     var label: String {
         switch self {
         case .select: return "Sélection"
@@ -20,6 +20,8 @@ enum Tool: Int, CaseIterable {
         case .lightSwitch: return "Interrupteur"
         case .lamp: return "Lampe"
         case .measure: return "Mètre"
+        case .arc: return "Arc (mur courbe)"
+        case .guide: return "Ligne de construction"
         }
     }
     var symbol: String {
@@ -33,6 +35,8 @@ enum Tool: Int, CaseIterable {
         case .lightSwitch: return "lightswitch.on"
         case .lamp: return "lightbulb"
         case .measure: return "ruler"
+        case .arc: return "point.topleft.down.curvedto.point.bottomright.up"
+        case .guide: return "line.diagonal"
         }
     }
     var shortcut: String {
@@ -46,6 +50,8 @@ enum Tool: Int, CaseIterable {
         case .lightSwitch: return "I"
         case .lamp: return "L"
         case .measure: return "T"
+        case .arc: return "A"
+        case .guide: return "C"
         }
     }
     var itemKind: ItemKind? {

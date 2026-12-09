@@ -12,6 +12,7 @@ import * as Bld from './building.js';
 import { planForVersion } from './model.js';
 import { isStructure, layerColor, layerTotal } from './structure.js';
 import * as Ter from './terrain.js';
+import * as Pre from './precise.js';
 
 export const PAL = {
   accent: '#3B82F5', accentLight: '#94C4FC', electric: '#D98C05', sheet: '#FFFFFF',
@@ -131,9 +132,15 @@ export class PlanCanvas {
   /** Aimante un point : bouts de murs proches, sinon grille de 5 cm (1 cm si très zoomé). */
   snap(p, { exclude = null, from = null } = {}) {
     const r = this.cm(12);
+    this.snapKind = null;
     for (const w of editor.plan.walls) {
       if (w === exclude) continue;
-      for (const e of [w.a, w.b]) if (dist(e, p) < r) return { ...e };
+      for (const e of [w.a, w.b]) if (dist(e, p) < r) { this.snapKind = { p: { ...e }, kind: 'end' }; return { ...e }; }
+    }
+    // dessin précis (v1.27) : milieu, intersection, perpendiculaire, sur le mur, lignes de construction
+    if (['wall', 'arc', 'guide', 'measure'].includes(editor.tool)) {
+      const s = Pre.snapPoint(editor.plan, p, r, { from, exclude });
+      if (s) { this.snapKind = s; return s.p; }
     }
     if (from) {
       // angles droits et 45° quand on est proche
@@ -251,6 +258,25 @@ export class PlanCanvas {
       return;
     }
 
+    if (tool === 'guide') {
+      const s = this.snap(p, { from: this.guideA });
+      if (!this.guideA) { this.guideA = s; this.draw(); return; }
+      if (dist(s, this.guideA) < 1) return;
+      const a = this.guideA; this.guideA = null;
+      editor.change((plan) => { plan.guides = [...(plan.guides || []), [a.x, a.y, s.x, s.y].map((v) => Math.round(v * 10) / 10)]; });
+      return;
+    }
+    if (tool === 'arc') {
+      const s = this.snap(p, { from: this.arcPts?.[this.arcPts.length - 1] });
+      this.arcPts = [...(this.arcPts || []), s];
+      if (this.arcPts.length === 3) {
+        const [a, b, m] = this.arcPts; this.arcPts = null;
+        const pts = Pre.arcPoints(a, m, b);
+        if (pts.length > 2) editor.change((plan) => { for (let k = 0; k + 1 < pts.length; k++) plan.walls.push({ ...makeWall(pts[k], pts[k + 1], plan.type), hideDim: true }); });
+        else this.flash('Les trois points sont alignés : pas d\'arc');
+      }
+      this.draw(); return;
+    }
     if (tool === 'wall') {
       const s = this.snap(p, { from: this.chain?.last });
       if (!this.chain) { this.chain = { start: s, last: s, count: 0 }; this.typed = ''; this.onLength(''); this.draw(); return; }
@@ -367,16 +393,15 @@ export class PlanCanvas {
 
   /** Clavier pendant le tracé au crayon : longueur en cm puis Entrée. */
   key(e) {
+    if (e.key === 'Escape' && (this.guideA || this.arcPts)) { this.guideA = null; this.arcPts = null; this.draw(); return true; }
     if (editor.tool !== 'wall' || !this.chain) return false;
-    if (/^[0-9]$/.test(e.key) || (e.key === ',' || e.key === '.')) { this.typed += e.key === '.' ? ',' : e.key; this.onLength(this.typed); this.draw(); return true; }
+    if (Pre.ENTRY_CHARS.test(e.key)) { this.typed += e.key === '.' ? ',' : e.key; this.onLength(this.typed); this.draw(); return true; }
     if (e.key === 'Backspace' && this.typed) { this.typed = this.typed.slice(0, -1); this.onLength(this.typed); this.draw(); return true; }
     if (e.key === 'Enter') {
-      const L = parseFloat(this.typed.replace(',', '.'));
-      if (L > 0 && this.hover) {
-        const c = this.chain; let dir = sub(this.snap(this.hover, { from: c.last }), c.last);
-        const l = Math.hypot(dir.x, dir.y) || 1; dir = mul(dir, 1 / l);
-        this.addChainWall(add(c.last, mul(dir, L)));
-      } else this.endChain();
+      const c = this.chain;
+      const q = Pre.parseEntry(this.typed, c.last, this.hover ? this.snap(this.hover, { from: c.last }) : null);
+      if (q) this.addChainWall(P(Math.round(q.x * 10) / 10, Math.round(q.y * 10) / 10));
+      else this.endChain();
       return true;
     }
     if (e.key === 'Escape') { this.endChain(); return true; }
@@ -394,6 +419,51 @@ export class PlanCanvas {
   /** Plan électrique : couleur du circuit autour de chaque élément, liens interrupteur → lampes, légende. */
   /** L'étage du dessous en gris clair, et ses escaliers en bleu. */
   /** Fond de plan DXF importé : traits gris fins, à décalquer. */
+  /** Lignes de construction (v1.27) : droites infinies en tirets fins, jamais imprimées. */
+  drawGuides(plan) {
+    const gs = Pre.guidesOf(plan); if (!gs.length) return;
+    const g = this.g, R = (this.w + this.h) / this.scale * 2;
+    g.strokeStyle = rgba('#8B5CF6', 0.7); g.lineWidth = 1; g.setLineDash([8, 3, 2, 3]);
+    for (const q of gs) {
+      const a = P(q[0], q[1]), b = P(q[2], q[3]), L = dist(a, b), u = P((b.x - a.x) / L, (b.y - a.y) / L);
+      const c = this.toPlan(P(this.w / 2, this.h / 2)), t = (c.x - a.x) * u.x + (c.y - a.y) * u.y;
+      const p0 = this.toView(add(a, mul(u, t - R))), p1 = this.toView(add(a, mul(u, t + R)));
+      g.beginPath(); g.moveTo(p0.x, p0.y); g.lineTo(p1.x, p1.y); g.stroke();
+    }
+    g.setLineDash([]);
+  }
+  /** Repère d'accrochage (carré, triangle, croix…) avec son nom, et aperçus des outils Arc et Ligne. */
+  drawPrecise(plan) {
+    const g = this.g, tool = editor.tool;
+    if (!['wall', 'arc', 'guide', 'measure'].includes(tool) || !this.hover) return;
+    const from = tool === 'guide' ? this.guideA : tool === 'arc' ? this.arcPts?.[this.arcPts.length - 1] : tool === 'wall' ? this.chain?.last : null;
+    const h = this.snap(this.hover, { from });
+    const k = this.snapKind;
+    if (tool === 'guide' && this.guideA) {
+      const a = this.toView(this.guideA), b = this.toView(h);
+      g.strokeStyle = '#8B5CF6'; g.lineWidth = 1.2; g.setLineDash([8, 3, 2, 3]); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.setLineDash([]);
+    }
+    if (tool === 'arc' && this.arcPts?.length) {
+      const pts = this.arcPts.length === 1 ? [this.arcPts[0], h] : Pre.arcPoints(this.arcPts[0], h, this.arcPts[1]);
+      g.strokeStyle = PAL.accent; g.lineWidth = Math.max(PLAN_THICK(plan) * this.scale, 2); g.globalAlpha = 0.45; g.lineCap = 'round';
+      g.beginPath(); pts.forEach((q, i) => { const v = this.toView(q); i ? g.lineTo(v.x, v.y) : g.moveTo(v.x, v.y); }); g.stroke();
+      g.globalAlpha = 1; g.lineCap = 'butt';
+      for (const q of this.arcPts) { const v = this.toView(q); g.fillStyle = PAL.accent; g.beginPath(); g.arc(v.x, v.y, 4, 0, Math.PI * 2); g.fill(); }
+    }
+    if (!k || k.kind === 'end' && tool === 'wall') return;
+    const v = this.toView(k.p), c = '#E5484D';
+    g.strokeStyle = c; g.lineWidth = 1.6; g.beginPath();
+    if (k.kind === 'end') g.rect(v.x - 5, v.y - 5, 10, 10);
+    else if (k.kind === 'mid') { g.moveTo(v.x, v.y - 6); g.lineTo(v.x + 6, v.y + 5); g.lineTo(v.x - 6, v.y + 5); g.closePath(); }
+    else if (k.kind === 'inter') { g.moveTo(v.x - 5, v.y - 5); g.lineTo(v.x + 5, v.y + 5); g.moveTo(v.x + 5, v.y - 5); g.lineTo(v.x - 5, v.y + 5); }
+    else if (k.kind === 'perp') { g.moveTo(v.x - 6, v.y + 5); g.lineTo(v.x + 6, v.y + 5); g.moveTo(v.x - 2, v.y + 5); g.lineTo(v.x - 2, v.y - 6); }
+    else { g.arc(v.x, v.y, 5, 0, Math.PI * 2); }
+    g.stroke();
+    g.font = '600 10px ui-sans-serif, -apple-system, "Segoe UI", sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
+    const t = Pre.KINDS[k.kind], tw = g.measureText(t).width;
+    g.fillStyle = 'rgba(255,255,255,0.92)'; g.fillRect(v.x + 9, v.y - 17, tw + 8, 14);
+    g.fillStyle = c; g.fillText(t, v.x + 13, v.y - 10);
+  }
   /** Parcelle (tirets verts, longueur des côtés), reculs de la maison, pente du terrain et nord (v1.26). */
   drawTerrain(plan, t) {
     const pts = Ter.parcelPoints(t); if (pts.length < 3) return;
@@ -548,6 +618,7 @@ export class PlanCanvas {
     const L = pr || editor.layers || {};
     if (!pr && L.underlay !== false && plan.underlay?.length) this.drawUnderlay(plan.underlay);
     if (L.terrain !== false && (plan.level == null || plan.level === 0)) this.drawTerrain(plan, Ter.terrainOf(plan, editor.project));
+    if (!pr && L.guides !== false) this.drawGuides(plan);
 
     const rooms = findRooms(plan);
     const fl = Cat.floor(plan.floor);
@@ -637,6 +708,7 @@ export class PlanCanvas {
     }
 
     // aperçus d'outils
+    if (!pr) this.drawPrecise(plan);
     const d = this.drag;
     if (d?.type === 'room') {
       const a = this.toView(d.a), b = this.toView(d.b);
@@ -650,9 +722,7 @@ export class PlanCanvas {
       const hv = this.toView(h);
       g.fillStyle = PAL.accent; g.beginPath(); g.arc(hv.x, hv.y, 4, 0, Math.PI * 2); g.fill();
       if (this.chain) {
-        let end = h;
-        const L = parseFloat(this.typed.replace(',', '.'));
-        if (L > 0) { let dir = sub(h, this.chain.last); const l = Math.hypot(dir.x, dir.y) || 1; end = add(this.chain.last, mul(dir, L / l)); }
+        const end = Pre.parseEntry(this.typed, this.chain.last, h) || h;
         const t = PLAN_THICK(plan);
         this.drawWall({ a: this.chain.last, b: end, thickness: t, id: '_' }, true);
         this.drawDimension(this.chain.last, end, 1, t / 2, PAL.accent);
