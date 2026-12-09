@@ -861,7 +861,6 @@ final class MainController: NSObject, NSToolbarDelegate {
     /// Cache les commandes de la barre du haut pendant l'intro (tout reste noir).
     func setChromeVisible(_ visible: Bool) {
         chromeVisible = visible
-        for v in [sidebarButton, homeButton] as [NSView] { v.isHidden = !visible }
         refreshVisibility()
         root.window?.backgroundColor = visible ? Palette.panel : .black
     }
@@ -875,7 +874,9 @@ final class MainController: NSObject, NSToolbarDelegate {
         toolPicker.isEnabled = !showing3D
         // À l'accueil, les outils de travail sont cachés (pas seulement grisés).
         let hideTools = onHome || !chromeVisible
-        for v in [toolPicker, fitButton, modePicker, claudeButton, saveGroup] as [NSView] { v.isHidden = hideTools }
+        // À l'accueil, la barre du haut est vide (seulement les boutons de la fenêtre).
+        for v in [toolPicker, fitButton, modePicker, claudeButton, saveGroup, homeButton, sidebarButton] as [NSView] { v.isHidden = hideTools }
+        if onHome && showingSidebar { toggleSidebar() }
         refreshSaveState()
     }
 
@@ -1391,7 +1392,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         step("accueil : outils cachés") {
             self.main.showHome()
-            guard self.main.toolPicker.isHidden, self.main.saveGroup.isHidden else { print("SMOKE ÉCHEC accueil : outils visibles"); exit(26) }
+            guard self.main.toolPicker.isHidden, self.main.saveGroup.isHidden, self.main.homeButton.isHidden else { print("SMOKE ÉCHEC accueil : outils visibles"); exit(26) }
             self.main.showingHome = false
             guard !self.main.toolPicker.isHidden else { print("SMOKE ÉCHEC outils cachés hors accueil"); exit(26) }
         }
