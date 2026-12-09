@@ -1,5 +1,15 @@
 # Journal des versions
 
+## v1.13 — 2026-12-09
+- Nouveau : on ajoute et on enlève des éléments directement dans la vue 3D, par un clic droit (appui long sur tablette) :
+  - sur un mur : porte, fenêtre, prise ou interrupteur à cet endroit, du côté où tu regardes ; couleur du mur ; supprimer le mur ;
+  - sur le sol : lampe au plafond, spot encastré, meuble, ou un nouveau mur (« Commencer un mur ici », puis « Finir le mur ici ») ;
+  - sur un élément ou un meuble : le changer de côté, passer une lampe en spot, tourner, dupliquer, supprimer.
+  Ça marche aussi pendant la visite.
+- Visite façon Street View : plus de grosse barre en bas. Un petit personnage orange dans le coin en haut à droite : attrape-le et lâche-le dans la pièce, la visite commence à cet endroit, en regardant dans le même sens que toi. Un clic dessus démarre depuis la porte.
+- L'heure du soleil est derrière le petit bouton soleil, et une croix sert à sortir de la visite. L'aide s'affiche quelques secondes puis disparaît.
+- Site web : pareil.
+
 ## v1.12 — 2026-12-08
 - Nouveau : versions du plan (avant / après travaux). Plan → Versions du plan → « Nouvelle version », ou le bouton dans le panneau de droite. La version actuelle reste gardée (ex. « Avant travaux »), tu dessines la suite sur une copie (« Après travaux »). On passe de l'une à l'autre en un clic, en 2D comme en 3D.
 - Comparer : la version d'avant s'affiche en fantôme sur le plan, en rouge ce qui n'est plus là, en vert ce qui est nouveau.

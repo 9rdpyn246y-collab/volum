@@ -219,16 +219,24 @@ final class VolumSCNView: SCNView {
         if Walk.canMove(in: plan, from: pos, to: pos + move) { pos = pos + move; place() }
     }
 
-    /// Test automatique : on avance tout droit longtemps, on ne doit jamais sortir de la pièce.
+    /// Test automatique : on marche longtemps en tournant ; on ne doit jamais traverser un mur ailleurs que par une porte.
     func walkSelfTest() -> Bool {
         guard walking, let plan = plan else { return false }
-        let rooms = Rooms.find(in: plan)
+        let start = pos
+        var ok = true
         keys = ["z"]
-        for k in 0..<600 { if k % 150 == 0 { yaw += 1.3 }; tick() }
+        for k in 0..<600 {
+            if k % 150 == 0 { yaw += 1.3 }
+            let before = pos
+            tick()
+            for w in plan.walls where Walk.segmentsCross(before, pos, w.a, w.b) {
+                let t = w.project(pos).t
+                if !plan.items.contains(where: { $0.kind == .door && $0.wallID == w.id && abs(t - $0.t) < $0.width / 2 }) { ok = false }
+            }
+        }
         keys = []
-        let inside = rooms.isEmpty || rooms.contains { Norms.pointIn(pos, $0.axis) }
-        print("SMOKE visite : position \(Int(pos.x)), \(Int(pos.y)) · dans une pièce : \(inside)")
-        return inside
+        print("SMOKE visite : de \(Int(start.x)), \(Int(start.y)) à \(Int(pos.x)), \(Int(pos.y)) · aucun mur traversé : \(ok)")
+        return ok
     }
 }
 
