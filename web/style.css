@@ -73,6 +73,7 @@ h2 { font-size: 15px; font-weight: 650; color: var(--ink); margin: 26px 0 12px; 
 .menu button:hover { background: var(--accent); color: #fff; }
 .menu button span { color: var(--dim); }
 .menu button:hover span { color: #dbe8ff; }
+.menu { max-height: calc(100vh - 70px); overflow-y: auto; }
 .menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 4px; }
 .menu .lbl { font-size: 11px; color: var(--dim); padding: 6px 10px 2px; text-transform: uppercase; letter-spacing: .5px; }
 
