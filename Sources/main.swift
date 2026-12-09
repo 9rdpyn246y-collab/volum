@@ -1388,6 +1388,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             ed.undo(); ed.undo()
             print("SMOKE étages dans le projet : \(n) plans")
         }
+        step("IFC (BIM)") {
+            if let err = Ifc.selfTest(ed.project) { print("SMOKE ÉCHEC IFC : " + err); exit(33) }
+        }
         step("export DXF + 3D") {
             if let p = ed.plan, let err = DxfExport.selfTest(p, project: ed.project) { print("SMOKE ÉCHEC export : " + err); exit(31) }
         }
@@ -1811,6 +1814,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     @objc func exportDXF() { DxfExport.exportPlan() }
     @objc func export3DFile() { DxfExport.export3D() }
     @objc func importDXF() { DxfExport.importUnderlay() }
+    @objc func exportIFC() { Ifc.exportProject() }
+    @objc func importIFC() { Ifc.importFile() }
     @objc func removeUnderlay() { Editor.shared.edit { $0.underlay = nil } }
 
     @objc func exportImage() {
@@ -1880,6 +1885,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         fileMenu.addItem(withTitle: "Exporter une image…", action: #selector(exportImage), keyEquivalent: "e")
         fileMenu.addItem(withTitle: "Exporter le plan en DXF (AutoCAD…)…", action: #selector(exportDXF), keyEquivalent: "")
         fileMenu.addItem(withTitle: "Exporter la 3D (USDZ, OBJ, STL)…", action: #selector(export3DFile), keyEquivalent: "")
+        fileMenu.addItem(withTitle: "Exporter en IFC (BIM : ArchiCAD, Revit…)…", action: #selector(exportIFC), keyEquivalent: "")
+        fileMenu.addItem(withTitle: "Importer un IFC (ArchiCAD, Revit…)…", action: #selector(importIFC), keyEquivalent: "")
         fileMenu.addItem(withTitle: "Importer un DXF comme fond de plan…", action: #selector(importDXF), keyEquivalent: "")
         fileMenu.addItem(withTitle: "Retirer le fond de plan DXF", action: #selector(removeUnderlay), keyEquivalent: "")
         fileMenu.addItem(.separator())

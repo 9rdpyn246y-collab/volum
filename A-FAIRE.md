@@ -13,7 +13,6 @@ Ordre validé par Marc le 2026-12-09 : de v1.17 à v1.28, une MAJ par étape (Ma
 
 ## Pour les pros (archi, maîtres d'œuvre) — ajouté le 2026-12-09
 Ce qui manque face à AutoCAD, SketchUp, ArchiCAD et Twinmotion, dans l'ordre conseillé (le plus utile d'abord) :
-- [ ] v1.21 — Échanger avec leurs logiciels (2/2) : import / export IFC (BIM, ArchiCAD).
 - [ ] v1.22 — Plans de pro : calques, hachures, cotes en chaîne, niveaux, coupes et façades générées.
 - [ ] v1.23 — Bâtiment complet : dalles, poteaux, poutres, murs en couches (isolant, placo) — avec les étages et le toit (v1.18).
 - [ ] v1.24 — Quantités : liste des portes et fenêtres, surfaces de murs (peinture) et de sols, surface habitable et Carrez, métrés.
@@ -28,6 +27,7 @@ Atouts de Volum à garder en avant : scan iPhone avec vraies couleurs, IA qui mo
 - Liste de courses / devis (choix de Marc, 2026-12-08).
 
 ## Fait
+- [x] v1.21 — IFC (BIM) : export IFC4 du projet entier (étages, murs avec axe et volume, portes et fenêtres dans leurs ouvertures, pièces, meubles, prises / interrupteurs / lampes), import IFC (étages, murs par axe / profil rectangle / contour, épaisseur par les couches de matériaux, portes, fenêtres), ajouté au projet sans rien effacer (Mac + site).
 - [x] v1.20 — Dossier PDF de pro (Mac + site, le site sait maintenant faire des PDF) : choix des plans / étages, plan de la maison, plan électrique ou les deux, échelle 1/20 à 1/200 (l'échelle suivante si le plan ne tient pas), A4 / A3, page de garde (titre, client, adresse, auteur, indice, sommaire, image 3D), page légende et nomenclature (symboles + quantités, tableau électrique, pièces et surfaces), cadre avec repères et cartouche sur chaque page (indice, modification, date, projet, client, dessiné par, échelle, page). Infos du cartouche gardées dans le projet (Project.info).
 - [x] v1.19 — Export DXF du plan (calques, cotes, pièces), export 3D (Mac : USDZ, OBJ, STL ; site : GLB, OBJ, USDZ, STL), import d'un DXF en fond de plan à décalquer. Choix faits seul (Marc dormait) : pas de DWG (format fermé d'Autodesk, le DXF s'ouvre partout, AutoCAD l'enregistre en DWG), pas de FBX (format fermé, remplacé par GLB / USDZ / OBJ que Twinmotion, SketchUp et Blender lisent), import DXF en fond de plan plutôt qu'en murs (un DXF n'a pas de murs, seulement des traits).
 - [x] v1.18 — Étages (niveaux empilés en 3D, étage du dessous en gris sur le plan), escaliers, toit plat / 2 pans / 4 pans (Mac + site).

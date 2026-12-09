@@ -1,5 +1,10 @@
 # Journal des versions
 
+## v1.21 — 2026-12-09
+- Nouveau : exporter en IFC, le format BIM d'ArchiCAD, Revit, BIMcollab, Solibri… (Mac : Fichier → « Exporter en IFC » ; site : menu ⋯). Tout le projet part dans un seul fichier IFC4 : un étage par plan (à sa hauteur), les murs (axe + volume, épaisseur, hauteur), les portes et les fenêtres posées dans leurs ouvertures, les pièces avec leur nom et leur surface, les meubles, les prises, interrupteurs et lampes.
+- Nouveau : importer un IFC (Mac : Fichier → « Importer un IFC » ; site : menu ⋯). Volum lit les étages, les murs (avec leur épaisseur et leur hauteur), les portes et les fenêtres, et les ajoute au projet comme nouveaux plans, sans rien effacer. Les unités du fichier (mm, cm, m, pieds) sont respectées.
+- Pas encore lus à l'import : dalles, toits, escaliers, meubles et objets d'autres logiciels (prévus avec la v1.23).
+
 ## v1.20 — 2026-12-09
 - Nouveau : l'export PDF devient un vrai dossier de plans, comme ceux des bureaux d'études (Mac : Fichier → Exporter en PDF, ⌘P ; site : menu ⋯ → Exporter en PDF, Ctrl/⌘ P — le site sait maintenant faire des PDF).
   - Tu choisis exactement ce que tu exportes : quels plans ou étages (cases à cocher), et le contenu : plan de la maison, plan électrique, ou les deux (une page chacun).

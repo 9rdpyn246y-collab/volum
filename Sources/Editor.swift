@@ -342,6 +342,17 @@ final class Editor {
         currentIndex = project.plans.count - 1
     }
 
+    /// Ajoute des plans (import IFC) et ouvre le premier. Un niveau déjà pris dans le projet est enlevé.
+    func addPlans(_ list: [Plan]) {
+        guard !list.isEmpty else { return }
+        let first = project.plans.count
+        editProject { pr in
+            let used = Set(pr.plans.compactMap(\.level))
+            for var p in list { if let l = p.level, used.contains(l) { p.level = nil }; pr.plans.append(p) }
+        }
+        currentIndex = first
+    }
+
     func addPlan(type: PlanType, name: String? = nil, shape: RoomShape = .rectangle,
                  width: Double? = nil, depth: Double? = nil, height: Double? = nil, extras: Bool = true) {
         let n = (name?.isEmpty == false ? name! : nextName(for: type))
