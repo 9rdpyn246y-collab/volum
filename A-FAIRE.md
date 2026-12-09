@@ -6,17 +6,18 @@ Chaque version arrive par la mise à jour automatique.
 - Volum existe en **app Mac** (`Sources/`) et en **site web** (`web/`, en ligne sur GitHub Pages). Même dépôt, même numéro de version (celui d'`Info.plist`), mêmes fichiers `.volum`.
 - Chaque nouvelle fonction se fait **des deux côtés** dans la même version. Seule la façon de l'utiliser change (menus du Mac ↔ menu ⋯ du site).
 - Chaque push sur `main` remet le site en ligne (workflow « Site web ») ; la page ouverte propose « Rafraîchir » dès qu'une nouvelle version est en ligne.
-- Pas encore dans le web (à rattraper) : Claude dans Volum, plan depuis des photos, scan iPhone (USDZ et All Data), export PDF, mes objets (image + lien), vraies couleurs depuis les photos.
+- Pas encore dans le web (à rattraper) : connecteur app Claude (Mac seulement : le site ne peut pas lancer de connecteur local ; il a « Demander à Claude » par claude.ai), Claude par clé API, plan depuis des photos, scan iPhone (USDZ et All Data), export PDF, mes objets (image + lien), vraies couleurs depuis les photos.
 
 ## En cours
-- [ ] v1.14 — Plan électrique : circuits, lien interrupteurs ↔ lampes.
-- [ ] v1.15 — Plusieurs étages, escaliers, toit.
+- [ ] v1.15 — Plan électrique : circuits, lien interrupteurs ↔ lampes.
+- [ ] v1.16 — Plusieurs étages, escaliers, toit.
 - [ ] Photos de la pièce : textures réalistes tirées des photos dans la 3D.
 
 ## Écarté
 - Liste de courses / devis (choix de Marc, 2026-12-08).
 
 ## Fait
+- [x] Claude sans clé API : connecteur dans l'app Claude (Mac), « Demander à Claude » par claude.ai + « Appliquer la réponse » (Mac + web) ; vraies couleurs relevées automatiquement sur les photos du zip du scan (v1.14)
 - [x] Ajouter / enlever des éléments dans la vue 3D (clic droit), visite façon Street View avec un personnage à lâcher (v1.13, Mac + web)
 - [x] Versions du plan (avant / après travaux) avec comparaison, mètre, redresser les angles à 90° (v1.12, Mac + web)
 - [x] Visite 3D à hauteur d'yeux, lumière selon l'heure, ombres (v1.11, Mac + web)

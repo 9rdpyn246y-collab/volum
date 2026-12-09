@@ -7,6 +7,7 @@ import {
 } from './model.js';
 import * as Cat from './catalog.js';
 import { newVersion, switchVersion, deleteCurrentVersion, straighten, wallNormal, makeWall, makeItem as makeItemFor } from './model.js';
+import { buildPrompt, claudeLink, parseActions, applyActions } from './claude.js';
 import { checkNorms, completeNorms, usageOf, setUsage, spotGrid, roomCenter, USAGES, isSpot, makeSpot, pointIn as pointInPoly } from './norms.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -639,6 +640,7 @@ function buildMenu() {
     item('Nouvelle version du plan (avant / après)…', askNewVersion),
     item('Redresser les angles (90°)', doStraighten),
     item('Vérifier la norme électrique (NF C 15-100)…', showNorms),
+    item('Demander à Claude…', askClaude, 'K'),
     item('Visite 3D à hauteur d\'yeux', async () => { if (view === 'plan') setView('3d'); await ensure3D(); toggleWalk(); }),
     h('hr'),
     item('Raccourcis clavier', showShortcuts),
@@ -676,6 +678,54 @@ async function doStraighten() {
   editor.change((p) => { n = straighten(p); });
   await dialog(n ? `${n} mur${n > 1 ? 's' : ''} redressé${n > 1 ? 's' : ''}` : 'Le plan est déjà à l\'équerre',
     n ? 'Les angles presque droits (à 7° près) sont maintenant de vrais 90°. Les coins restent accrochés. Ctrl/⌘ Z pour annuler.' : 'Les murs presque droits sont déjà bien droits.', [], 'OK');
+}
+
+// ---------- Claude (sans clé API : on passe par claude.ai, avec l'abonnement de chacun) ----------
+let claudeText = '';
+function askClaude() {
+  const plan = editor.plan; if (!plan) return;
+  const back = $('#dialog'); back.innerHTML = '';
+  const close = () => { back.hidden = true; back.innerHTML = ''; };
+  const q = h('textarea', { rows: 3, placeholder: 'Ex. : aménage la chambre avec un lit 140, un bureau et une armoire', style: 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid #d5d9e0' });
+  q.value = claudeText;
+  const reply = h('textarea', { rows: 4, placeholder: 'Colle ici la réponse de Claude (bouton « Copier » sous sa réponse)', style: 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid #d5d9e0' });
+  const note = h('p', { class: 'muted small', id: 'claude-note' }, '');
+  const send = async () => {
+    const text = q.value.trim(); if (!text) { q.focus(); return; }
+    claudeText = text;
+    const prompt = buildPrompt(editor.plan, text);
+    let copied = false;
+    try { await navigator.clipboard.writeText(prompt); copied = true; } catch { /* navigateur sans presse-papiers */ }
+    const l = claudeLink(prompt);
+    window.open(l.url, '_blank', 'noopener');
+    note.textContent = (l.prefilled ? 'claude.ai est ouvert avec ta question et le plan : envoie-la là-bas.'
+      : copied ? 'Le plan est long : colle la question dans claude.ai (Ctrl/⌘ V) et envoie.' : 'Le plan est long et je n\'ai pas pu le copier : réessaie depuis un navigateur récent.')
+      + ' Quand Claude a répondu, copie sa réponse et colle-la ci-dessous.';
+    reply.focus();
+  };
+  const apply = () => {
+    const list = parseActions(reply.value || '');
+    if (!list) { note.textContent = 'Je ne trouve pas de changements dans ce texte. Copie toute la réponse de Claude (elle finit par un bloc « volum »). Si Claude n\'a rien proposé, demande-lui : « donne-moi le bloc volum ».'; return; }
+    let r;
+    editor.change((p) => { r = applyActions(p, list); });
+    if (!r.done) editor.undo();
+    note.textContent = (r.done ? `${r.done} changement${r.done > 1 ? 's' : ''} appliqué${r.done > 1 ? 's' : ''} au plan (Ctrl/⌘ Z pour annuler).` : 'Aucun changement n\'a pu être appliqué.')
+      + (r.errors.length ? ' Pas fait : ' + r.errors.join(' ; ') : '');
+    if (r.done) { reply.value = ''; rebuild3D(true); }
+  };
+  const box = h('div', { class: 'dialog', style: 'width:min(520px,92vw)' },
+    h('h3', {}, 'Demander à Claude'),
+    h('p', { class: 'muted small' }, 'Avec ton compte Claude, sans clé API : Volum ouvre claude.ai avec ta question et tout le plan (cotes, murs, portes, prises, meubles). Tu peux y glisser des photos de la pièce pour les couleurs et les matières.'),
+    q,
+    h('div', { class: 'actions', style: 'justify-content:flex-start;margin:8px 0 14px' }, h('button', { type: 'button', class: 'btn primary', onclick: send }, 'Ouvrir dans claude.ai')),
+    reply,
+    note,
+    h('div', { class: 'actions' },
+      h('button', { type: 'button', class: 'btn', onclick: close }, 'Fermer'),
+      h('button', { type: 'button', class: 'btn primary', onclick: apply }, 'Appliquer la réponse de Claude')));
+  back.onclick = (e) => { if (e.target === back) close(); };
+  back.append(box); back.hidden = false;
+  q.focus();
 }
 
 function showNorms() {
@@ -736,7 +786,9 @@ addEventListener('keydown', (e) => {
   if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); editor.redo(); return; }
   if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); download(safe(editor.project.name) + '.volum', exportProject(editor.project), 'application/json'); return; }
   if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); $('#file-input').click(); return; }
+  if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); askClaude(); return; }
   if (mod) return;
+  if (e.key === 'k' || e.key === 'K') { askClaude(); return; }
   if (plan2d.key(e)) { e.preventDefault(); return; }
   if (e.key === ' ') { plan2d.spaceDown = true; return; }
   if (e.key === 'Escape') { closeFurniture(); editor.setTool('select'); editor.select(null); return; }
@@ -789,6 +841,7 @@ async function start() {
 
   $('#btn-home').onclick = () => { if (editor.project) Store.save(editor.project); showHome(); };
   $('#btn-undo').onclick = () => editor.undo();
+  $('#btn-claude').onclick = () => askClaude();
   $('#btn-redo').onclick = () => editor.redo();
   $('#btn-fit').onclick = () => plan2d.fit();
   $('#btn-frame').onclick = () => scene3d?.frame();

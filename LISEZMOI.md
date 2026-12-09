@@ -49,6 +49,14 @@ Volum se construit, s'installe dans Applications et s'ouvre. La première fois, 
 | ⌘E | Exporter une image |
 | ⌘⌃F | Plein écran |
 
+## Claude dans Volum (avec ton propre compte, sans clé API)
+
+1. Installe l'app Claude pour Mac (claude.ai/download) et connecte-toi avec ton compte.
+2. Dans Volum : menu Plan → « Brancher Volum à l'app Claude… » → Brancher, puis « Rouvrir Claude ».
+3. Dans une conversation Claude, demande par exemple : « Regarde mon plan Volum et place un bureau sous la fenêtre ». Laisse Volum ouvert : les changements apparaissent en direct (⌘Z pour annuler).
+
+Sans l'app Claude : bouton « Demander à Claude » (⌘K) → ta question s'ouvre dans claude.ai avec tout le plan ; copie la réponse de Claude puis « Appliquer la réponse de Claude ».
+
 ## Où sont mes plans ?
 
 Tout est enregistré automatiquement, projet par projet, dans **Documents/Volum/** :
