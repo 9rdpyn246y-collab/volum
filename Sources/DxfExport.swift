@@ -275,7 +275,14 @@ enum DxfExport {
         func arcPts(_ cx: Double, _ cy: Double, _ r: Double, _ a0: Double, _ a1In: Double) -> [(Double, Double)] {
             var a1 = a1In; while a1 <= a0 { a1 += 360 }
             let n = max(4, Int(((a1 - a0) / 10).rounded(.up)))
-            return (0...n).map { i in let a = (a0 + (a1 - a0) * Double(i) / Double(n)) * .pi / 180; return (cx + r * cos(a), cy + r * sin(a)) }
+            var out: [(Double, Double)] = []
+            let span: Double = a1 - a0
+            for i in 0...n {
+                let f: Double = Double(i) / Double(n)
+                let a: Double = (a0 + span * f) * Double.pi / 180
+                out.append((cx + r * cos(a), cy + r * sin(a)))
+            }
+            return out
         }
         var section = "", insunits = 0
         var poly: (pts: [(Double, Double)], closed: Bool)?
@@ -313,16 +320,21 @@ enum DxfExport {
         let size = max(hi.0 - lo.0, hi.1 - lo.1)
         let units: [Int: (Double, String)] = [1: (2.54, "pouces"), 2: (30.48, "pieds"), 4: (0.1, "mm"), 5: (1, "cm"), 6: (100, "m")]
         let (sc, unit) = units[insunits] ?? (size > 5000 ? (0.1, "mm (deviné)") : size < 100 ? (100, "m (deviné)") : (1, "cm (deviné)"))
-        var segs = raw.map { [$0[0] * sc, -$0[1] * sc, $0[2] * sc, -$0[3] * sc] }
+        var segs = raw.map { (q: [Double]) -> [Double] in [q[0] * sc, -q[1] * sc, q[2] * sc, -q[3] * sc] }
         let ulo = Pt(x: lo.0 * sc, y: -hi.1 * sc), uhi = Pt(x: hi.0 * sc, y: -lo.1 * sc)
         var tmin = Pt(x: 0, y: 0), tmax = Pt(x: 0, y: 0)
         if let p = plan, !p.walls.isEmpty {
             let xs = p.walls.flatMap { [$0.a.x, $0.b.x] }, ys = p.walls.flatMap { [$0.a.y, $0.b.y] }
             tmin = Pt(x: xs.min()!, y: ys.min()!); tmax = Pt(x: xs.max()!, y: ys.max()!)
         }
-        let far = uhi.x < tmin.x - 1000 || ulo.x > tmax.x + 1000 || uhi.y < tmin.y - 1000 || ulo.y > tmax.y + 1000
-        if far { let dx = tmin.x - ulo.x, dy = tmin.y - ulo.y; segs = segs.map { [$0[0] + dx, $0[1] + dy, $0[2] + dx, $0[3] + dy] } }
-        segs = segs.map { $0.map { ($0 * 10).rounded() / 10 } }
+        let farX: Bool = uhi.x < tmin.x - 1000 || ulo.x > tmax.x + 1000
+        let farY: Bool = uhi.y < tmin.y - 1000 || ulo.y > tmax.y + 1000
+        let far = farX || farY
+        if far {
+            let dx: Double = tmin.x - ulo.x, dy: Double = tmin.y - ulo.y
+            segs = segs.map { (q: [Double]) -> [Double] in [q[0] + dx, q[1] + dy, q[2] + dx, q[3] + dy] }
+        }
+        segs = segs.map { (q: [Double]) -> [Double] in q.map { (v: Double) -> Double in (v * 10).rounded() / 10 } }
         return (segs, unit)
     }
 
