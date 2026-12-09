@@ -112,6 +112,12 @@ final class VolumSCNView: SCNView {
     private var timer: Timer?
     private var lastDrag: NSPoint?
     var onExitWalk: (() -> Void)?
+    /// Clic droit : le menu pour ajouter ou enlever des éléments à cet endroit.
+    var onContextMenu: ((CGPoint) -> NSMenu?)?
+
+    override func menu(for event: NSEvent) -> NSMenu? {
+        onContextMenu?(convert(event.locationInWindow, from: nil)) ?? super.menu(for: event)
+    }
 
     private var cam: SCNNode? { scene?.rootNode.childNode(withName: "camera", recursively: false) }
 
@@ -231,6 +237,7 @@ final class View3DBar: NSVisualEffectView {
     let slider = NSSlider(value: View3D.hour, minValue: 6, maxValue: 22, target: nil, action: nil)
     let hourLabel = NSTextField(labelWithString: "")
     let hint = NSTextField(labelWithString: "")
+    private var note: String?
     var onWalk: (() -> Void)?
     var onHour: ((Double) -> Void)?
 
@@ -265,11 +272,15 @@ final class View3DBar: NSVisualEffectView {
     }
     required init?(coder: NSCoder) { fatalError() }
 
+    /// Un message temporaire (ex. mur commencé) à la place de l'aide.
+    func setNote(_ text: String?) { note = text; setWalking(walkButton.title != "Visiter") }
+
     func setWalking(_ on: Bool) {
         walkButton.title = on ? "Sortir de la visite" : "Visiter"
         walkButton.image = NSImage(systemSymbolName: on ? "xmark.circle" : "figure.walk", accessibilityDescription: nil)
-        hint.stringValue = on ? "Z Q S D ou flèches pour marcher · glisser pour regarder · Maj = plus vite · Échap = sortir"
-                              : "Tourne autour avec la souris, ou visite la pièce à hauteur d'yeux."
+        hint.stringValue = note ?? (on ? "Z Q S D ou flèches pour marcher · glisser pour regarder · clic droit = ajouter · Échap = sortir"
+                                       : "Clic droit sur un mur ou le sol pour ajouter (prise, porte, lampe, meuble, mur…).")
+        hint.textColor = note == nil ? Palette.dim : Palette.accent
     }
     @objc private func walk() { onWalk?() }
     @objc private func hourChanged() {

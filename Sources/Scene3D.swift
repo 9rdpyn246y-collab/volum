@@ -49,6 +49,7 @@ enum Scene3D {
             let floor = SCNBox(width: m(fw), height: 0.02, length: m(fd), chamferRadius: 0)
             floor.firstMaterial = floorMaterial(ground, w: fw, d: fd)
             let floorNode = SCNNode(geometry: floor)
+            floorNode.name = "floor"
             floorNode.position = SCNVector3(m((b.min.x + b.max.x) / 2), -0.012, m((b.min.y + b.max.y) / 2))
             root.addChildNode(floorNode)
         }
@@ -64,6 +65,7 @@ enum Scene3D {
             let mat = floorMaterial(fm, w: (xs.max()! - xs.min()!), d: (ys.max()! - ys.min()!))
             shape.materials = [mat, mat, mat]
             let n = SCNNode(geometry: shape)
+            n.name = "floor"
             n.eulerAngles.x = .pi / 2
             n.position = SCNVector3(0, -0.01, 0)
             root.addChildNode(n)
@@ -72,6 +74,7 @@ enum Scene3D {
         // murs
         for w in plan.walls where w.length > 0.5 {
             let node = SCNNode()
+            node.name = "wall:" + w.id.uuidString
             node.position = SCNVector3(m(w.a.x), 0, m(w.a.y))
             node.eulerAngles.y = CGFloat(-atan2(w.b.y - w.a.y, w.b.x - w.a.x))
             root.addChildNode(node)
@@ -158,6 +161,7 @@ enum Scene3D {
             mat.emission.contents = NSColor(calibratedRed: 1, green: 0.93, blue: 0.75, alpha: 1)
             disc.firstMaterial = mat
             let n = SCNNode(geometry: disc)
+            n.name = "item:" + i.id.uuidString
             n.position = SCNVector3(m(i.pos.x), m(min(i.elevation, ceiling) - 0.6), m(i.pos.y))
             root.addChildNode(n)
             let ring = SCNTorus(ringRadius: m(max(i.width, 4) / 2 + 0.6), pipeRadius: 0.004)
@@ -189,6 +193,7 @@ enum Scene3D {
             mat.emission.contents = NSColor(calibratedRed: 1, green: 0.9, blue: 0.65, alpha: 1)
             bulb.firstMaterial = mat
             let n = SCNNode(geometry: bulb)
+            n.name = "item:" + i.id.uuidString
             n.position = SCNVector3(m(i.pos.x), m(i.elevation), m(i.pos.y))
             let light = SCNLight()
             light.type = .omni
@@ -210,7 +215,11 @@ enum Scene3D {
         }
 
         // meubles
-        for f in plan.furniture { root.addChildNode(FurnitureMesh.node(for: f)) }
+        for f in plan.furniture {
+            let fn = FurnitureMesh.node(for: f)
+            fn.name = "furn:" + f.id.uuidString
+            root.addChildNode(fn)
+        }
 
         // plafond (en visite) : une plaque par pièce, à la hauteur des murs
         if walk && !outdoor {
@@ -226,6 +235,7 @@ enum Scene3D {
                 cm.isDoubleSided = true
                 shape.materials = [cm, cm, cm]
                 let n = SCNNode(geometry: shape)
+                n.name = "ceiling"
                 n.eulerAngles.x = .pi / 2
                 let h = Norms.walls(of: r, in: plan).map(\.height).max() ?? plan.wallHeight
                 n.position = SCNVector3(0, m(h) + 0.01, 0)

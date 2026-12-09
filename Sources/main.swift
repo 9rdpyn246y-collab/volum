@@ -398,6 +398,8 @@ final class MainController: NSObject, NSToolbarDelegate {
     let canvas = PlanCanvas()
     let scnView = VolumSCNView()
     let bar3D = View3DBar()
+    /// Début d'un mur commencé dans la 3D (clic droit sur le sol).
+    var wallStart3D: Pt?
     let home = HomeView()
     /// L'écran d'accueil est affiché (au lancement, ou menu Fichier → Accueil).
     var showingHome = true {
@@ -497,6 +499,7 @@ final class MainController: NSObject, NSToolbarDelegate {
         bar3D.onWalk = { [weak self] in self?.toggleWalk() }
         bar3D.onHour = { [weak self] _ in self?.scheduleRebuild3D() }
         scnView.onExitWalk = { [weak self] in self?.toggleWalk() }
+        scnView.onContextMenu = { [weak self] v in self?.menu3D(at: v) }
         NSLayoutConstraint.activate([
             sidebar.topAnchor.constraint(equalTo: root.topAnchor),
             sidebar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
@@ -1110,6 +1113,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         step("3D") { self.main.set3D(true) }
         step("3D panneau") { assert(self.main.right.isHidden) }
         step("3D sélection") { ed.selection = nil; self.main.rebuild3D() }
+        step("3D : ajouter au clic droit") {
+            guard let p = ed.plan, let w = p.walls.max(by: { $0.length < $1.length }) else { exit(17) }
+            let n0 = p.items.count
+            let t = 25.0, mid = w.point(at: t)
+            let hit = SCNVector3(CGFloat(mid.x / 100), 0.3, CGFloat(mid.y / 100))
+            let eye = SCNVector3(CGFloat((mid.x + w.normal.x * 150) / 100), 1.6, CGFloat((mid.y + w.normal.y * 150) / 100))
+            guard case let .wall(id, tt, _, side)? = Pick3D.make(name: "wall:" + w.id.uuidString, hit: hit, eye: eye, plan: p), side == 1 else {
+                print("SMOKE ÉCHEC 3D : mur non trouvé"); exit(17)
+            }
+            ed.edit { _ = Pick3D.addItem(.outlet, wall: id, t: tt, side: side, in: &$0) }
+            ed.edit { _ = Pick3D.addLamp(spot: true, at: Pt(x: mid.x - w.normal.x * 60, y: mid.y - w.normal.y * 60), in: &$0) }
+            guard let p2 = ed.plan, p2.items.count == n0 + 2,
+                  case .item? = Pick3D.make(name: "wall:" + w.id.uuidString, hit: hit, eye: eye, plan: p2) else { print("SMOKE ÉCHEC 3D : ajout"); exit(17) }
+            self.main.rebuild3D()
+            let c = CGPoint(x: self.main.scnView.bounds.midX, y: self.main.scnView.bounds.midY)
+            let menu = self.main.menu3D(at: c)
+            print("SMOKE 3D clic droit au centre : " + (menu?.items.map(\.title).joined(separator: " | ") ?? "rien"))
+            if let item = menu?.items.first(where: { $0.title.hasPrefix("Ajouter") && $0.submenu == nil }) as? BlockMenuItem { item.fire() }
+        }
         step("3D le soir") { View3D.hour = 21.5; self.main.rebuild3D() }
         step("3D la nuit") { View3D.hour = 22; self.main.rebuild3D() }
         step("3D le matin") { View3D.hour = 8; self.main.rebuild3D(); View3D.hour = 15 }
