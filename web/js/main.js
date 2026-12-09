@@ -722,6 +722,12 @@ function buildMenu() {
     item('Importer un DXF comme fond de plan…', importDXF),
     ...(editor.plan?.underlay?.length ? [item('Retirer le fond de plan DXF', () => editor.change((p) => { delete p.underlay; }))] : []),
     h('hr'),
+    h('div', { class: 'lbl' }, 'Rendu'),
+    item('Image HD (4K) de la vue 3D', () => renderMedia('image')),
+    item('Panorama 360°', () => renderMedia('pano')),
+    item('Vidéo du tour (10 s)', () => renderMedia('video')),
+    item('Réalité virtuelle (casque)…', () => renderMedia('vr')),
+    h('hr'),
     h('div', { class: 'lbl' }, 'Plan'),
     item('Nouveau plan…', addPlan),
     item('Renommer ce plan…', async () => {
@@ -1085,6 +1091,43 @@ async function exportDXF() {
 
 // La 3D du plan dans un fichier : OBJ (tous les logiciels), GLB (Blender, Twinmotion, web), USDZ (Apple, Réalité augmentée), STL (impression 3D).
 // Unité : le mètre.
+// Rendus de présentation (v1.25) : image HD, panorama 360°, vidéo du tour, réalité virtuelle.
+async function renderMedia(kind) {
+  if (!editor.plan?.walls.length) { await dialog('Rendu', 'Dessine d\'abord des murs : le rendu se fait depuis la vue 3D.', [], 'OK'); return; }
+  if (view === 'plan') setView('3d');
+  await ensure3D();
+  if (!scene3d) return;
+  const R = await import('./render.js');
+  const name = safe(editor.plan.name);
+  const wait = (txt) => { const back = $('#dialog'); back.innerHTML = ''; const p = h('p', {}, txt); back.append(h('div', { class: 'dialog' }, h('h3', {}, 'Rendu en cours…'), p)); back.hidden = false; return { set: (t) => { p.textContent = t; }, close: () => { back.hidden = true; back.innerHTML = ''; } }; };
+  try {
+    if (kind === 'image') {
+      const w = wait('Image 3840 × 2160…'); await new Promise((r) => setTimeout(r, 30));
+      const url = R.imageHD(scene3d); w.close();
+      const a = h('a', { href: url, download: name + ' - rendu 4K.png' }); document.body.append(a); a.click(); a.remove();
+    } else if (kind === 'pano') {
+      const w = wait(scene3d.walking ? 'Panorama depuis l\'endroit où tu es…' : 'Panorama depuis le milieu du plan, à 1,60 m (pour choisir l\'endroit, lance la visite et place-toi).');
+      await new Promise((r) => setTimeout(r, 30));
+      const blob = await R.panorama360(scene3d, editor.plan); w.close();
+      download(name + ' - panorama 360.jpg', blob, 'image/jpeg');
+      await dialog('Panorama 360°', 'Le panorama est enregistré. Facebook, Google Photos, Kuula ou Momento360 le reconnaissent comme une photo 360° : on peut regarder tout autour.', [], 'OK');
+    } else if (kind === 'video') {
+      const w = wait('Le tour du bâtiment est filmé (10 s)…');
+      const { blob, ext } = await R.orbitVideo(scene3d, { onProgress: (k) => w.set(`Le tour du bâtiment est filmé… ${Math.round(k * 100)} %`) });
+      w.close();
+      download(name + ' - tour 3D.' + ext, blob, blob.type);
+      if (ext !== 'mp4') await dialog('Vidéo du tour', 'Ce navigateur enregistre en WebM (lu par Chrome, VLC, YouTube). Pour une vidéo MP4, utilise Safari ou l\'app Mac.', [], 'OK');
+    } else if (kind === 'vr') {
+      if (!(await R.vrSupported())) { await dialog('Réalité virtuelle', 'Ouvre Volum dans le navigateur d\'un casque (Meta Quest, Apple Vision Pro…), puis choisis à nouveau « Réalité virtuelle ». Tu seras debout dans le plan, à taille réelle.', [], 'OK'); return; }
+      await R.startVR(scene3d, editor.plan);
+    }
+  } catch (e) {
+    console.error(e);
+    $('#dialog').hidden = true;
+    await dialog('Rendu', 'Le rendu n\'a pas pu se faire : ' + (e.message || e), [], 'OK');
+  }
+}
+
 async function export3D() {
   const r = await dialog('Exporter la 3D', 'La maquette 3D du plan (murs, sols, portes, fenêtres, meubles), en mètres.', [
     { id: 'fmt', label: 'Format', type: 'select', value: 'glb', options: [

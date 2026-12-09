@@ -1,5 +1,13 @@
 # Journal des versions
 
+## v1.25 — 2026-12-09
+- Nouveau : les rendus de présentation, depuis la vue 3D (Mac : Présentation → Rendu ; site : menu ⋯ → Rendu). Pour ces rendus, les ombres sont plus fines et les coins mieux ombrés.
+  - Image HD 4K (3840 × 2160) de la vue 3D telle que tu la vois.
+  - Panorama 360° : une photo à 360° prise depuis l'endroit où tu es dans la visite (ou depuis le milieu du plan, à 1,60 m). Elle contient les infos 360° : Facebook, Google Photos, Kuula ou Momento360 la montrent comme une vraie photo 360°, dans laquelle on regarde tout autour.
+  - Vidéo du tour : 10 secondes, la caméra fait le tour du bâtiment (MP4 1920 × 1080 sur Mac ; sur le site MP4 ou WebM selon le navigateur).
+  - Site : réalité virtuelle. Ouvre Volum dans le navigateur d'un casque (Meta Quest, Apple Vision Pro…) et choisis « Réalité virtuelle » : tu es debout dans le plan, à taille réelle.
+- Le menu ⋯ du site défile quand il est plus haut que l'écran.
+
 ## v1.24 — 2026-12-09
 - Nouveau : les métrés et quantités de tout le projet (Mac : Présentation → « Métrés et quantités… », ⌥⌘U ; site : menu ⋯, touche Q, ou le bouton « Métrés… » du panneau). Étage par étage :
   - Pièces : surface au sol, périmètre, hauteur, murs à peindre (portes et fenêtres déduites), plafond, surface habitable / Carrez, et les totaux.

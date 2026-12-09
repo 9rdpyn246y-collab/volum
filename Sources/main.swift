@@ -937,6 +937,62 @@ final class MainController: NSObject, NSToolbarDelegate {
         }
     }
 
+    // MARK: rendus de présentation (v1.25)
+
+    private var renderPanel: NSPanel?
+    func renderMedia(_ kind: String) {
+        guard let plan = editor.plan, !plan.walls.isEmpty else { MarcUpdater.showAlert("Rendu", "Dessine d'abord des murs : le rendu se fait depuis la vue 3D."); return }
+        if !showing3D { set3D(true) }
+        let pov = scnView.pointOfView?.transform
+        let walking = scnView.walking
+        let aspect = scnView.bounds.width / max(scnView.bounds.height, 1)
+        let name = DxfExport.safeName(plan.name)
+        let project = editor.project
+        switch kind {
+        case "image":
+            guard let url = Render.save("Image HD", name: name + " - rendu 4K.png", type: .png, message: "Image 3840 × 2160 de la vue 3D, telle que tu la vois.") else { return }
+            guard let img = Render.imageHD(plan, project: project, pov: pov, walking: walking, viewAspect: aspect),
+                  let tiff = img.tiffRepresentation, let rep = NSBitmapImageRep(data: tiff), let png = rep.representation(using: .png, properties: [:]) else {
+                MarcUpdater.showAlert("Rendu", "L'image n'a pas pu être fabriquée."); return
+            }
+            do { try png.write(to: url); NSWorkspace.shared.open(url) } catch { MarcUpdater.showAlert("Rendu", error.localizedDescription) }
+        case "pano":
+            let msg = walking ? "Panorama depuis l'endroit où tu es dans la visite." : "Panorama depuis le milieu du plan, à 1,60 m. Pour choisir l'endroit, lance la visite et place-toi."
+            guard let url = Render.save("Panorama 360°", name: name + " - panorama 360.jpg", type: .jpeg, message: msg) else { return }
+            guard let data = Render.panorama(plan, project: project, eye: walking ? scnView.pointOfView?.worldPosition : nil) else {
+                MarcUpdater.showAlert("Rendu", "Le panorama n'a pas pu être fabriqué."); return
+            }
+            do { try data.write(to: url); NSWorkspace.shared.open(url) } catch { MarcUpdater.showAlert("Rendu", error.localizedDescription); return }
+            MarcUpdater.showAlert("Panorama 360°", "Le panorama est enregistré. Facebook, Google Photos, Kuula ou Momento360 le reconnaissent comme une photo 360° : on peut regarder tout autour.")
+        default:
+            guard let url = Render.save("Vidéo du tour", name: name + " - tour 3D.mp4", type: .mpeg4Movie, message: "Vidéo MP4 de 10 secondes : la caméra fait le tour du bâtiment.") else { return }
+            guard let (scene, cam) = Render.scene(plan, project: project, walk: false, pov: walking ? nil : pov) else { return }
+            Render.refit(cam, plan: plan, from: walking ? 1 : aspect, to: 16 / 9)
+            let panel = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 340, height: 90), styleMask: [.titled], backing: .buffered, defer: false)
+            panel.title = "Vidéo du tour"
+            let label = NSTextField(labelWithString: "Le tour du bâtiment est filmé…")
+            let bar = NSProgressIndicator(); bar.isIndeterminate = false; bar.minValue = 0; bar.maxValue = 1
+            let st = NSStackView(views: [label, bar]); st.orientation = .vertical; st.alignment = .leading
+            st.edgeInsets = NSEdgeInsets(top: 16, left: 16, bottom: 16, right: 16)
+            bar.translatesAutoresizingMaskIntoConstraints = false
+            bar.widthAnchor.constraint(equalToConstant: 300).isActive = true
+            panel.contentView = st
+            if let w = scnView.window { w.beginSheet(panel) } else { panel.center(); panel.orderFront(nil) }
+            renderPanel = panel
+            DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+                let err = Render.writeVideo(scene, cam, plan: plan, to: url, seconds: 10, size: CGSize(width: 1920, height: 1080), fps: 30) { k in
+                    DispatchQueue.main.async { bar.doubleValue = k; label.stringValue = "Le tour du bâtiment est filmé… \(Int(k * 100)) %" }
+                }
+                DispatchQueue.main.async {
+                    guard let self = self else { return }
+                    if let p = self.renderPanel { if let w = self.scnView.window { w.endSheet(p) } else { p.orderOut(nil) } }
+                    self.renderPanel = nil
+                    if let e = err { MarcUpdater.showAlert("Vidéo du tour", "La vidéo n'a pas pu être faite : " + e) } else { NSWorkspace.shared.open(url) }
+                }
+            }
+        }
+    }
+
     func rebuild3D() {
         guard let plan = editor.plan else { return }
         // on garde le point de vue si on reconstruit la même scène
@@ -1403,6 +1459,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             self.main.set3D(true); self.main.set3D(false)
             ed.undo(); ed.undo(); ed.undo()
         }
+        step("rendu (image HD, panorama 360°, vidéo)") {
+            if let p = ed.plan, let err = Render.selfTest(p, project: ed.project) { print("SMOKE ÉCHEC rendu : " + err); exit(37) }
+        }
         step("métrés et quantités") {
             if let err = Quantities.selfTest(ed.project) { print("SMOKE ÉCHEC métrés : " + err); exit(36) }
             QuantitiesWindow.show()
@@ -1525,6 +1584,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
     @objc func showElevations() { ElevationWindow.show() }
     @objc func showQuantities() { QuantitiesWindow.show() }
+    @objc func renderImageHD() { main.renderMedia("image") }
+    @objc func renderPanorama() { main.renderMedia("pano") }
+    @objc func renderVideo() { main.renderMedia("video") }
     @objc func toggleElectric(_ sender: Any?) {
         main.canvas.showElectric.toggle()
         if main.showing3D { main.set3D(false) }
@@ -1989,6 +2051,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         fac.keyEquivalentModifierMask = [.command, .option]
         let qty = viewMenu.addItem(withTitle: "Métrés et quantités…", action: #selector(showQuantities), keyEquivalent: "u")
         qty.keyEquivalentModifierMask = [.command, .option]
+        let renderItem = viewMenu.addItem(withTitle: "Rendu", action: nil, keyEquivalent: "")
+        let renderMenu = NSMenu(title: "Rendu")
+        renderMenu.addItem(withTitle: "Image HD (4K) de la vue 3D…", action: #selector(renderImageHD), keyEquivalent: "")
+        renderMenu.addItem(withTitle: "Panorama 360°…", action: #selector(renderPanorama), keyEquivalent: "")
+        renderMenu.addItem(withTitle: "Vidéo du tour (MP4, 10 s)…", action: #selector(renderVideo), keyEquivalent: "")
+        renderItem.submenu = renderMenu
         viewMenu.addItem(.separator())
         viewMenu.addItem(withTitle: "Recentrer", action: #selector(recentrer), keyEquivalent: "0")
         viewMenu.addItem(withTitle: "Zoom avant", action: #selector(zoomIn), keyEquivalent: "+")
