@@ -5,7 +5,7 @@ import Cocoa
 
 /// Forme 3D utilisée pour dessiner le meuble.
 enum FurnitureShape: String, Codable {
-    case bed, cabinet, table, chair, sofa, rug, shower, bathtub, sink, toilet, tree, shelf, desk, armchair, fridge, nightstand, stairs
+    case bed, cabinet, table, chair, sofa, rug, shower, bathtub, sink, toilet, tree, shelf, desk, armchair, fridge, nightstand, stairs, column, beam
 }
 
 struct FurnitureModel {
@@ -58,6 +58,11 @@ enum Catalog {
         FurnitureModel(id: "escalier-droit", name: "Escalier droit", category: "Bâtiment", shape: .stairs, width: 90, depth: 360, height: 270, color: "chene"),
         FurnitureModel(id: "escalier-large", name: "Escalier large", category: "Bâtiment", shape: .stairs, width: 120, depth: 380, height: 270, color: "blanc"),
         FurnitureModel(id: "escalier-beton", name: "Escalier béton (sous-sol)", category: "Bâtiment", shape: .stairs, width: 90, depth: 360, height: 250, color: "gris"),
+        FurnitureModel(id: "poteau-beton", name: "Poteau béton 20 × 20", category: "Bâtiment", shape: .column, width: 20, depth: 20, height: 250, color: "gris"),
+        FurnitureModel(id: "poteau-bois", name: "Poteau bois 15 × 15", category: "Bâtiment", shape: .column, width: 15, depth: 15, height: 250, color: "chene"),
+        FurnitureModel(id: "poutre-beton", name: "Poutre béton 20 × 30", category: "Bâtiment", shape: .beam, width: 400, depth: 20, height: 30, color: "gris"),
+        FurnitureModel(id: "poutre-bois", name: "Poutre bois 12 × 22", category: "Bâtiment", shape: .beam, width: 400, depth: 12, height: 22, color: "chene"),
+        FurnitureModel(id: "ipn", name: "Poutre acier IPN 200", category: "Bâtiment", shape: .beam, width: 400, depth: 9, height: 20, color: "anthracite"),
         FurnitureModel(id: "arbre", name: "Arbre", category: "Extérieur", shape: .tree, width: 300, depth: 300, height: 450, color: "vert"),
         FurnitureModel(id: "table-jardin", name: "Table de jardin", category: "Extérieur", shape: .table, width: 180, depth: 90, height: 75, color: "anthracite"),
         FurnitureModel(id: "transat", name: "Transat", category: "Extérieur", shape: .bed, width: 65, depth: 190, height: 35, color: "beige"),
@@ -79,6 +84,8 @@ struct Furniture: Codable, Equatable {
     var depth: Double
     var height: Double
     var color: String
+    /// Hauteur du bas (cm, v1.23) : nil = posé au sol (une poutre se met alors sous le plafond).
+    var elevation: Double?
 
     init(from m: FurnitureModel, at p: Pt) {
         model = m.id; name = m.name; shape = m.shape; pos = p

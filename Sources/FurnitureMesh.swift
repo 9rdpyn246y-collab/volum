@@ -5,9 +5,9 @@ import SceneKit
 enum FurnitureMesh {
     private static func m(_ cm: Double) -> CGFloat { CGFloat(cm / 100) }
 
-    static func node(for f: Furniture) -> SCNNode {
+    static func node(for f: Furniture, in plan: Plan? = nil) -> SCNNode {
         let node = SCNNode()
-        node.position = SCNVector3(m(f.pos.x), 0, m(f.pos.y))
+        node.position = SCNVector3(m(f.pos.x), m(Structure.base(of: f, in: plan)), m(f.pos.y))
         node.eulerAngles.y = CGFloat(-f.rotation * .pi / 180)
 
         let main = Scene3D.material(Materials.color(f.color).color, roughness: 0.7)
@@ -103,6 +103,8 @@ enum FurnitureMesh {
             }
         case .rug:
             box(0, 0, 0, W, max(H, 1), D, fabric, round: 0)
+        case .column, .beam:
+            box(0, 0, 0, W, H, D, main)
         case .stairs:
             // marches de ~18 cm : la première en bas (côté +y du plan), la dernière arrive à la hauteur de l'étage
             let n = max(2, Int((H / 18).rounded()))

@@ -84,6 +84,24 @@ enum Ifc {
             return w.add("IFCSHAPEREPRESENTATION(\(body),'Body','SweptSolid',(\(solid)))")
         }
 
+        // matières des murs en couches (v1.23) : une IfcMaterial par matière, un jeu de couches par mur
+        var mats: [String: String] = [:]
+        func matOf(_ l: WallLayer) -> String {
+            let k = l.kind + "|" + l.name
+            if let r = mats[k] { return r }
+            let r = w.add("IFCMATERIAL(\(str(l.name)),$,\(str(Structure.materials[l.kind]?.name ?? l.name)))")
+            mats[k] = r
+            return r
+        }
+        func wallMaterial(_ wall: Wall, _ ref: String) {
+            guard let layers = wall.layers, !layers.isEmpty else { return }
+            // dans l'IFC, les couches vont du côté -Y vers +Y du mur ; dans Volum la 1re couche est côté normale (= +Y)
+            let ls = layers.reversed().map { l in w.add("IFCMATERIALLAYER(\(matOf(l)),\(num(m(l.thickness))),$,\(str(l.name)),$,$,$)") }
+            let set = w.add("IFCMATERIALLAYERSET((\(ls.joined(separator: ","))),\(str(wall.composition ?? "Mur")),$)")
+            let usage = w.add("IFCMATERIALLAYERSETUSAGE(\(set),.AXIS2.,.POSITIVE.,\(num(-m(wall.thickness) / 2)),$)")
+            w.add("IFCRELASSOCIATESMATERIAL('\(guid())',$,$,$,(\(ref)),\(usage))")
+        }
+
         var storeys: [String] = []
         for plan in project.plans {
             let z = m(Building.elevation(of: plan, in: project))
@@ -102,6 +120,7 @@ enum Ifc {
                 let shape = w.add("IFCPRODUCTDEFINITIONSHAPE($,$,(\(axis),\(box(m(len) / 2, 0, m(len), m(wall.thickness), m(wall.height)))))")
                 let wl = w.add("IFCWALL('\(guid(wall.id))',$,'Mur',$,$,\(wp),\(shape),$,.STANDARD.)")
                 inside.append(wl)
+                wallMaterial(wall, wl)
                 for i in plan.items where i.wallID == wall.id && i.kind.isOpening {
                     let t0 = max(i.t - i.width / 2, 0), wd = min(i.width, len - t0)
                     let op = w.place(wp, m(t0), 0, m(i.elevation))
@@ -134,9 +153,13 @@ enum Ifc {
 
             for f in plan.furniture {
                 let r = f.rotation * .pi / 180
-                let fp = w.place(stPl, m(f.pos.x), -m(f.pos.y), 0, cos(r), -sin(r))
+                let fp = w.place(stPl, m(f.pos.x), -m(f.pos.y), m(Structure.base(of: f, in: plan)), cos(r), -sin(r))
                 let shape = w.add("IFCPRODUCTDEFINITIONSHAPE($,$,(\(box(0, 0, m(f.width), m(f.depth), m(f.height > 0 ? f.height : 50)))))")
-                inside.append(w.add("IFCFURNITURE('\(guid(f.id))',$,\(str(f.name)),$,$,\(fp),\(shape),$,$)"))
+                switch f.shape {
+                case .column: inside.append(w.add("IFCCOLUMN('\(guid(f.id))',$,\(str(f.name)),$,$,\(fp),\(shape),$,.COLUMN.)"))
+                case .beam: inside.append(w.add("IFCBEAM('\(guid(f.id))',$,\(str(f.name)),$,$,\(fp),\(shape),$,.BEAM.)"))
+                default: inside.append(w.add("IFCFURNITURE('\(guid(f.id))',$,\(str(f.name)),$,$,\(fp),\(shape),$,$)"))
+                }
             }
 
             let rooms = Rooms.find(in: plan)
@@ -151,6 +174,13 @@ enum Ifc {
                 let solid = w.add("IFCEXTRUDEDAREASOLID(\(prof),\(w.ax3(w.pt3(0, 0, 0))),\(w.dir3(0, 0, 1)),\(num(m(hgt))))")
                 let rep = w.add("IFCSHAPEREPRESENTATION(\(body),'Body','SweptSolid',(\(solid)))")
                 let shape = w.add("IFCPRODUCTDEFINITIONSHAPE($,$,(\(rep)))")
+                // plancher sous la pièce (dalle), épaisseur du niveau
+                let t = m(Structure.slab(of: plan))
+                let slabSolid = w.add("IFCEXTRUDEDAREASOLID(\(prof),\(w.ax3(w.pt3(0, 0, -t))),\(w.dir3(0, 0, 1)),\(num(t)))")
+                let slabRep = w.add("IFCSHAPEREPRESENTATION(\(body),'Body','SweptSolid',(\(slabSolid)))")
+                let slabShape = w.add("IFCPRODUCTDEFINITIONSHAPE($,$,(\(slabRep)))")
+                let slabName = (plan.level ?? 0) == 0 ? "Dalle" : "Plancher"
+                inside.append(w.add("IFCSLAB('\(guid())',$,\(str(slabName)),$,$,\(w.place(stPl, 0, 0, 0)),\(slabShape),$,.FLOOR.)"))
                 let long = u.label + " — " + String(format: "%.2f", r.area).replacingOccurrences(of: ".", with: ",") + " m²"
                 spaces.append(w.add("IFCSPACE('\(guid())',$,\(str(u.short)),$,$,\(sp),\(shape),\(str(long)),.ELEMENT.,.INTERNAL.,$)"))
             }
@@ -280,7 +310,7 @@ enum Ifc {
     static func cross(_ a: [Double], _ b: [Double]) -> [Double] { [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]] }
 
     /// Lit un IFC : un plan Volum par étage (en cm), avec les murs, portes et fenêtres.
-    static func importPlans(_ text: String, type: PlanType = .maison) -> (plans: [Plan], walls: Int, doors: Int, windows: Int) {
+    static func importPlans(_ text: String, type: PlanType = .maison) -> (plans: [Plan], walls: Int, doors: Int, windows: Int, columns: Int, beams: Int) {
         let E = parse(text)
         func get(_ v: V?) -> Ent? { v?.ref.flatMap { E[$0] } }
         func all(_ types: Set<String>) -> [(Int, Ent)] { E.filter { types.contains($0.value.type) }.map { ($0.key, $0.value) }.sorted { $0.0 < $1.0 } }
@@ -335,12 +365,24 @@ enum Ifc {
         func storeyIndex(_ id: Int) -> Int? { storeys.firstIndex { $0.els.contains(id) } }
 
         var layer: [Int: Double] = [:]
+        var layerList: [Int: [WallLayer]] = [:]
         for (_, e) in all(["IFCRELASSOCIATESMATERIAL"]) {
             var mat = get(arg(e, 5))
             if mat?.type == "IFCMATERIALLAYERSETUSAGE" { mat = get(mat.flatMap { arg($0, 0) }) }
             guard let set = mat, set.type == "IFCMATERIALLAYERSET" else { continue }
-            let t = (arg(set, 0)?.list ?? []).compactMap { get($0) }.compactMap { arg($0, 1)?.num }.reduce(0, +)
-            for r in arg(e, 4)?.list ?? [] { if let id = r.ref { layer[id] = t } }
+            let ls = (arg(set, 0)?.list ?? []).compactMap { get($0) }
+            let t = ls.compactMap { arg($0, 1)?.num }.reduce(0, +)
+            // couches (v1.23) : nom de la couche, sinon de sa matière ; ordre IFC -Y → +Y, Volum de +normale vers -normale
+            var list: [WallLayer] = []
+            for l in ls {
+                let th = ((cm(arg(l, 1)?.num ?? 0)) * 100).rounded() / 100
+                guard th > 0 else { continue }
+                let name = arg(l, 3)?.str ?? get(arg(l, 0)).flatMap { arg($0, 0)?.str } ?? "Couche"
+                list.append(WallLayer(kind: Structure.guessKind(name), name: name, thickness: th))
+            }
+            for r in arg(e, 4)?.list ?? [] {
+                if let id = r.ref { layer[id] = t; if list.count > 1 { layerList[id] = list.reversed() } }
+            }
         }
         func curvePts(_ c: Ent?) -> [[Double]] {
             guard let c = c else { return [] }
@@ -407,6 +449,7 @@ enum Ifc {
             wall.thickness = max(cm(thick ?? 0.2 / unit), 1)
             wall.height = max(cm(height ?? 2.5 / unit), 10)
             guard wall.length >= 1 else { continue }
+            wall.layers = layerList[id]
             plans[storeyIndex(id) ?? 0].walls.append(wall); nw += 1
         }
 
@@ -436,7 +479,47 @@ enum Ifc {
             plans[k].items.append(it)
             if door { nd += 1 } else { nwin += 1 }
         }
-        return (plans.filter { !$0.walls.isEmpty }, nw, nd, nwin)
+        // poteaux et poutres : boîte englobante de leur volume (profil rectangle extrudé)
+        var ncol = 0, nbeam = 0
+        for (id, e) in all(["IFCCOLUMN", "IFCBEAM", "IFCCOLUMNSTANDARDCASE", "IFCBEAMSTANDARDCASE"]) {
+            let T = placement(arg(e, 5))
+            var pts: [[Double]] = []
+            for rep in reps(e) {
+                for it in items(rep) where it.type == "IFCEXTRUDEDAREASOLID" {
+                    guard let prof = get(arg(it, 0)), prof.type == "IFCRECTANGLEPROFILEDEF",
+                          let pw = arg(prof, 3)?.num, let pd = arg(prof, 4)?.num else { continue }
+                    let S = compose(T, axis(arg(it, 1))), P2 = axis(arg(prof, 2))
+                    let dir = pad3(vec(arg(it, 2)) ?? [0, 0, 1]), h = arg(it, 3)?.num ?? 0
+                    for sx in [-1.0, 1.0] { for sy in [-1.0, 1.0] { for k in [0.0, 1.0] {
+                        let q = apply(P2, [sx * pw / 2, sy * pd / 2, 0])
+                        pts.append(apply(S, [q[0] + dir[0] * h * k, q[1] + dir[1] * h * k, dir[2] * h * k]))
+                    } } }
+                }
+            }
+            guard !pts.isEmpty else { continue }
+            let xs = pts.map { cm($0[0]) }, ys = pts.map { -cm($0[1]) }, zs = pts.map { cm($0[2]) }
+            let k = storeyIndex(id) ?? 0
+            let beam = e.type.hasPrefix("IFCBEAM")
+            guard let model = Catalog.model(beam ? "poutre-beton" : "poteau-beton") else { continue }
+            var f = Furniture(from: model, at: Pt(x: (xs.min()! + xs.max()!) / 2, y: (ys.min()! + ys.max()!) / 2))
+            f.name = arg(e, 2)?.str ?? (beam ? "Poutre" : "Poteau")
+            f.width = max(xs.max()! - xs.min()!, 1); f.depth = max(ys.max()! - ys.min()!, 1); f.height = max(zs.max()! - zs.min()!, 1)
+            f.elevation = max(0, (zs.min()! - storeys[k].z).rounded())
+            plans[k].furniture.append(f)
+            if beam { nbeam += 1 } else { ncol += 1 }
+        }
+        // épaisseur des planchers
+        for (id, e) in all(["IFCSLAB"]) {
+            let k = storeyIndex(id) ?? 0
+            guard plans[k].slab == nil else { continue }
+            for rep in reps(e) {
+                for it in items(rep) where it.type == "IFCEXTRUDEDAREASOLID" {
+                    let t = cm(arg(it, 3)?.num ?? 0)
+                    if t >= 5 && t <= 80 { plans[k].slab = (t * 10).rounded() / 10 }
+                }
+            }
+        }
+        return (plans.filter { !$0.walls.isEmpty }, nw, nd, nwin, ncol, nbeam)
     }
 
     // MARK: menus
@@ -462,7 +545,9 @@ enum Ifc {
         let r = importPlans(txt)
         guard !r.plans.isEmpty else { MarcUpdater.showAlert("Import IFC", "Je n'ai trouvé aucun mur dans ce fichier IFC."); return }
         Editor.shared.addPlans(r.plans)
-        MarcUpdater.showAlert("Import IFC", "\(r.plans.count) plan(s) ajouté(s) : \(r.walls) murs, \(r.doors) portes, \(r.windows) fenêtres.")
+        var msg = "\(r.plans.count) plan(s) ajouté(s) : \(r.walls) murs, \(r.doors) portes, \(r.windows) fenêtres"
+        if r.columns + r.beams > 0 { msg += ", \(r.columns) poteaux, \(r.beams) poutres" }
+        MarcUpdater.showAlert("Import IFC", msg + ".")
     }
 
     /// Test anti-plantage : export du projet puis relecture.

@@ -187,3 +187,10 @@ body:not(.view-3d-only) #btn-sun, body:not(.view-3d-only) #sun-pop { display: no
 .dialog.elev .seg button { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 10px; font-size: 13px; cursor: pointer; }
 .dialog.elev .seg button.on { background: var(--accent); border-color: var(--accent); color: #fff; }
 .elev-canvas { width: 100%; height: min(60vh, 520px); display: block; border: 1px solid var(--line); border-radius: 10px; background: #fff; }
+
+/* v1.23 : couches d'un mur */
+.layers { margin: 6px 0 8px; border: 1px solid var(--line, #E3E5EA); border-radius: 8px; overflow: hidden; }
+.layers .layer { display: flex; align-items: center; gap: 8px; padding: 4px 8px; font-size: 12px; }
+.layers .layer + .layer { border-top: 1px solid var(--line, #E3E5EA); }
+.layers .layer i { width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgba(0,0,0,.2); flex: none; }
+.layers .layer span { flex: 1; }

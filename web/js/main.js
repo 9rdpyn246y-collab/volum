@@ -12,6 +12,7 @@ import { describe as describeChanges, USER, VOLUM, aiAuthor } from './journal.js
 import * as Elec from './electric.js';
 import * as Bld from './building.js';
 import * as Lib from './library.js';
+import * as Struct from './structure.js';
 import { checkNorms, completeNorms, usageOf, setUsage, spotGrid, roomCenter, USAGES, isSpot, makeSpot, pointIn as pointInPoly } from './norms.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -546,6 +547,7 @@ function renderInspector() {
     el.append(selectField('Toit', plan.roof || '', [['', 'Pas de toit'], ['plat', 'Toit plat'], ['deux-pans', '2 pans'], ['quatre-pans', '4 pans']],
       (v) => ch((p) => { if (v) p.roof = v; else delete p.roof; })));
     if (plan.roof && plan.roof !== 'plat') el.append(numField('Pente', plan.roofPitch ?? 35, '°', (v) => ch((p) => { p.roofPitch = Math.min(Math.max(v, 5), 60); }), { min: 5 }));
+    if (plan.level != null) el.append(numField(plan.level === 0 ? 'Dalle du rez-de-chaussée' : 'Épaisseur du plancher', Struct.slabOf(plan), 'cm', (v) => ch((p) => { p.slab = Math.min(Math.max(v, 5), 80); }), { min: 5 }));
     if (plan.level != null) el.append(h('p', { class: 'muted small' }, `Sol à ${Math.round(Bld.elevation(plan, editor.project))} cm. Les autres niveaux s'affichent en 3D ; l'étage du dessous apparaît en gris sur le plan. Pour monter : Meubles → Bâtiment → Escalier.`));
     const hMax = plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : PLAN_TYPES[plan.type].height;
     el.append(h('div', { class: 'group-title' }, 'Tous les murs'));
@@ -560,7 +562,7 @@ function renderInspector() {
     el.append(chk('Surfaces des pièces', editor.showAreas, (v) => { editor.showAreas = v; }));
     el.append(chk('Alertes de la norme', editor.showNorms, (v) => { editor.showNorms = v; localStorage.setItem('volum.normes', v ? 'on' : 'off'); }));
     const lay = (label, k) => chk(label, editor.layers[k], (v) => { editor.layers[k] = v; localStorage.setItem('volum.calques', JSON.stringify(editor.layers)); });
-    el.append(lay('Meubles', 'furniture'), lay('Prises, interrupteurs, lampes', 'items'), lay('Murs hachurés', 'hatch'), lay('Cotes des portes et fenêtres (en chaîne)', 'chain'));
+    el.append(lay('Meubles', 'furniture'), lay('Prises, interrupteurs, lampes', 'items'), lay('Murs hachurés', 'hatch'), lay('Couches des murs', 'couches'), lay('Cotes des portes et fenêtres (en chaîne)', 'chain'));
     if (plan.underlay?.length) el.append(lay('Fond de plan DXF', 'underlay'));
     el.append(h('button', { class: 'btn', style: 'margin-top:8px', onclick: showElevations }, 'Façades et coupe…'));
     el.append(h('p', { class: 'muted small', style: 'margin-top:18px' }, 'Clique sur un mur, une porte, une prise ou un meuble pour régler ses mesures.'));
@@ -573,7 +575,13 @@ function renderInspector() {
     el.append(h('h3', {}, 'Mur'), h('div', { class: 'sub' }, 'Tire un bout pour l\'allonger : les murs accrochés suivent.'));
     el.append(numField('Longueur', wallLength(w), 'cm', (v) => ch(() => setWallLength(w, v)), { min: 5 }));
     el.append(numField('Hauteur', w.height, 'cm', (v) => ch(() => { w.height = Math.max(v, 10); }), { min: 10 }));
-    el.append(numField('Épaisseur', w.thickness, 'cm', (v) => ch(() => { w.thickness = Math.min(Math.max(v, 2), 100); }), { min: 2 }));
+    el.append(numField('Épaisseur', w.thickness, 'cm', (v) => ch(() => { w.thickness = Math.min(Math.max(v, 2), 100); delete w.layers; delete w.composition; }), { min: 2 }));
+    el.append(selectField('Composition', w.layers?.length ? (w.composition || '?') : '', [['', 'Mur simple'], ...Struct.COMPOSITIONS.map((c) => [c.id, c.name]), ...(w.layers?.length && !Struct.COMPOSITIONS.some((c) => c.id === w.composition) ? [['?', 'Couches importées']] : [])],
+      (v) => ch(() => { if (v !== '?') Struct.setComposition(w, v); })));
+    if (w.layers?.length) {
+      el.append(h('div', { class: 'layers' }, ...w.layers.map((l) => h('div', { class: 'layer' }, h('i', { style: `background:${Struct.layerColor(l)}` }), h('span', {}, l.name), h('b', {}, String(l.thickness).replace('.', ',') + ' cm')))));
+      el.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => ch(() => Struct.flipLayers(w)) }, 'Retourner les couches')));
+    }
     el.append(h('div', { class: 'group-title' }, 'Couleur de ce mur'));
     el.append(swatches([{ id: '', name: 'Comme les autres', hex: 'linear-gradient(135deg,#fff 45%,#d33 46%,#d33 54%,#fff 55%)' }, ...Cat.WALL_COLORS], w.color || '', (id) => ch(() => { if (id) w.color = id; else delete w.color; })));
     el.querySelector('.swatch').style.background = 'linear-gradient(135deg,#fff 45%,#d33 46%,#d33 54%,#fff 55%)';
@@ -634,6 +642,7 @@ function renderInspector() {
     el.append(numField('Largeur', f.width, 'cm', (v) => ch(() => { f.width = Math.max(v, 1); }), { min: 1 }));
     el.append(numField('Profondeur', f.depth, 'cm', (v) => ch(() => { f.depth = Math.max(v, 1); }), { min: 1 }));
     el.append(numField('Hauteur', f.height, 'cm', (v) => ch(() => { f.height = Math.max(v, 1); }), { min: 1 }));
+    el.append(numField('Hauteur du bas', Math.round(Struct.baseOf(f, editor.plan)), 'cm', (v) => ch(() => { f.elevation = Math.max(v, 0); })));
     el.append(numField('Rotation', f.rotation || 0, '°', (v) => ch(() => { f.rotation = ((v % 360) + 360) % 360; }), { min: -360 }));
     el.append(h('div', { class: 'group-title' }, 'Couleur'));
     el.append(swatches(Cat.COLORS, f.color, (id) => ch(() => { f.color = id; })));
@@ -951,7 +960,7 @@ function importIFCFile() {
     const used = new Set(editor.project.plans.map((p) => p.level).filter((l) => l != null));
     for (const p of r.plans) { if (p.level != null && used.has(p.level)) delete p.level; editor.project.plans.push(p); }
     editor.setPlan(first); editor.persist();
-    await dialog('Import IFC', `${r.plans.length} plan(s) ajouté(s) : ${r.counts.walls} murs, ${r.counts.doors} portes, ${r.counts.windows} fenêtres.`, [], 'OK');
+    await dialog('Import IFC', `${r.plans.length} plan(s) ajouté(s) : ${r.counts.walls} murs, ${r.counts.doors} portes, ${r.counts.windows} fenêtres${r.counts.columns || r.counts.beams ? `, ${r.counts.columns} poteaux, ${r.counts.beams} poutres` : ""}.`, [], 'OK');
   };
   inp.click();
 }

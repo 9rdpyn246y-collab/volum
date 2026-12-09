@@ -1388,6 +1388,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             ed.undo(); ed.undo()
             print("SMOKE étages dans le projet : \(n) plans")
         }
+        step("structure (couches, planchers, poteaux, poutres)") {
+            let t = Structure.selfTest()
+            print("SMOKE structure : " + t.text)
+            guard t.ok else { print("SMOKE ÉCHEC structure"); exit(35) }
+            if let m = Catalog.model("poteau-beton") { ed.addFurniture(m) }
+            if let m = Catalog.model("poutre-bois") { ed.addFurniture(m) }
+            if let w = ed.plan?.walls.first {
+                ed.edit { p in if let k = p.walls.firstIndex(where: { $0.id == w.id }) { Structure.setComposition(&p.walls[k], "parpaing-isole") } }
+                ed.selection = .wall(w.id); self.main.inspector.reload(); self.main.canvas.display()
+            }
+            if let f = ed.plan?.furniture.last { ed.selection = .furniture(f.id); self.main.inspector.reload() }
+            ed.selection = nil; self.main.inspector.reload(); self.main.canvas.display()
+            self.main.set3D(true); self.main.set3D(false)
+            ed.undo(); ed.undo(); ed.undo()
+        }
         step("calques + façades et coupe") {
             for l in PlanCanvas.Layer.allCases { let was = l.isOn; l.isOn = !was; self.main.canvas.display(); l.isOn = was }
             if let p = ed.plan, let err = Elevation.selfTest(ed.project, p) { print("SMOKE ÉCHEC façades : " + err); exit(34) }

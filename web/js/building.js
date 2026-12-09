@@ -1,5 +1,6 @@
 // building.js — plusieurs étages et toit (v1.18), comme l'app Mac (Building.swift).
 import { uid, findRooms, bounds, wallLength } from './model.js';
+import { slabOf } from './structure.js';
 
 export const SLAB = 20;
 export const levelName = (l) => (l === 0 ? 'Rez-de-chaussée' : l < 0 ? (l === -1 ? 'Sous-sol' : `Sous-sol ${-l}`) : (l === 1 ? '1er étage' : `${l}e étage`));
@@ -8,10 +9,17 @@ export const levels = (project) => project.plans.filter((p) => p.level != null).
 
 export function elevation(plan, project) {
   if (plan.level == null) return 0;
+  // chaque niveau a son plancher (plan.slab, 20 cm par défaut) : celui du dessous d'un étage, ou celui du rez-de-chaussée pour un sous-sol
+  const l = plan.level;
   let z = 0;
   for (const p of levels(project)) {
-    if (plan.level >= 0 && p.level >= 0 && p.level < plan.level) z += wallHeight(p) + SLAB;
-    if (plan.level < 0 && p.level < 0 && p.level >= plan.level) z -= wallHeight(p) + SLAB;
+    if (l >= 0) {
+      if (p.level >= 0 && p.level < l) z += wallHeight(p);
+      if (p.level > 0 && p.level <= l) z += slabOf(p);
+    } else {
+      if (p.level < 0 && p.level >= l) z -= wallHeight(p);
+      if (p.level <= 0 && p.level > l) z -= slabOf(p);
+    }
   }
   return z;
 }
@@ -28,7 +36,7 @@ export function newLevel(plan, project, up) {
   while (used.has(l)) l += up ? 1 : -1;
   const rooms = findRooms(plan);
   const inRoom = new Set(rooms.flatMap((r) => r.walls.map((w) => w.id)));
-  const walls = plan.walls.filter((w) => !rooms.length || inRoom.has(w.id)).map((w) => ({ id: uid(), a: { ...w.a }, b: { ...w.b }, thickness: w.thickness, height: w.height }));
+  const walls = plan.walls.filter((w) => !rooms.length || inRoom.has(w.id)).map((w) => ({ id: uid(), a: { ...w.a }, b: { ...w.b }, thickness: w.thickness, height: w.height, ...(w.layers ? { layers: w.layers.map((l) => ({ ...l })), composition: w.composition } : {}) }));
   return { id: uid(), name: levelName(l), type: plan.type, walls, items: [], furniture: [], floor: plan.floor, wallColor: plan.wallColor, photos: [], rooms: [], versions: [], circuits: [], level: l };
 }
 

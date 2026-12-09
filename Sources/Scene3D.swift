@@ -217,7 +217,7 @@ enum Scene3D {
 
         // meubles
         for f in plan.furniture {
-            let fn = FurnitureMesh.node(for: f)
+            let fn = FurnitureMesh.node(for: f, in: plan)
             fn.name = "furn:" + f.id.uuidString
             root.addChildNode(fn)
         }

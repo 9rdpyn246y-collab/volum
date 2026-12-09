@@ -1,8 +1,9 @@
 // Façades et coupe générées depuis le plan (même calcul que l'app Mac, Sources/Elevation.swift).
 // Façade nord / sud / est / ouest : le bâtiment vu de loin depuis ce côté (tous les étages, portes, fenêtres, toit).
 // Coupe A-A : le bâtiment coupé à mi-profondeur (ligne est-ouest), vu vers le nord : murs coupés en noir, planchers, niveaux.
-import { wallLength, wallDir, wallNormal, wallPoint, add, sub, mul, bounds } from './model.js';
+import { wallLength, wallDir, wallNormal, wallPoint, add, sub, mul, bounds, furnCorners } from './model.js';
 import * as Bld from './building.js';
+import { slabOf, baseOf, isStructure } from './structure.js';
 
 export const VIEWS = [
   { id: 'nord', label: 'Façade nord' }, { id: 'sud', label: 'Façade sud' },
@@ -72,12 +73,21 @@ export function elevationShapes(project, plan, view) {
         shapes.push({ kind: i.kind, d: depth - 0.01, pts: rect(Math.min(a, c), Math.max(a, c), e, e + i.height) });
       }
     }
+    // poteaux et poutres (v1.23) : coupés en noir s'ils traversent la coupe
+    for (const f of p.furniture) {
+      if (!isStructure(f)) continue;
+      const cs = furnCorners(f), us = cs.map(U), ys = cs.map((q) => q.y);
+      const e0 = z0 + baseOf(f, p), e1 = e0 + f.height;
+      if (view === 'coupe' && Math.min(...ys) <= cy && Math.max(...ys) >= cy) { shapes.push({ kind: 'cut', d: -1, pts: rect(Math.min(...us), Math.max(...us), e0, e1) }); continue; }
+      if (view === 'coupe' && cs.some((q) => D(q) < 0)) continue;
+      shapes.push({ kind: 'wall', d: cs.reduce((s, q) => s + D(q), 0) / 4, pts: rect(Math.min(...us), Math.max(...us), e0, e1) });
+    }
     // planchers entre les étages (bandeau en façade, plancher coupé dans la coupe)
     if (p.walls.length && all.length > 1 && (view === 'coupe' || z0 > Math.min(...all.map((q) => q.z0)))) {
       const cs = p.walls.flatMap((w) => { const n = mul(wallNormal(w), w.thickness / 2); return [add(w.a, n), sub(w.a, n), add(w.b, n), sub(w.b, n)]; });
       const us = cs.map(U);
       const front = Math.min(...cs.map(D));
-      shapes.push({ kind: view === 'coupe' ? 'slab' : 'wall', d: view === 'coupe' ? -0.5 : front - 0.02, pts: rect(Math.min(...us), Math.max(...us), z0 - Bld.SLAB, z0) });
+      shapes.push({ kind: view === 'coupe' ? 'slab' : 'wall', d: view === 'coupe' ? -0.5 : front - 0.02, pts: rect(Math.min(...us), Math.max(...us), z0 - slabOf(p), z0) });
     }
     // toit
     const r = Bld.roofShape(p);

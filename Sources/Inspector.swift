@@ -220,8 +220,32 @@ final class Inspector: NSView {
             })
             stack.addArrangedSubview(row("Épaisseur", w.thickness) { v in
                 guard v > 0.5 else { return }
-                self.editor.edit { p in if let k = p.walls.firstIndex(where: { $0.id == id }) { p.walls[k].thickness = v } }
+                self.editor.edit { p in if let k = p.walls.firstIndex(where: { $0.id == id }) { p.walls[k].thickness = v; p.walls[k].layers = nil; p.walls[k].composition = nil } }
             })
+            // composition du mur (v1.23)
+            let known = Structure.compositions.contains { $0.id == w.composition }
+            var comps: [(id: String, name: String, color: NSColor?)] = [("", "Mur simple", nil)]
+            comps += Structure.compositions.map { (id: $0.id, name: $0.name, color: Optional(Structure.color($0.layers[$0.layers.count / 2]))) }
+            if w.layers?.isEmpty == false && !known { comps.append(("?", "Couches importées", nil)) }
+            stack.addArrangedSubview(popupRow("Couches", ChoicePopup(comps, selected: w.layers?.isEmpty == false ? (known ? w.composition! : "?") : "") { c in
+                guard c != "?" else { return }
+                self.editor.edit { p in if let k = p.walls.firstIndex(where: { $0.id == id }) { Structure.setComposition(&p.walls[k], c) } }
+            }))
+            if let layers = w.layers, !layers.isEmpty {
+                for l in layers {
+                    let sw = NSView(); sw.wantsLayer = true; sw.layer?.backgroundColor = Structure.color(l).cgColor
+                    sw.layer?.cornerRadius = 3; sw.layer?.borderWidth = 1; sw.layer?.borderColor = NSColor(white: 0, alpha: 0.2).cgColor
+                    sw.translatesAutoresizingMaskIntoConstraints = false
+                    sw.widthAnchor.constraint(equalToConstant: 12).isActive = true; sw.heightAnchor.constraint(equalToConstant: 12).isActive = true
+                    let name = NSTextField(labelWithString: l.name); name.font = .systemFont(ofSize: 11); name.textColor = Palette.text
+                    let th = NSTextField(labelWithString: NumberField.text(l.thickness) + " cm"); th.font = .systemFont(ofSize: 11, weight: .semibold); th.textColor = Palette.ink
+                    let line = NSStackView(views: [sw, name, th]); line.spacing = 6
+                    stack.addArrangedSubview(line)
+                }
+                stack.addArrangedSubview(ActionButton("Retourner les couches", symbol: "arrow.left.arrow.right") {
+                    self.editor.edit { p in if let k = p.walls.firstIndex(where: { $0.id == id }) { p.walls[k].layers?.reverse() } }
+                })
+            }
             let deg = atan2(-(w.b.y - w.a.y), w.b.x - w.a.x) * 180 / .pi
             stack.addArrangedSubview(row("Angle", (deg + 360).truncatingRemainder(dividingBy: 360), unit: "°") { v in
                 self.editor.edit { p in
@@ -342,6 +366,7 @@ final class Inspector: NSView {
             stack.addArrangedSubview(row("Largeur", f.width) { v in guard v > 1 else { return }; apply { $0.width = v } })
             stack.addArrangedSubview(row("Profondeur", f.depth) { v in guard v > 1 else { return }; apply { $0.depth = v } })
             stack.addArrangedSubview(row("Hauteur", f.height) { v in guard v > 0 else { return }; apply { $0.height = v } })
+            stack.addArrangedSubview(row("Hauteur du bas", Structure.base(of: f, in: plan)) { v in apply { $0.elevation = max(v, 0) } })
             stack.addArrangedSubview(row("Rotation", f.rotation, unit: "°") { v in apply { $0.rotation = v.truncatingRemainder(dividingBy: 360) } })
             let colorChoices = Materials.colors.map { (id: $0.id, name: $0.name, color: Optional($0.color)) }
             stack.addArrangedSubview(popupRow("Couleur", ChoicePopup(colorChoices, selected: f.color) { c in apply { $0.color = c } }))
@@ -461,6 +486,11 @@ final class Inspector: NSView {
             if let r = plan.roof, r != "plat" {
                 stack.addArrangedSubview(row("Pente", plan.roofPitch ?? 35, unit: "°") { v in
                     self.editor.edit { $0.roofPitch = min(max(v, 5), 60) }
+                })
+            }
+            if let l = plan.level {
+                stack.addArrangedSubview(row(l == 0 ? "Dalle du RDC" : "Plancher", Structure.slab(of: plan)) { v in
+                    self.editor.edit { $0.slab = min(max(v, 5), 80) }
                 })
             }
             if plan.level != nil {

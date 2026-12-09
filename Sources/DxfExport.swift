@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 
 enum DxfExport {
     /// Calques : nom + couleur AutoCAD (1 rouge, 3 vert, 4 cyan, 5 bleu, 6 magenta, 7 noir/blanc, 8 gris).
-    static let layers: [(String, Int)] = [("MURS", 7), ("PORTES", 1), ("FENETRES", 4), ("MOBILIER", 8), ("ELECTRICITE", 6), ("COTES", 5), ("PIECES", 3)]
+    static let layers: [(String, Int)] = [("MURS", 7), ("PORTES", 1), ("FENETRES", 4), ("MOBILIER", 8), ("ELECTRICITE", 6), ("COTES", 5), ("PIECES", 3), ("STRUCTURE", 2)]
 
     private final class Writer {
         var out: [String] = []
@@ -145,10 +145,11 @@ enum DxfExport {
 
         // meubles
         for f in plan.furniture {
-            w.poly("MOBILIER", f.corners)
+            let lay = f.shape == .column || f.shape == .beam ? "STRUCTURE" : "MOBILIER"
+            w.poly(lay, f.corners)
             var ang = -f.rotation
             ang = (ang.truncatingRemainder(dividingBy: 180) + 270).truncatingRemainder(dividingBy: 180) - 90
-            w.text("MOBILIER", f.pos, max(6, min(12, min(f.width, f.depth) / 6)), f.name, angle: ang)
+            w.text(lay, f.pos, max(6, min(12, min(f.width, f.depth) / 6)), f.name, angle: ang)
         }
 
         // pièces : nom + surface
