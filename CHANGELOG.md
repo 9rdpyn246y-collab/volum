@@ -1,5 +1,14 @@
 # Journal des versions
 
+## v1.22 — 2026-12-09
+- Nouveau : les façades et la coupe, dessinées toutes seules depuis le plan (Mac : Présentation → « Façades et coupe… », ⌥⌘G ; site : menu ⋯ ou touche G, et un bouton dans le panneau de droite).
+  - Façades nord, sud, est et ouest : tous les étages, les portes, les fenêtres, les planchers et le toit.
+  - Coupe A-A au milieu du bâtiment (d'est en ouest) : murs coupés en noir, ouvertures traversées, planchers.
+  - Les niveaux sont cotés à gauche (+0,00, +2,70…) avec le nom de chaque étage.
+  - Dans le dossier PDF : case « Façades et coupe » (une page avec les 4 façades, une page pour la coupe).
+- Nouveau : les calques du plan (Mac : Présentation → Calques ; site : panneau de droite → Calques) : meubles, prises / interrupteurs / lampes, fond de plan DXF, murs hachurés, cotes des portes et fenêtres.
+- Nouveau : murs hachurés (traits à 45°, comme sur les plans d'archi) et cotes en chaîne (une 2e ligne de cotes qui donne la place de chaque porte et fenêtre dans le mur). Les deux sont aussi des options du PDF.
+
 ## v1.21 — 2026-12-09
 - Nouveau : exporter en IFC, le format BIM d'ArchiCAD, Revit, BIMcollab, Solibri… (Mac : Fichier → « Exporter en IFC » ; site : menu ⋯). Tout le projet part dans un seul fichier IFC4 : un étage par plan (à sa hauteur), les murs (axe + volume, épaisseur, hauteur), les portes et les fenêtres posées dans leurs ouvertures, les pièces avec leur nom et leur surface, les meubles, les prises, interrupteurs et lampes.
 - Nouveau : importer un IFC (Mac : Fichier → « Importer un IFC » ; site : menu ⋯). Volum lit les étages, les murs (avec leur épaisseur et leur hauteur), les portes et les fenêtres, et les ajoute au projet comme nouveaux plans, sans rien effacer. Les unités du fichier (mm, cm, m, pieds) sont respectées.

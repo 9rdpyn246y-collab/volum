@@ -491,7 +491,8 @@ export class PlanCanvas {
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     g.fillStyle = PAL.sheet; g.fillRect(0, 0, this.w, this.h);
     if (!pr || pr.grid) this.drawGrid();
-    if (!pr && plan.underlay?.length) this.drawUnderlay(plan.underlay);
+    const L = pr || editor.layers || {};
+    if (!pr && L.underlay !== false && plan.underlay?.length) this.drawUnderlay(plan.underlay);
 
     const rooms = findRooms(plan);
     const fl = Cat.floor(plan.floor);
@@ -501,10 +502,10 @@ export class PlanCanvas {
     }
     const ghost = !pr && editor.compareVersion ? planForVersion(plan, editor.compareVersion) : null;
     if (ghost) this.drawGhost(ghost, plan);
-    if (!pr || pr.furniture) for (const f of [...plan.furniture].sort((a, b) => (b.shape === 'rug') - (a.shape === 'rug'))) this.drawFurniture(f);
-    for (const w of plan.walls) this.drawWall(w);
+    if (pr ? pr.furniture : L.furniture !== false) for (const f of [...plan.furniture].sort((a, b) => (b.shape === 'rug') - (a.shape === 'rug'))) this.drawFurniture(f);
+    for (const w of plan.walls) this.drawWall(w, false, L.hatch);
     if (!pr || pr.openings) for (const w of plan.walls) this.drawOpenings(w, plan);
-    const showItem = (i) => !pr || (i.kind === 'outlet' ? pr.outlets : i.kind === 'lightSwitch' ? pr.switches : i.kind === 'lamp' ? pr.lamps : true);
+    const showItem = (i) => (pr ? (i.kind === 'outlet' ? pr.outlets : i.kind === 'lightSwitch' ? pr.switches : i.kind === 'lamp' ? pr.lamps : true) : L.items !== false || editor.showElectric);
     for (const i of plan.items) if (showItem(i)) this.drawItem(i, plan);
 
     // cotes
@@ -519,6 +520,13 @@ export class PlanCanvas {
         const side = (mid.x - c.x) * n.x + (mid.y - c.y) * n.y >= 0 ? 1 : -1;
         const sel = editor.sel?.id === w.id;
         this.drawDimension(w.a, w.b, side, w.thickness / 2, sel ? PAL.accent : PAL.dim);
+        // cotes en chaîne : bouts du mur et bords des portes / fenêtres, sur une 2e ligne
+        if (L.chain) {
+          const len = wallLength(w), ts = [0, len];
+          for (const i of plan.items) if (i.wallID === w.id && ITEM_KINDS[i.kind].opening) ts.push(Math.max(i.t - i.width / 2, 0), Math.min(i.t + i.width / 2, len));
+          const u = [...new Set(ts.map((t) => Math.round(t * 10) / 10))].sort((a, c) => a - c);
+          if (u.length > 2) for (let k = 0; k + 1 < u.length; k++) this.drawDimension(wallPoint(w, u[k]), wallPoint(w, u[k + 1]), side, w.thickness / 2 + this.cm(24), PAL.dim);
+        }
       }
     }
     // surfaces
@@ -638,9 +646,20 @@ export class PlanCanvas {
   }
   path(pts) { const g = this.g; g.beginPath(); pts.forEach((v, k) => (k ? g.lineTo(v.x, v.y) : g.moveTo(v.x, v.y))); g.closePath(); }
 
-  drawWall(w, preview = false) {
+  drawWall(w, preview = false, hatch = false) {
     const g = this.g, sel = editor.sel?.id === w.id;
     this.path(this.wallPoly(w, 0, wallLength(w), true));
+    if (hatch && !preview && !sel) {
+      // murs hachurés (convention des plans de pro) : fond blanc, traits à 45°, contour
+      g.fillStyle = '#fff'; g.fill();
+      g.save(); g.clip();
+      const pts = this.wallPoly(w, 0, wallLength(w), true), xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
+      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      g.beginPath(); for (let c = x0 - (y1 - y0); c < x1; c += 5) { g.moveTo(c, y1); g.lineTo(c + (y1 - y0), y0); }
+      g.strokeStyle = PAL.ink; g.lineWidth = 0.7; g.stroke(); g.restore();
+      this.path(pts); g.strokeStyle = PAL.ink; g.lineWidth = 1.2; g.stroke();
+      return;
+    }
     g.fillStyle = preview ? rgba(PAL.accent, 0.5) : sel ? PAL.accent : PAL.ink; g.fill();
     if (sel) {
       g.strokeStyle = PAL.accentLight; g.lineWidth = 2; g.stroke();

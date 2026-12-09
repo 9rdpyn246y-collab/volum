@@ -49,7 +49,10 @@ export async function makeDossier(opts) {
     if (opts.content !== 1) pages.push({ kind: 'plan', plan: p, electric: false });
     if (opts.content >= 1) pages.push({ kind: 'plan', plan: p, electric: true });
   }
+  if (opts.elevations && opts.plans[0]) { pages.push({ kind: 'facades', plan: opts.plans[0] }); pages.push({ kind: 'coupe', plan: opts.plans[0] }); }
+  const EV = opts.elevations ? await import('./elevation.js') : null;
   const pageTitle = (pg) => pg.kind === 'cover' ? 'Page de garde' : pg.kind === 'legend' ? 'Légende et nomenclature'
+    : pg.kind === 'facades' ? 'Façades' : pg.kind === 'coupe' ? 'Coupe A-A'
     : (pg.electric ? 'Plan électrique — ' : 'Plan — ') + planLabel(pg.plan);
 
   // ---- petits outils ----
@@ -209,11 +212,25 @@ export async function makeDossier(opts) {
     return used;
   }
 
+  // façades (4 vues sur une page) ou coupe, dessinées dans une image
+  function elevPage(pg) {
+    const res = 3, cv = document.createElement('canvas');
+    cv.width = Math.round(area.w * res); cv.height = Math.round(area.h * res);
+    const g = cv.getContext('2d'); g.scale(res, res); g.fillStyle = '#fff'; g.fillRect(0, 0, area.w, area.h);
+    const views = pg.kind === 'coupe' ? ['coupe'] : ['nord', 'sud', 'est', 'ouest'];
+    views.forEach((v, k) => {
+      const cols = views.length > 1 ? 2 : 1, cw = area.w / cols, ch = area.h / (views.length > 1 ? 2 : 1);
+      const x = (k % cols) * cw, y = Math.floor(k / cols) * ch;
+      EV.drawElevation(g, EV.elevationShapes(opts.project, pg.plan, v), x + 4, y + 4, cw - 8, ch - 8, EV.VIEWS.find((q) => q.id === v).label);
+    });
+    doc.addImage(cv.toDataURL('image/png'), 'PNG', area.x, area.y, area.w, area.h);
+  }
+
   pages.forEach((pg, k) => {
     if (k) doc.addPage([W, H], opts.landscape ? 'landscape' : 'portrait');
     frame();
     let used = 0;
-    if (pg.kind === 'cover') cover(); else if (pg.kind === 'legend') legend(); else used = planPage(pg);
+    if (pg.kind === 'cover') cover(); else if (pg.kind === 'legend') legend(); else if (pg.kind === 'facades' || pg.kind === 'coupe') elevPage(pg); else used = planPage(pg);
     titleBlock(pg, k + 1, used);
   });
   return { blob: doc.output('blob'), pages: pages.length };

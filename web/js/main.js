@@ -554,11 +554,15 @@ function renderInspector() {
     el.append(swatches(Cat.FLOORS, plan.floor.split('#')[0], (id) => ch((p) => { p.floor = id; })));
     el.append(h('div', { class: 'group-title' }, 'Couleur des murs'));
     el.append(swatches(Cat.WALL_COLORS, plan.wallColor, (id) => ch((p) => { p.wallColor = id; })));
-    el.append(h('div', { class: 'group-title' }, 'Affichage'));
+    el.append(h('div', { class: 'group-title' }, 'Calques'));
     const chk = (label, on, fn) => { const c = h('input', { type: 'checkbox', checked: on, onchange: (e) => { fn(e.target.checked); plan2d.draw(); } }); return h('label', { class: 'check' }, c, label); };
     el.append(chk('Cotes des murs', editor.showDims, (v) => { editor.showDims = v; }));
     el.append(chk('Surfaces des pièces', editor.showAreas, (v) => { editor.showAreas = v; }));
     el.append(chk('Alertes de la norme', editor.showNorms, (v) => { editor.showNorms = v; localStorage.setItem('volum.normes', v ? 'on' : 'off'); }));
+    const lay = (label, k) => chk(label, editor.layers[k], (v) => { editor.layers[k] = v; localStorage.setItem('volum.calques', JSON.stringify(editor.layers)); });
+    el.append(lay('Meubles', 'furniture'), lay('Prises, interrupteurs, lampes', 'items'), lay('Murs hachurés', 'hatch'), lay('Cotes des portes et fenêtres (en chaîne)', 'chain'));
+    if (plan.underlay?.length) el.append(lay('Fond de plan DXF', 'underlay'));
+    el.append(h('button', { class: 'btn', style: 'margin-top:8px', onclick: showElevations }, 'Façades et coupe…'));
     el.append(h('p', { class: 'muted small', style: 'margin-top:18px' }, 'Clique sur un mur, une porte, une prise ou un meuble pour régler ses mesures.'));
     return;
   }
@@ -699,6 +703,7 @@ function buildMenu() {
     item('Enregistrer en .volum…', () => download(safe(editor.project.name) + '.volum', exportProject(editor.project), 'application/json'), 'Maj Ctrl/⌘ S'),
     item('Ouvrir un .volum…', () => $('#file-input').click(), 'Ctrl/⌘ O'),
     item('Exporter le plan en image (PNG)', exportPNG),
+    item('Façades et coupe…', showElevations, 'G'),
     item('Exporter en PDF (dossier de plans)…', exportPDF, 'Ctrl/⌘ P'),
     item('Exporter le plan en DXF (AutoCAD…)', exportDXF),
     item('Exporter la 3D (OBJ, GLB, USDZ, STL)…', export3D),
@@ -967,6 +972,29 @@ function importDXF() {
   inp.click();
 }
 
+// Façades nord / sud / est / ouest et coupe A-A, générées depuis le plan.
+async function showElevations() {
+  const { VIEWS, elevationShapes, drawElevation } = await import('./elevation.js');
+  const back = $('#dialog'); back.innerHTML = '';
+  const cv = h('canvas', { class: 'elev-canvas' });
+  let cur = localStorage.getItem('volum.facade') || 'sud';
+  const tabs = h('div', { class: 'seg' }, VIEWS.map((v) => h('button', { type: 'button', 'data-v': v.id, onclick: () => { cur = v.id; localStorage.setItem('volum.facade', cur); draw(); } }, v.label)));
+  const close = () => { back.hidden = true; back.innerHTML = ''; };
+  const box = h('div', { class: 'dialog elev' }, h('h3', {}, 'Façades et coupe'),
+    h('p', {}, 'Générées depuis le plan : tous les étages, les portes, les fenêtres et le toit. La coupe A-A passe au milieu du bâtiment, d\'est en ouest.'),
+    tabs, cv, h('div', { class: 'actions' }, h('button', { type: 'button', class: 'btn primary', onclick: close }, 'OK')));
+  function draw() {
+    for (const b of tabs.children) b.classList.toggle('on', b.dataset.v === cur);
+    const r = cv.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+    const g = cv.getContext('2d'); g.setTransform(dpr, 0, 0, dpr, 0, 0); g.fillStyle = '#fff'; g.fillRect(0, 0, r.width, r.height);
+    drawElevation(g, elevationShapes(editor.project, editor.plan, cur), 0, 0, r.width, r.height);
+  }
+  back.onclick = (e) => { if (e.target === back) close(); };
+  back.append(box); back.hidden = false;
+  requestAnimationFrame(draw);
+}
+
 // Dossier PDF de pro : plans choisis, maison / électrique, échelle, page de garde, légende, cartouche.
 async function exportPDF() {
   const P0 = editor.project, cur = editor.plan;
@@ -983,9 +1011,10 @@ async function exportPDF() {
     { id: 'paper', label: 'Papier', type: 'select', value: String(opt('paper', 0)), options: [['0', 'A4 paysage'], ['1', 'A4 portrait'], ['2', 'A3 paysage'], ['3', 'A3 portrait']] },
     { id: 'cover', type: 'checkbox', label: 'Page de garde', value: opt('cover', true) },
     { id: 'legend', type: 'checkbox', label: 'Légende et nomenclature', value: opt('legend', true) },
+    { id: 'elev', type: 'checkbox', label: 'Façades et coupe', value: opt('elev', false) },
     { type: 'section', label: 'Sur le plan' },
     ...[['dims', 'Cotes des murs'], ['areas', 'Surfaces des pièces'], ['openings', 'Portes et fenêtres'], ['floorColor', 'Couleur des sols'], ['furniture', 'Meubles'],
-      ['outlets', 'Prises'], ['switches', 'Interrupteurs'], ['lamps', 'Lampes'], ['grid', 'Quadrillage']].map(([id, label]) => ({ id, type: 'checkbox', label, value: opt(id, id !== 'grid') })),
+      ['outlets', 'Prises'], ['switches', 'Interrupteurs'], ['lamps', 'Lampes'], ['grid', 'Quadrillage'], ['hatch', 'Murs hachurés'], ['chain', 'Cotes des portes et fenêtres (en chaîne)']].map(([id, label]) => ({ id, type: 'checkbox', label, value: opt(id, !['grid', 'hatch', 'chain'].includes(id)) })),
     { type: 'section', label: 'Cartouche' },
     { id: 'titre', label: 'Titre', value: info.titre || '' }, { id: 'client', label: 'Client', value: info.client || '' },
     { id: 'adresse', label: 'Adresse', value: info.adresse || '' }, { id: 'auteur', label: 'Dessiné par', value: info.auteur || '' },
@@ -997,9 +1026,9 @@ async function exportPDF() {
   if (!r) return;
   const plans = P0.plans.filter((p, k) => r['plan' + k]);
   if (!plans.length) plans.push(cur);
-  const keep = { content: +r.content, scale: +r.scale, paper: +r.paper, cover: r.cover, legend: r.legend };
+  const keep = { content: +r.content, scale: +r.scale, paper: +r.paper, cover: r.cover, legend: r.legend, elev: r.elev };
   const options = {};
-  for (const k of ['dims', 'areas', 'openings', 'floorColor', 'furniture', 'outlets', 'switches', 'lamps', 'grid']) { options[k] = r[k]; keep[k] = r[k]; }
+  for (const k of ['dims', 'areas', 'openings', 'floorColor', 'furniture', 'outlets', 'switches', 'lamps', 'grid', 'hatch', 'chain']) { options[k] = r[k]; keep[k] = r[k]; }
   localStorage.setItem('volum.pdf', JSON.stringify(keep));
   const newInfo = {};
   for (const k of ['titre', 'client', 'adresse', 'auteur', 'indice', 'modification']) if (r[k]?.trim()) newInfo[k] = r[k].trim();
@@ -1010,7 +1039,7 @@ async function exportPDF() {
   if (scene3d && view !== 'plan') { scene3d.render(); const c = scene3d.renderer.domElement; image = c.toDataURL('image/png'); imageSize = [c.width, c.height]; }
   try {
     const { blob } = await makeDossier({ plans, content: keep.content, scale: keep.scale, a3: keep.paper >= 2, landscape: keep.paper % 2 === 0,
-      cover: keep.cover, legend: keep.legend, info: newInfo, projectName: P0.name, options, image, imageSize });
+      cover: keep.cover, legend: keep.legend, elevations: keep.elev, project: P0, info: newInfo, projectName: P0.name, options, image, imageSize });
     download(safe(plans.length > 1 ? P0.name : cur.name) + '.pdf', blob, 'application/pdf');
   } catch (e) {
     console.error(e);
@@ -1095,6 +1124,7 @@ addEventListener('keydown', (e) => {
   if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); $('#file-input').click(); return; }
   if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); askClaude(); return; }
   if (!mod && (e.key === 'j' || e.key === 'J')) { showJournal(); return; }
+  if (!mod && (e.key === 'g' || e.key === 'G')) { showElevations(); return; }
   if (mod) return;
   if (e.key === 'k' || e.key === 'K') { askClaude(); return; }
   if (plan2d.key(e)) { e.preventDefault(); return; }

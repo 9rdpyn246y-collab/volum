@@ -21,6 +21,7 @@ enum PdfExport {
         var title = ""
         var cover = false
         var legend = false
+        var elevations = false
         var info = ProjectInfo()
     }
 
@@ -37,7 +38,8 @@ enum PdfExport {
         s.options.outlets = b("prises", true); s.options.switches = b("interrupteurs", true); s.options.lamps = b("lampes", true)
         s.options.grid = b("quadrillage", false); s.options.floorColor = b("sols", true)
         s.landscape = b("paysage", true); s.a3 = b("a3", false)
-        s.cover = b("garde", true); s.legend = b("legende", true)
+        s.cover = b("garde", true); s.legend = b("legende", true); s.elevations = b("facades", false)
+        s.options.hatch = b("hachures", false); s.options.chain = b("chaine", false)
         s.content = d.integer(forKey: keyPrefix + "contenu")
         s.scale = d.object(forKey: keyPrefix + "echelle") == nil ? 2 : d.integer(forKey: keyPrefix + "echelle")
         return s
@@ -48,7 +50,7 @@ enum PdfExport {
         for (k, v) in [("cotes", o.dims), ("surfaces", o.areas), ("meubles", o.furniture), ("nomsMeubles", o.furnitureNames),
                        ("ouvertures", o.openings), ("prises", o.outlets), ("interrupteurs", o.switches), ("lampes", o.lamps),
                        ("quadrillage", o.grid), ("sols", o.floorColor), ("paysage", s.landscape), ("a3", s.a3),
-                       ("garde", s.cover), ("legende", s.legend)] {
+                       ("garde", s.cover), ("legende", s.legend), ("facades", s.elevations), ("hachures", o.hatch), ("chaine", o.chain)] {
             d.set(v, forKey: keyPrefix + k)
         }
         d.set(s.content, forKey: keyPrefix + "contenu")
@@ -84,6 +86,8 @@ enum PdfExport {
         let sw = box("Interrupteurs", o.switches), lamps = box("Lampes", o.lamps)
         let grid = box("Quadrillage", o.grid), floors = box("Couleur des sols", o.floorColor)
         let cover = box("Page de garde", s.cover), legend = box("Légende et nomenclature", s.legend)
+        let elev = box("Façades et coupe", s.elevations)
+        let hatch = box("Murs hachurés", o.hatch), chain = box("Cotes en chaîne", o.chain)
         let content = NSPopUpButton(frame: .zero, pullsDown: false)
         content.addItems(withTitles: ["Plan de la maison", "Plan électrique", "Les deux (une page chacun)"])
         content.selectItem(at: min(max(s.content, 0), 2))
@@ -114,11 +118,13 @@ enum PdfExport {
             [L("Échelle"), scale, e],
             [L("Papier"), paper, e],
             [L("Pages en plus"), cover, legend],
+            [e, elev, e],
             [L("Sur le plan"), dims, areas],
             [e, open, floors],
             [e, furn, names],
             [L("Électricité"), outlets, sw],
             [e, lamps, grid],
+            [L("Dessin"), hatch, chain],
             [L("Titre"), titre, e],
             [L("Client"), client, e],
             [L("Adresse"), adresse, e],
@@ -128,8 +134,8 @@ enum PdfExport {
         ])
         g.rowSpacing = 7; g.columnSpacing = 14
         g.column(at: 0).xPlacement = .trailing
-        for k in [0, 1, 2, 3, 10, 11, 12, 13, 14, 15] { g.row(at: k).mergeCells(in: NSRange(location: 1, length: 2)) }
-        g.frame = NSRect(x: 0, y: 0, width: 480, height: CGFloat(min(plans.count, 5)) * 22 + 470)
+        for k in [0, 1, 2, 3, 12, 13, 14, 15, 16, 17] { g.row(at: k).mergeCells(in: NSRange(location: 1, length: 2)) }
+        g.frame = NSRect(x: 0, y: 0, width: 480, height: CGFloat(min(plans.count, 5)) * 22 + 530)
         a.accessoryView = g
         a.addButton(withTitle: "Exporter…")
         a.addButton(withTitle: "Annuler")
@@ -138,13 +144,14 @@ enum PdfExport {
         s.options = PlanCanvas.PrintOptions(dims: on(dims), areas: on(areas), furniture: on(furn), furnitureNames: on(names),
                                             openings: on(open), outlets: on(outlets), switches: on(sw), lamps: on(lamps),
                                             grid: on(grid), floorColor: on(floors))
+        s.options.hatch = on(hatch); s.options.chain = on(chain)
         s.planIDs = zip(plans, planBoxes).filter { on($0.1) }.map { $0.0.id }
         if s.planIDs.isEmpty { s.planIDs = [current.id] }
         s.content = content.indexOfSelectedItem
         s.scale = scale.indexOfSelectedItem
         s.a3 = paper.indexOfSelectedItem >= 2
         s.landscape = paper.indexOfSelectedItem % 2 == 0
-        s.cover = on(cover); s.legend = on(legend)
+        s.cover = on(cover); s.legend = on(legend); s.elevations = on(elev)
         func v(_ t: NSTextField) -> String? { let x = t.stringValue.trimmingCharacters(in: .whitespaces); return x.isEmpty ? nil : x }
         s.info = ProjectInfo(titre: v(titre), client: v(client), adresse: v(adresse), auteur: v(auteur), indice: v(indice), modification: v(modif))
         s.title = s.info.titre ?? ""
@@ -160,7 +167,7 @@ enum PdfExport {
     }
 
     /// Une page du dossier.
-    enum PageKind { case cover, legend, plan(Plan, electric: Bool) }
+    enum PageKind { case cover, legend, plan(Plan, electric: Bool), facades(Plan), coupe(Plan) }
 
     static func pages(_ plans: [Plan], _ s: Settings) -> [PageKind] {
         var out: [PageKind] = []
@@ -170,6 +177,7 @@ enum PdfExport {
             if s.content != 1 { out.append(.plan(p, electric: false)) }
             if s.content >= 1 { out.append(.plan(p, electric: true)) }
         }
+        if s.elevations, let p = plans.first { out.append(.facades(p)); out.append(.coupe(p)) }
         return out
     }
 
@@ -213,13 +221,13 @@ enum PdfExport {
     /// Test anti-plantage : dossier complet (garde + légende + maison + électrique) à 1/50.
     static func selfTest(_ project: Project) -> String? {
         guard let first = project.plans.first else { return "pas de plan" }
-        var s = Settings(); s.cover = true; s.legend = true; s.content = 2; s.scale = 2
+        var s = Settings(); s.cover = true; s.legend = true; s.content = 2; s.scale = 2; s.elevations = true; s.options.hatch = true; s.options.chain = true
         s.info = ProjectInfo(titre: "Test", client: "Client", adresse: "1 rue du Test", auteur: "Volum", indice: "A", modification: "Première diffusion")
         let plans = [first]
         guard let data = make(plans, s, projectName: "Test"), let doc = PDFDocument(data: data) else { return "PDF vide" }
-        guard doc.pageCount == 4 else { return "\(doc.pageCount) pages au lieu de 4" }
+        guard doc.pageCount == 6 else { return "\(doc.pageCount) pages au lieu de 6" }
         let text = doc.string ?? ""
-        for w in ["Client", "Légende", "1/", "Plan électrique"] where !text.contains(w) { return "il manque « \(w) »" }
+        for w in ["Client", "Légende", "1/", "Plan électrique", "Façade nord", "Coupe A-A"] where !text.contains(w) { return "il manque « \(w) »" }
         print("SMOKE dossier PDF : \(doc.pageCount) pages, \(data.count) octets")
         return nil
     }
@@ -295,6 +303,8 @@ final class DossierPage: NSView {
         case .cover: return "Page de garde"
         case .legend: return "Légende et nomenclature"
         case let .plan(p, electric): return (electric ? "Plan électrique — " : "Plan — ") + PdfExport.planLabel(p)
+        case .facades: return "Façades"
+        case .coupe: return "Coupe A-A"
         }
     }
 
@@ -329,6 +339,14 @@ final class DossierPage: NSView {
         case .cover: drawCover()
         case .legend: drawLegend()
         case .plan(_, let electric): drawPlanLegend(electric)
+        case .facades(let p):
+            let a = planArea, w = a.width / 2, h = a.height / 2
+            for (k, v) in Elevation.views.prefix(4).enumerated() {
+                let r = CGRect(x: a.minX + CGFloat(k % 2) * w + 4, y: a.minY + CGFloat(k / 2) * h + 4, width: w - 8, height: h - 8)
+                Elevation.draw(Elevation.shapes(Editor.shared.project, p, view: v.id), in: r, title: v.label)
+            }
+        case .coupe(let p):
+            Elevation.draw(Elevation.shapes(Editor.shared.project, p, view: "coupe"), in: planArea.insetBy(dx: 4, dy: 4), title: "Coupe A-A")
         }
         drawTitleBlock()
     }
