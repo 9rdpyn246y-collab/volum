@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
 import { wallLength, wallDir, wallNormal, wallPoint, bounds, findRooms, ITEM_KINDS } from './model.js';
 import * as Cat from './catalog.js';
+import * as Bld from './building.js';
 
 const m = (cm) => cm / 100;
 const WALK_EYE = 160, WALK_RADIUS = 22;
@@ -179,7 +180,48 @@ export class Scene3D {
     this.controls.update(); this.render();
   }
 
-  build(plan) {
+  /** Construit la scène du plan, avec les autres niveaux du bâtiment (`project`) et le toit. */
+  build(plan, project = null) {
+    project = project || this.lastProject; this.lastProject = project;
+    this.buildOne(plan, false);
+    const main = this.root, keep = { plan: this.plan, b: this.b, lamps: this.lampLights };
+    if (plan.level != null && project) {
+      const base = Bld.elevation(plan, project);
+      for (const other of Bld.levels(project)) {
+        if (other.id === plan.id) continue;
+        const g = new THREE.Group();
+        this.root = g;
+        this.buildOne(other, true);
+        g.position.y = (Bld.elevation(other, project) - base) / 100;
+        const lights = []; g.traverse((o) => { if (o.isLight) lights.push(o); }); lights.forEach((l) => l.parent.remove(l));
+        g.traverse((o) => { o.userData.pick = undefined; });
+        if (other.level > plan.level) g.traverse((o) => { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.22; o.castShadow = false; } });
+        main.add(g);
+      }
+    }
+    this.root = main; this.plan = keep.plan; this.b = keep.b; this.lampLights = keep.lamps;
+    this.render();
+  }
+
+  addRoof(plan, R) {
+    const r = Bld.roofShape(plan); if (!r) return;
+    if (r.flat) {
+      const { x0, x1, z0, z1, y0 } = r.flat;
+      const mesh = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, 0.25, z1 - z0), new THREE.MeshStandardMaterial({ color: '#8C8C8C', roughness: 0.9 }));
+      mesh.position.set((x0 + x1) / 2, y0 + 0.125, (z0 + z1) / 2); mesh.castShadow = true; R.add(mesh); return;
+    }
+    const mesh = (polys, color) => {
+      const pos = [];
+      for (const p of polys) for (let k = 1; k < p.length - 1; k++) pos.push(...p[0], ...p[k], ...p[k + 1]);
+      const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); geo.computeVertexNormals();
+      const m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color, roughness: 0.85, side: THREE.DoubleSide }));
+      m.castShadow = true; m.receiveShadow = true; R.add(m);
+    };
+    mesh(r.slopes, '#9C4A33');
+    mesh(r.ends, r.hip ? '#9C4A33' : Cat.wallColor(plan.wallColor));
+  }
+
+  buildOne(plan, other) {
     // vide l'ancienne scène
     this.root.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     this.root.clear();
@@ -202,7 +244,7 @@ export class Scene3D {
     const fl = Cat.floor(plan.floor);
     const rooms = findRooms(plan);
     const floorMat = (f, rough) => new THREE.MeshStandardMaterial({ map: floorTexture(f), roughness: rough, metalness: 0, side: THREE.DoubleSide });
-    {
+    if (plan.level == null || plan.level === 0) {   // le terrain : seulement au rez-de-chaussée
       const margin = outdoor ? 300 : 120;
       const fw = Math.max(b.max.x - b.min.x, 100) + margin * 2, fd = Math.max(b.max.y - b.min.y, 100) + margin * 2;
       const ground = outdoor || !rooms.length ? Cat.floor(outdoor ? 'pelouse' : plan.floor) : null;
@@ -336,10 +378,11 @@ export class Scene3D {
       }
     }
 
+    if (!this.walking) this.addRoof(plan, R);
+    if (other) return;
     this.applyHour();
     if (this.walking) this.placeCam();
     else if (!this.framed) { this.framed = true; this.resize(); this.frame(); }
-    this.render();
   }
 
   // ---------- lumière selon l'heure (même calcul que l'app Mac : View3D.sun) ----------
@@ -547,6 +590,13 @@ function furnitureMesh(f, box) {
       break;
     }
     case 'rug': b(W, 0.01, D, fabric, 0, 0.005, 0); break;
+    case 'stairs': {
+      const n = Math.max(2, Math.round(f.height / 18)), rise = H / n, run = D / n;
+      for (let k = 0; k < n; k++) b(W, rise, run + 0.005, main, 0, rise * k + rise / 2, D / 2 - run * (k + 0.5));
+      b(0.03, 0.04, D, dark, -W / 2 - 0.015, 0.02, 0);
+      for (let k = 0; k < n; k += Math.max(1, Math.floor(n / 5))) b(0.02, 0.9, 0.02, dark, W / 2 - 0.02, rise * (k + 1) + 0.45, D / 2 - run * (k + 0.5));
+      break;
+    }
     case 'shower': {
       b(W, 0.05, D, white, 0, 0.025, 0);
       const glass = mat('#BFE0FF', { rough: 0.05, opacity: 0.3 });

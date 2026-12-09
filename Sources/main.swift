@@ -524,6 +524,10 @@ final class MainController: NSObject, NSToolbarDelegate {
         ])
 
         var lastPlanID = editor.plan?.id
+        editor.observers.append { [weak self] _ in
+            self?.undoButton.isEnabled = self?.editor.canUndo ?? false
+            self?.redoButton.isEnabled = self?.editor.canRedo ?? false
+        }
         editor.observers.append { [weak self] structure in
             guard let self = self else { return }
             if structure { self.rebuildPlanPicker() }
@@ -582,8 +586,20 @@ final class MainController: NSObject, NSToolbarDelegate {
         b.setButtonType(.pushOnPushOff)
         return b
     }()
+    lazy var undoButton: NSButton = {
+        let b = ActionButton("", symbol: "arrow.uturn.backward") { [weak self] in self?.editor.undo() }
+        b.bezelStyle = .texturedRounded
+        b.toolTip = "Annuler la dernière modification (⌘Z)"
+        return b
+    }()
+    lazy var redoButton: NSButton = {
+        let b = ActionButton("", symbol: "arrow.uturn.forward") { [weak self] in self?.editor.redo() }
+        b.bezelStyle = .texturedRounded
+        b.toolTip = "Rétablir (⇧⌘Z)"
+        return b
+    }()
     lazy var saveGroup: NSStackView = {
-        let st = NSStackView(views: [saveButton, autoButton])
+        let st = NSStackView(views: [saveButton, autoButton, undoButton, redoButton])
         st.orientation = .horizontal
         st.spacing = 6
         return st
@@ -597,6 +613,8 @@ final class MainController: NSObject, NSToolbarDelegate {
 
     /// Met à jour le bouton Enregistrer et le bouton Auto (point « non enregistré » compris).
     func refreshSaveState() {
+        undoButton.isEnabled = editor.canUndo
+        redoButton.isEnabled = editor.canRedo
         let unsaved = editor.unsaved && !Editor.autoSave
         autoButton.state = Editor.autoSave ? .on : .off
         autoButton.contentTintColor = Editor.autoSave ? Palette.accent : nil
@@ -877,6 +895,10 @@ final class MainController: NSObject, NSToolbarDelegate {
         // À l'accueil, la barre du haut est vide (seulement les boutons de la fenêtre).
         for v in [toolPicker, fitButton, modePicker, claudeButton, saveGroup, homeButton, sidebarButton] as [NSView] { v.isHidden = hideTools }
         if onHome && showingSidebar { toggleSidebar() }
+        // macOS 15 et plus (Liquid Glass) : cacher aussi les éléments de la barre, sinon leurs « bulles » vides restent
+        if #available(macOS 15.0, *), let items = root.window?.toolbar?.items {
+            for it in items where it.itemIdentifier != .flexibleSpace { it.isHidden = hideTools }
+        }
         refreshSaveState()
     }
 
@@ -1343,6 +1365,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             let r = VolumBridge.shared.selfTestResult ?? "pas de réponse"
             print("SMOKE connexion locale : port \(VolumBridge.shared.port), \(r.prefix(40))")
             guard r.hasPrefix("Plan") else { print("SMOKE ÉCHEC connexion locale"); exit(22) }
+        }
+        step("lancement avec un plan déjà ouvert (plantage 1.17)") {
+            // le panneau de droite est créé avant la fenêtre principale : il ne doit pas la chercher
+            let saved = self.main
+            self.main = nil
+            _ = Inspector()
+            self.main = saved
+        }
+        step("étages + toit") {
+            guard let t = Building.selfTest() else { print("SMOKE ÉCHEC étages"); exit(30) }
+            print("SMOKE étages : " + t)
+            if let m = Catalog.model("escalier-droit") { ed.addFurniture(m) }
+            ed.addLevel(up: true)
+            ed.edit { $0.roof = "deux-pans" }
+            self.main.inspector.reload(); self.main.canvas.display()
+            self.main.set3D(true); self.main.set3D(false)
+            let n = ed.project.plans.count
+            ed.undo(); ed.undo()
+            print("SMOKE étages dans le projet : \(n) plans")
         }
         step("plan électrique") {
             let t = Electric.selfTest()

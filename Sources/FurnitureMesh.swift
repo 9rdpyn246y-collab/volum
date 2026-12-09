@@ -103,6 +103,20 @@ enum FurnitureMesh {
             }
         case .rug:
             box(0, 0, 0, W, max(H, 1), D, fabric, round: 0)
+        case .stairs:
+            // marches de ~18 cm : la première en bas (côté +y du plan), la dernière arrive à la hauteur de l'étage
+            let n = max(2, Int((H / 18).rounded()))
+            let rise = H / Double(n), run = D / Double(n)
+            for k in 0..<n {
+                let z = D / 2 - run * (Double(k) + 0.5)
+                box(0, rise * Double(k), z, W, rise, run + 0.5, main)
+            }
+            // limon (côtés) et main courante
+            box(-W / 2 - 1.5, 0, 0, 3, 4, D, dark)
+            for k in stride(from: 0, through: n - 1, by: max(1, n / 5)) {
+                let z = D / 2 - run * (Double(k) + 0.5)
+                box(W / 2 - 2, rise * Double(k + 1), z, 2, 90, 2, metal)
+            }
         case .shower:
             box(0, 0, 0, W, 5, D, white, round: 1)
             let glass = Scene3D.material(NSColor(calibratedRed: 0.75, green: 0.88, blue: 1, alpha: 1), roughness: 0.05, transparency: 0.3)

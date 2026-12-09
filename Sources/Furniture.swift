@@ -5,7 +5,7 @@ import Cocoa
 
 /// Forme 3D utilisée pour dessiner le meuble.
 enum FurnitureShape: String, Codable {
-    case bed, cabinet, table, chair, sofa, rug, shower, bathtub, sink, toilet, tree, shelf, desk, armchair, fridge, nightstand
+    case bed, cabinet, table, chair, sofa, rug, shower, bathtub, sink, toilet, tree, shelf, desk, armchair, fridge, nightstand, stairs
 }
 
 struct FurnitureModel {
@@ -20,7 +20,7 @@ struct FurnitureModel {
 }
 
 enum Catalog {
-    static let categories = ["Chambre", "Salon", "Bureau", "Cuisine", "Salle de bain", "Extérieur"]
+    static let categories = ["Chambre", "Salon", "Bureau", "Cuisine", "Salle de bain", "Bâtiment", "Extérieur"]
 
     static let models: [FurnitureModel] = [
         FurnitureModel(id: "lit-90", name: "Lit simple 90 × 190", category: "Chambre", shape: .bed, width: 90, depth: 190, height: 50, color: "blanc"),
@@ -55,6 +55,9 @@ enum Catalog {
         FurnitureModel(id: "lavabo", name: "Meuble lavabo", category: "Salle de bain", shape: .sink, width: 60, depth: 45, height: 85, color: "blanc"),
         FurnitureModel(id: "wc", name: "WC", category: "Salle de bain", shape: .toilet, width: 38, depth: 65, height: 80, color: "blanc"),
 
+        FurnitureModel(id: "escalier-droit", name: "Escalier droit", category: "Bâtiment", shape: .stairs, width: 90, depth: 360, height: 270, color: "chene"),
+        FurnitureModel(id: "escalier-large", name: "Escalier large", category: "Bâtiment", shape: .stairs, width: 120, depth: 380, height: 270, color: "blanc"),
+        FurnitureModel(id: "escalier-beton", name: "Escalier béton (sous-sol)", category: "Bâtiment", shape: .stairs, width: 90, depth: 360, height: 250, color: "gris"),
         FurnitureModel(id: "arbre", name: "Arbre", category: "Extérieur", shape: .tree, width: 300, depth: 300, height: 450, color: "vert"),
         FurnitureModel(id: "table-jardin", name: "Table de jardin", category: "Extérieur", shape: .table, width: 180, depth: 90, height: 75, color: "anthracite"),
         FurnitureModel(id: "transat", name: "Transat", category: "Extérieur", shape: .bed, width: 65, depth: 190, height: 35, color: "beige"),

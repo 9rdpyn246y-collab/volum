@@ -1,6 +1,6 @@
 // Catalogue des meubles (vraies dimensions) et matières — mêmes valeurs que l'app Mac.
 
-export const CATEGORIES = ['Chambre', 'Salon', 'Bureau', 'Cuisine', 'Salle de bain', 'Extérieur'];
+export const CATEGORIES = ['Chambre', 'Salon', 'Bureau', 'Cuisine', 'Salle de bain', 'Bâtiment', 'Extérieur'];
 
 const M = (id, name, category, shape, width, depth, height, color) => ({ id, name, category, shape, width, depth, height, color });
 
@@ -37,6 +37,9 @@ export const MODELS = [
   M('lavabo', 'Meuble lavabo', 'Salle de bain', 'sink', 60, 45, 85, 'blanc'),
   M('wc', 'WC', 'Salle de bain', 'toilet', 38, 65, 80, 'blanc'),
 
+  M('escalier-droit', 'Escalier droit', 'Bâtiment', 'stairs', 90, 360, 270, 'chene'),
+  M('escalier-large', 'Escalier large', 'Bâtiment', 'stairs', 120, 380, 270, 'blanc'),
+  M('escalier-beton', 'Escalier béton (sous-sol)', 'Bâtiment', 'stairs', 90, 360, 250, 'gris'),
   M('arbre', 'Arbre', 'Extérieur', 'tree', 300, 300, 450, 'vert'),
   M('table-jardin', 'Table de jardin', 'Extérieur', 'table', 180, 90, 75, 'anthracite'),
   M('transat', 'Transat', 'Extérieur', 'bed', 65, 190, 35, 'beige'),

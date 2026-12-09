@@ -18,7 +18,8 @@ enum Scene3D {
     }
 
     /// `walk` : visite à hauteur d'yeux (plafond posé, portes ouvertes). `hour` : heure du jour pour le soleil (6 h à 22 h).
-    static func build(_ plan: Plan, walk: Bool = false, hour: Double = View3D.hour) -> SCNScene {
+    /// `building` : ajoute les autres niveaux du bâtiment (du projet `project`, sinon du projet ouvert).
+    static func build(_ plan: Plan, walk: Bool = false, hour: Double = View3D.hour, building: Bool = true, project: Project? = nil) -> SCNScene {
         let scene = SCNScene()
         let sunInfo = View3D.sun(hour: hour)
         scene.background.contents = sunInfo.sky
@@ -220,6 +221,10 @@ enum Scene3D {
             fn.name = "furn:" + f.id.uuidString
             root.addChildNode(fn)
         }
+
+        // toit, puis les autres étages du bâtiment
+        if let roof = Building.roofNode(plan), !walk { root.addChildNode(roof) }
+        if building { Building.addOtherLevels(of: plan, project: project ?? Editor.shared.project, to: root, hour: hour) }
 
         // plafond (en visite) : une plaque par pièce, à la hauteur des murs
         if walk && !outdoor {

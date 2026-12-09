@@ -175,6 +175,11 @@ struct Plan: Codable, Equatable {
     var versions: [PlanVersion] = []
     /// Plan électrique : les circuits du tableau (v1.17).
     var circuits: [Circuit] = []
+    /// Bâtiment (v1.18) : niveau du plan (0 = rez-de-chaussée, 1 = 1er étage, -1 = sous-sol). nil = plan seul.
+    var level: Int?
+    /// Toit posé sur ce plan : "plat", "deux-pans" ou "quatre-pans" (nil = pas de toit). Pente en degrés.
+    var roof: String?
+    var roofPitch: Double?
 
     init(name: String, type: PlanType) {
         self.name = name
@@ -182,7 +187,7 @@ struct Plan: Codable, Equatable {
         self.floor = type == .exterieur ? "pelouse" : "parquet-clair"
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor, photos, rooms, versionName, versions, circuits }
+    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor, photos, rooms, versionName, versions, circuits, level, roof, roofPitch }
 
     // Les anciens fichiers (v1.0) n'ont pas les nouveaux champs : on met des valeurs par défaut.
     init(from decoder: Decoder) throws {
@@ -200,6 +205,9 @@ struct Plan: Codable, Equatable {
         versionName = try c.decodeIfPresent(String.self, forKey: .versionName)
         versions = try c.decodeIfPresent([PlanVersion].self, forKey: .versions) ?? []
         circuits = try c.decodeIfPresent([Circuit].self, forKey: .circuits) ?? []
+        level = try c.decodeIfPresent(Int.self, forKey: .level)
+        roof = try c.decodeIfPresent(String.self, forKey: .roof)
+        roofPitch = try c.decodeIfPresent(Double.self, forKey: .roofPitch)
     }
 
     // MARK: versions (avant / après travaux…)

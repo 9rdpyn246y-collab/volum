@@ -1,5 +1,16 @@
 # Journal des versions
 
+## v1.18 — 2026-12-09
+- Nouveau : les étages (Mac et site).
+  - Panneau de droite → « Étages et toit » : « Étage au-dessus » crée le niveau suivant avec les mêmes murs qui font le tour. « Sous-sol » fait pareil en dessous. Chaque plan peut aussi être rangé à la main dans un niveau (rez-de-chaussée, 1er étage, sous-sol…).
+  - Sur le plan, l'étage du dessous apparaît en gris clair, avec ses escaliers en bleu, pour tout caler.
+  - En 3D, tout le bâtiment s'empile, avec un plancher de 20 cm entre les niveaux. Les étages au-dessus sont transparents pour voir dedans.
+- Nouveau : les escaliers (Meubles → Bâtiment) : escalier droit, large, ou en béton pour le sous-sol. Sur le plan, ils ont des marches et une flèche qui monte ; en 3D, des marches de 18 cm et une rampe.
+- Nouveau : le toit : plat, 2 pans ou 4 pans, avec la pente réglable (35° par défaut) et 30 cm de débord. Sur le plan, il apparaît en pointillés avec son faîtage.
+- Barre du haut : flèches Annuler (⌘Z) et Rétablir (⇧⌘Z) à droite d'Auto, dans la même bulle. Elles sont grisées quand il n'y a rien à annuler.
+- Accueil : plus de « bulles » grises vides dans la barre du haut sur les macOS récents.
+- Test automatique : il couvre maintenant le lancement avec un plan déjà ouvert (le plantage de la 1.17).
+
 ## v1.17.1 — 2026-12-09
 - Correction : la 1.17 se fermait au lancement quand un plan était déjà ouvert (panneau de droite créé avant la fenêtre).
 

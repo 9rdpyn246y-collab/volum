@@ -70,6 +70,7 @@ export function normalizePlan(p) {
     photos: p.photos || [],
     rooms: (p.rooms || []).filter((t) => t && t.pos && t.usage).map((t) => ({ pos: P(+t.pos.x, +t.pos.y), usage: t.usage })),
     circuits: (p.circuits || []).filter((c) => c && c.id).map((c) => ({ id: c.id, name: c.name || 'Circuit', kind: c.kind || 'prises', amps: +c.amps || 16, color: c.color || '#E0A100' })),
+    ...(p.level != null ? { level: +p.level } : {}), ...(p.roof ? { roof: p.roof } : {}), ...(p.roofPitch ? { roofPitch: +p.roofPitch } : {}),
     ...(p.versionName ? { versionName: p.versionName } : {}),
     versions: (p.versions || []).map((v) => {
       const n = normalizePlan({ ...v, type, name: 'v', versions: [] });

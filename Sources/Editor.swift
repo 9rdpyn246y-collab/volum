@@ -92,6 +92,8 @@ final class Editor {
 
     /// Appelé à chaque changement. `structure` = la liste des plans a changé.
     var observers: [(Bool) -> Void] = []
+    var canUndo: Bool { !undoStack.isEmpty }
+    var canRedo: Bool { !redoStack.isEmpty }
     private var undoStack: [Project] = []
     private var redoStack: [Project] = []
     private var saveScheduled = false
@@ -322,6 +324,16 @@ final class Editor {
     enum RoomShape: Int { case rectangle, lShape, free }
 
     /// Crée un plan. Une forme (rectangle ou en L) est posée avec ses mesures ; avec `extras`, une porte, une fenêtre et une lampe.
+    /// Ajoute un étage au-dessus (ou un sous-sol) du plan ouvert, et l'ouvre.
+    func addLevel(up: Bool) {
+        guard plan != nil, let i = currentIndex else { return }
+        editProject { pr in
+            if pr.plans[i].level == nil { pr.plans[i].level = 0 }
+            pr.plans.append(Building.newLevel(from: pr.plans[i], in: pr, up: up))
+        }
+        currentIndex = project.plans.count - 1
+    }
+
     func addPlan(type: PlanType, name: String? = nil, shape: RoomShape = .rectangle,
                  width: Double? = nil, depth: Double? = nil, height: Double? = nil, extras: Bool = true) {
         let n = (name?.isEmpty == false ? name! : nextName(for: type))

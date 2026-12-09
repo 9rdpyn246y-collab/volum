@@ -288,6 +288,7 @@ final class PlanCanvas: NSView {
             if pr?.floorColor ?? true { floorColor.withAlphaComponent(0.16).setFill(); path.fill() }
         }
         if pr == nil, let id = compareVersion, let other = plan.planFor(version: id) { drawGhost(other, current: plan) }
+        if pr == nil, let below = Building.below(plan, in: Editor.shared.project) { drawLevelBelow(below) }
         if pr?.furniture ?? true { for f in plan.furniture { drawFurniture(f) } }
         for w in plan.walls { drawWall(w, plan: plan) }
         if pr?.openings ?? true { for w in plan.walls { drawOpenings(on: w, plan: plan) } }
@@ -306,6 +307,7 @@ final class PlanCanvas: NSView {
             let u = Norms.usage(of: r, in: plan, roomCount: rooms.count)
             drawRoomLabel(r, usage: u.guessed && u.0 == .autre ? nil : u.0.label)
         }
+        if pr == nil { drawRoof(plan) }
         if showElectric { drawElectric(plan) }
         if pr != nil { drawScaleBar(); return }
         if showNorms { drawNormMarks(plan) }
@@ -426,6 +428,51 @@ final class PlanCanvas: NSView {
     }
 
     /// L'autre version du plan, en pointillés rouges : ce qui a été enlevé ou déplacé saute aux yeux.
+    /// L'étage du dessous, en gris clair, pour caler les murs et l'escalier.
+    private func drawLevelBelow(_ below: Plan) {
+        for w in below.walls {
+            let n = w.normal * (w.thickness / 2)
+            let path = NSBezierPath()
+            path.move(to: toView(w.a + n)); path.line(to: toView(w.b + n)); path.line(to: toView(w.b - n)); path.line(to: toView(w.a - n)); path.close()
+            Palette.dim.withAlphaComponent(0.12).setFill(); path.fill()
+            Palette.dim.withAlphaComponent(0.45).setStroke(); path.lineWidth = 1; path.setLineDash([4, 3], count: 2, phase: 0); path.stroke()
+        }
+        for f in below.furniture where f.shape == .stairs {
+            let path = NSBezierPath()
+            for (k, c) in f.corners.enumerated() { if k == 0 { path.move(to: toView(c)) } else { path.line(to: toView(c)) } }
+            path.close()
+            Palette.accent.withAlphaComponent(0.6).setStroke(); path.lineWidth = 1.5; path.setLineDash([4, 3], count: 2, phase: 0); path.stroke()
+        }
+        let t = "Étage du dessous : \(below.name)" as NSString
+        t.draw(at: CGPoint(x: 14, y: bounds.maxY - 40), withAttributes: [.font: NSFont.systemFont(ofSize: 11, weight: .medium), .foregroundColor: Palette.dim])
+    }
+
+    /// Le toit vu de dessus : débord en pointillés et faîtage.
+    private func drawRoof(_ plan: Plan) {
+        guard let kind = plan.roof, let b = plan.bounds else { return }
+        let over = 30.0 + (plan.walls.map(\.thickness).max() ?? 15) / 2
+        let x0 = b.min.x - over, x1 = b.max.x + over, y0 = b.min.y - over, y1 = b.max.y + over
+        let rect = NSBezierPath()
+        rect.move(to: toView(Pt(x: x0, y: y0))); rect.line(to: toView(Pt(x: x1, y: y0))); rect.line(to: toView(Pt(x: x1, y: y1))); rect.line(to: toView(Pt(x: x0, y: y1))); rect.close()
+        let roofColor = NSColor(calibratedRed: 0.61, green: 0.29, blue: 0.20, alpha: 1)
+        roofColor.withAlphaComponent(0.7).setStroke(); rect.lineWidth = 1.2; rect.setLineDash([8, 4], count: 2, phase: 0); rect.stroke()
+        guard kind != "plat" else { return }
+        let alongX = (x1 - x0) >= (y1 - y0)
+        let half = alongX ? (y1 - y0) / 2 : (x1 - x0) / 2
+        let inset = kind == "quatre-pans" ? half : 0
+        let cx = (x0 + x1) / 2, cy = (y0 + y1) / 2
+        let r1 = alongX ? Pt(x: x0 + inset, y: cy) : Pt(x: cx, y: y0 + inset)
+        let r2 = alongX ? Pt(x: x1 - inset, y: cy) : Pt(x: cx, y: y1 - inset)
+        let ridge = NSBezierPath(); ridge.lineWidth = 1.2
+        ridge.move(to: toView(r1)); ridge.line(to: toView(r2))
+        if inset > 0 {
+            for (c, r) in [(Pt(x: x0, y: y0), r1), (Pt(x: x0, y: y1), r1), (Pt(x: x1, y: y0), r2), (Pt(x: x1, y: y1), r2)] {
+                ridge.move(to: toView(c)); ridge.line(to: toView(r))
+            }
+        }
+        ridge.setLineDash([8, 4], count: 2, phase: 0); ridge.stroke()
+    }
+
     private func drawGhost(_ other: Plan, current: Plan) {
         let red = NSColor.systemRed
         for w in other.walls {
@@ -559,6 +606,15 @@ final class PlanCanvas: NSView {
             detail.append(rect(-w + 6, -d + 6, w - 6, d - 6))
         case .toilet:
             detail.append(rect(-w, -d, w, -d + f.depth * 0.25))
+        case .stairs:
+            // une ligne par marche + flèche « monte » vers le haut de l'escalier (côté -y)
+            let n = max(2, Int((f.height / 18).rounded()))
+            for k in 1..<n {
+                let y = d - f.depth * Double(k) / Double(n)
+                detail.move(to: toView(f.world(-w, y))); detail.line(to: toView(f.world(w, y)))
+            }
+            detail.move(to: toView(f.world(0, d - 10))); detail.line(to: toView(f.world(0, -d + 12)))
+            detail.move(to: toView(f.world(-10, -d + 26))); detail.line(to: toView(f.world(0, -d + 12))); detail.line(to: toView(f.world(10, -d + 26)))
         case .desk, .table:
             detail.append(rect(-w + 3, -d + 3, w - 3, d - 3))
         default: break
