@@ -48,6 +48,7 @@ enum Quantities {
         out += wallTables(plans)
         out.append(structureTable(plans))
         out.append(electricTable(plans))
+        out.append(terrainTable(plans))
         out.append(furnitureTable(plans))
         return out
     }
@@ -182,6 +183,22 @@ enum Quantities {
                      rows: rows, total: rows.count > 1 ? ["Total"] + tot.map(String.init) : nil, note: nil)
     }
 
+    private static func terrainTable(_ plans: [Plan]) -> Table {
+        var rows: [[String]] = []
+        if let base = plans.first(where: { $0.terrain != nil }), let t = base.terrain {
+            let pts = t.points, area = Terrains.area(pts) / 10000, emp = Terrains.footprint(base), c = Terrains.center(base)
+            let hs = pts.map { t.height(at: $0, center: c) }, sb = Terrains.setbacks(base, t).map(\.d)
+            rows.append(["Parcelle", t.ref ?? "Parcelle", f2(area) + (t.area.map { " (cadastre : \(cm($0)))" } ?? "")])
+            rows.append(["Emprise au sol (murs compris)", levelLabel(base), f2(emp)])
+            rows.append(["Coefficient d'emprise au sol (CES)", "", f2(area > 0 ? emp / area * 100 : 0) + " %"])
+            rows.append(["Espace libre", "", f2(max(area - emp, 0))])
+            if let m = sb.min() { rows.append(["Plus petit recul aux limites", "", f2(m / 100) + " m"]) }
+            if t.slope != 0, let hi = hs.max(), let lo = hs.min() { rows.append(["Pente / dénivelé de la parcelle", cm(t.slope) + " %", f2((hi - lo) / 100) + " m"]) }
+        }
+        return Table(title: "Terrain", cols: ["Mesure", "Détail", "Valeur (m²)"], rows: rows, total: nil,
+                     note: rows.isEmpty ? "Pas de parcelle : panneau du plan → Terrain et parcelle." : "Emprise : pièces et murs du rez-de-chaussée (sans débords de toit ni terrasses).")
+    }
+
     private static func furnitureTable(_ plans: [Plan]) -> Table {
         var groups: [String: (f: Furniture, n: Int)] = [:]
         for p in plans {
@@ -240,7 +257,7 @@ enum Quantities {
     /// Test anti-plantage : tableaux, CSV et HTML du projet.
     static func selfTest(_ project: Project) -> String? {
         let t = tables(project)
-        guard t.count == 7 else { return "\(t.count) tableaux au lieu de 7" }
+        guard t.count == 8 else { return "\(t.count) tableaux au lieu de 8" }
         let c = csv(t, title: "Test")
         guard c.hasPrefix("\u{FEFF}Métrés"), c.contains("Pièces et surfaces"), html(t).contains("<table>") || t.allSatisfy({ $0.rows.isEmpty }) else { return "CSV / HTML" }
         print("SMOKE métrés : " + t.map { "\($0.title) \($0.rows.count)" }.joined(separator: ", ") + " · CSV \(c.count) caractères")

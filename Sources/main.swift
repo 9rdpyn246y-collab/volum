@@ -1462,6 +1462,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         step("rendu (image HD, panorama 360°, vidéo)") {
             if let p = ed.plan, let err = Render.selfTest(p, project: ed.project) { print("SMOKE ÉCHEC rendu : " + err); exit(37) }
         }
+        step("terrain (parcelle, pente, cadastre)") {
+            if let p = ed.plan {
+                let t = Terrains.selfTest(p)
+                print("SMOKE terrain : " + t.text)
+                guard t.ok else { print("SMOKE ÉCHEC terrain"); exit(38) }
+            }
+        }
         step("métrés et quantités") {
             if let err = Quantities.selfTest(ed.project) { print("SMOKE ÉCHEC métrés : " + err); exit(36) }
             QuantitiesWindow.show()

@@ -43,7 +43,10 @@ enum Scene3D {
             return mat
         }
         let rooms = Rooms.find(in: plan)
-        if outdoor || rooms.isEmpty {
+        // terrain (v1.26) : la parcelle en pente, trouée sous la maison, avec son soubassement
+        let terrain = (plan.level ?? 0) == 0 ? Terrains.of(plan, in: project ?? Editor.shared.project) : nil
+        if let t = terrain { for n in Terrains.nodes(plan, t) { root.addChildNode(n) } }
+        if terrain == nil, outdoor || rooms.isEmpty {
             let margin = outdoor ? 300.0 : 0.0
             let fw = max(b.max.x - b.min.x, 100) + margin * 2, fd = max(b.max.y - b.min.y, 100) + margin * 2
             let ground = outdoor ? Materials.floor("pelouse") : fm

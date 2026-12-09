@@ -1,5 +1,13 @@
 # Journal des versions
 
+## v1.26 — 2026-12-09
+- Nouveau : le terrain (panneau du plan du rez-de-chaussée → « Terrain et parcelle »).
+  - Dessiner la parcelle : un rectangle autour de la maison, avec les reculs avant / arrière / gauche / droite que tu choisis.
+  - Cadastre : tape l'adresse (en France), Volum cherche la parcelle cadastrale qui la contient (section, numéro, commune, surface) et la pose autour de la maison. Tu peux ensuite la décaler et la tourner.
+  - Pente du terrain (en %) et sens de la pente : le terrain penche en 3D, la maison reste à plat sur un soubassement.
+  - Sur le plan : la parcelle, les distances de la maison aux limites (reculs) et l'emprise au sol. Calque « Terrain et parcelle » pour le cacher.
+  - Façades et coupe : la ligne du terrain naturel. Métrés : surface de la parcelle, emprise au sol, part du terrain construit. DXF : calque PARCELLE.
+
 ## v1.25 — 2026-12-09
 - Nouveau : les rendus de présentation, depuis la vue 3D (Mac : Présentation → Rendu ; site : menu ⋯ → Rendu). Pour ces rendus, les ombres sont plus fines et les coins mieux ombrés.
   - Image HD 4K (3840 × 2160) de la vue 3D telle que tu la vois.

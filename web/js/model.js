@@ -70,7 +70,7 @@ export function normalizePlan(p) {
     photos: p.photos || [],
     rooms: (p.rooms || []).filter((t) => t && t.pos && t.usage).map((t) => ({ pos: P(+t.pos.x, +t.pos.y), usage: t.usage })),
     circuits: (p.circuits || []).filter((c) => c && c.id).map((c) => ({ id: c.id, name: c.name || 'Circuit', kind: c.kind || 'prises', amps: +c.amps || 16, color: c.color || '#E0A100' })),
-    ...(p.level != null ? { level: +p.level } : {}), ...(p.roof ? { roof: p.roof } : {}), ...(p.roofPitch ? { roofPitch: +p.roofPitch } : {}), ...(p.slab != null ? { slab: +p.slab } : {}),
+    ...(p.level != null ? { level: +p.level } : {}), ...(p.roof ? { roof: p.roof } : {}), ...(p.roofPitch ? { roofPitch: +p.roofPitch } : {}), ...(p.slab != null ? { slab: +p.slab } : {}), ...(p.terrain?.parcel?.length ? { terrain: p.terrain } : {}),
     ...(p.versionName ? { versionName: p.versionName } : {}),
     ...(Array.isArray(p.underlay) && p.underlay.length ? { underlay: p.underlay.filter((q) => Array.isArray(q) && q.length === 4).map((q) => q.map(Number)) } : {}),
     versions: (p.versions || []).map((v) => {

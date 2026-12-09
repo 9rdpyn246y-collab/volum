@@ -11,6 +11,7 @@ import * as Elec from './electric.js';
 import * as Bld from './building.js';
 import { planForVersion } from './model.js';
 import { isStructure, layerColor, layerTotal } from './structure.js';
+import * as Ter from './terrain.js';
 
 export const PAL = {
   accent: '#3B82F5', accentLight: '#94C4FC', electric: '#D98C05', sheet: '#FFFFFF',
@@ -63,6 +64,11 @@ export class PlanCanvas {
       b = { min: P(Math.min(...xs), Math.min(...ys)), max: P(Math.max(...xs), Math.max(...ys)) };
     }
     b = b || { min: P(0, 0), max: P(400, 300) };
+    // la parcelle compte dans le cadrage
+    const tp = Ter.parcelPoints(Ter.terrainOf(plan, editor.project));
+    if (tp.length && editor.layers?.terrain !== false) {
+      b = { min: P(Math.min(b.min.x, ...tp.map((q) => q.x)), Math.min(b.min.y, ...tp.map((q) => q.y))), max: P(Math.max(b.max.x, ...tp.map((q) => q.x)), Math.max(b.max.y, ...tp.map((q) => q.y))) };
+    }
     const bw = Math.max(b.max.x - b.min.x, 200), bh = Math.max(b.max.y - b.min.y, 200);
     const mx = Math.min(160, this.w * 0.25), my = Math.min(160, this.h * 0.25);
     this.scale = Math.min((this.w - mx) / bw, (this.h - my) / bh, 4);
@@ -388,6 +394,53 @@ export class PlanCanvas {
   /** Plan électrique : couleur du circuit autour de chaque élément, liens interrupteur → lampes, légende. */
   /** L'étage du dessous en gris clair, et ses escaliers en bleu. */
   /** Fond de plan DXF importé : traits gris fins, à décalquer. */
+  /** Parcelle (tirets verts, longueur des côtés), reculs de la maison, pente du terrain et nord (v1.26). */
+  drawTerrain(plan, t) {
+    const pts = Ter.parcelPoints(t); if (pts.length < 3) return;
+    const g = this.g, green = '#2E8B57';
+    this.path(pts.map((q) => this.toView(q)));
+    g.fillStyle = rgba('#7FB069', 0.10); g.fill();
+    g.setLineDash([10, 4, 2, 4]); g.strokeStyle = green; g.lineWidth = 1.6; g.stroke(); g.setLineDash([]);
+    // longueur de chaque côté, à l'extérieur
+    const c = pts.reduce((a, q) => P(a.x + q.x / pts.length, a.y + q.y / pts.length), P(0, 0));
+    g.font = '600 11px ui-sans-serif, -apple-system, "Segoe UI", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    pts.forEach((a, i) => {
+      const b = pts[(i + 1) % pts.length], L = dist(a, b); if (L * this.scale < 40) return;
+      const mid = P((a.x + b.x) / 2, (a.y + b.y) / 2), n = P((b.y - a.y) / L, -(b.x - a.x) / L);
+      const out = (mid.x - c.x) * n.x + (mid.y - c.y) * n.y >= 0 ? 1 : -1;
+      const v = this.toView(P(mid.x + n.x * out * this.cm(14), mid.y + n.y * out * this.cm(14)));
+      g.fillStyle = green; g.fillText((L / 100).toFixed(2).replace('.', ',') + ' m', v.x, v.y);
+    });
+    // reculs : distance de la maison à chaque limite
+    for (const s of Ter.setbacks(plan, t)) {
+      if (!s || s.d < 1 || s.d * this.scale < 26) continue;
+      const a = this.toView(s.from), b = this.toView(s.to);
+      g.strokeStyle = rgba(green, 0.8); g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.setLineDash([]);
+      for (const q of [a, b]) { g.beginPath(); g.arc(q.x, q.y, 2.2, 0, Math.PI * 2); g.fillStyle = green; g.fill(); }
+      const txt = 'recul ' + (s.d / 100).toFixed(2).replace('.', ',') + ' m', tw = g.measureText(txt).width, m = P((a.x + b.x) / 2, (a.y + b.y) / 2);
+      g.fillStyle = 'rgba(255,255,255,0.9)'; roundRect(g, m.x - tw / 2 - 3, m.y - 8, tw + 6, 16, 3); g.fill();
+      g.fillStyle = green; g.fillText(txt, m.x, m.y + 0.5);
+    }
+    // nom de la parcelle et surface
+    const top = pts.reduce((a, q) => (q.y < a.y ? q : a), pts[0]), tv = this.toView(c);
+    const area = t.area || Ter.polyArea(pts) / 1e4;
+    g.fillStyle = rgba(green, 0.9); g.font = '600 12px ui-sans-serif, -apple-system, "Segoe UI", sans-serif';
+    const label = (t.ref || 'Parcelle') + ' · ' + Math.round(area) + ' m²';
+    const lv = this.toView(P(c.x, top.y)), ly = Math.max(lv.y + 16, 14); g.fillText(label, tv.x, ly);
+    // pente : flèche qui descend
+    if (t.slope) {
+      const a = (t.slopeDir || 0) * Math.PI / 180, d = P(Math.sin(a), -Math.cos(a)), L = 46;
+      const p0 = P(tv.x - d.x * L / 2, ly + 40 - d.y * L / 2), p1 = P(p0.x + d.x * L, p0.y + d.y * L);
+      g.strokeStyle = green; g.fillStyle = green; g.lineWidth = 2; g.beginPath(); g.moveTo(p0.x, p0.y); g.lineTo(p1.x, p1.y); g.stroke();
+      const hx = -d.x * 9, hy = -d.y * 9; g.beginPath(); g.moveTo(p1.x, p1.y); g.lineTo(p1.x + hx - d.y * 5, p1.y + hy + d.x * 5); g.lineTo(p1.x + hx + d.y * 5, p1.y + hy - d.x * 5); g.closePath(); g.fill();
+      g.font = '600 11px ui-sans-serif, -apple-system, sans-serif'; g.fillText('pente ' + String(t.slope).replace('.', ',') + ' %', (p0.x + p1.x) / 2, Math.max(p0.y, p1.y) + 12);
+    }
+    // nord
+    const nx = this.w - 34, ny = 40;
+    g.fillStyle = PAL.ink; g.beginPath(); g.moveTo(nx, ny - 16); g.lineTo(nx + 7, ny + 6); g.lineTo(nx, ny + 1); g.lineTo(nx - 7, ny + 6); g.closePath(); g.fill();
+    g.font = '700 11px ui-sans-serif, -apple-system, sans-serif'; g.fillText('N', nx, ny - 24);
+  }
+
   drawUnderlay(segs) {
     const g = this.g; g.save(); g.lineWidth = 1; g.strokeStyle = 'rgba(122,130,143,.55)'; g.beginPath();
     for (const [x1, y1, x2, y2] of segs) { const a = this.toView({ x: x1, y: y1 }), b = this.toView({ x: x2, y: y2 }); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); }
@@ -494,6 +547,7 @@ export class PlanCanvas {
     if (!pr || pr.grid) this.drawGrid();
     const L = pr || editor.layers || {};
     if (!pr && L.underlay !== false && plan.underlay?.length) this.drawUnderlay(plan.underlay);
+    if (L.terrain !== false && (plan.level == null || plan.level === 0)) this.drawTerrain(plan, Ter.terrainOf(plan, editor.project));
 
     const rooms = findRooms(plan);
     const fl = Cat.floor(plan.floor);
