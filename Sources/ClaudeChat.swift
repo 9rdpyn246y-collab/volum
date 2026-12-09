@@ -465,9 +465,8 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
         if webMode {
             append("Claude", """
             Je marche avec ton abonnement Claude, sans clé API.
-            1. Écris ta question en bas et envoie : j'ouvre claude.ai avec ta question et tout le plan (cotes, murs, meubles, prises). Si la question n'est pas déjà écrite, colle-la (⌘V).
-            2. Quand Claude a répondu, copie sa réponse (bouton « Copier » sous le message).
-            3. Reviens ici et clique « Appliquer la réponse de Claude » : le plan se met à jour (et ça s'annule en un clic).
+            1. Écris ta question en bas et envoie : j'ouvre Claude (dans une fenêtre à côté) avec ta question et tout le plan (cotes, murs, meubles, prises). Connecte-toi la première fois avec ton compte.
+            2. Quand Claude a répondu, clique « Appliquer au plan » en haut de la fenêtre Claude : le plan se met à jour (et ça s'annule en un clic).
             Encore plus simple avec l'app Claude pour Mac : bouton 🔗 en haut (« Brancher Volum à l'app Claude »), et Claude voit et modifie ton plan en direct.
             Tu as une clé API ? Bouton clé en haut : je répondrai directement ici.
             """)
@@ -537,7 +536,7 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
                 NSWorkspace.shared.activateFileViewerSelecting(plan.photos.map { Store.photosDir.appendingPathComponent($0) })
             }
         }
-        msg += "\nEnsuite copie sa réponse et clique « Appliquer la réponse de Claude »."
+        msg += "\nQuand Claude a répondu, clique « Appliquer au plan » en haut de la fenêtre Claude (ou copie sa réponse et clique « Appliquer la réponse de Claude » ici)."
         append("Volum", msg)
         applyButton.isHidden = false
     }
@@ -548,16 +547,26 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
         let prefilled = ClaudeWeb.askColors()
         append("Volum", (prefilled ? "J'ai ouvert claude.ai avec la demande des couleurs." : "J'ai ouvert claude.ai et copié la demande des couleurs : colle-la (⌘V).")
             + (n > 0 ? " Glisse les photos de la pièce (fenêtre du Finder que je viens d'ouvrir) dans la conversation, puis envoie." : " Glisse quelques photos de ta pièce dans la conversation, puis envoie.")
-            + "\nQuand Claude a répondu, copie sa réponse et clique « Appliquer la réponse de Claude ».")
+            + "\nQuand Claude a répondu, clique « Appliquer au plan » en haut de la fenêtre Claude (ou copie sa réponse et clique « Appliquer la réponse de Claude » ici).")
         applyButton.isHidden = false
     }
 
     /// Lit la réponse de Claude copiée (presse-papiers) et applique ses actions au plan.
     @objc func applyReply() {
         guard editor.plan != nil else { status.stringValue = "Ouvre ou crée d'abord un plan."; return }
-        let text = NSPasteboard.general.string(forType: .string) ?? ""
+        let clip = NSPasteboard.general.string(forType: .string) ?? ""
+        // d'abord la réponse affichée dans la fenêtre Claude de Volum, sinon ce qui a été copié
+        if ClaudeWindow.shared.web != nil {
+            ClaudeWindow.shared.lastVolumBlock { [weak self] t in
+                if let t = t, ClaudeWeb.actions(in: t) != nil { self?.applyText(t) } else { self?.applyText(clip) }
+            }
+        } else { applyText(clip) }
+    }
+
+    private func applyText(_ text: String) {
+        if let d = NSApp.delegate as? AppDelegate, !d.main.showingClaude { d.main.toggleClaude() }
         guard let list = ClaudeWeb.actions(in: text) else {
-            append("Volum", "Je ne trouve pas de changements à faire dans ce que tu as copié. Dans claude.ai, clique « Copier » sous la réponse de Claude (elle doit finir par un bloc « volum »), puis réessaie. Si Claude n'a rien proposé, demande-lui : « donne-moi le bloc volum ».")
+            append("Volum", "Je ne trouve pas de changements à faire dans la réponse de Claude. Dans claude.ai, clique « Copier » sous sa réponse (elle doit finir par un bloc « volum »), puis réessaie. Si Claude n'a rien proposé, demande-lui : « donne-moi le bloc volum ».")
             return
         }
         let r = ClaudeWeb.apply(list, with: session)

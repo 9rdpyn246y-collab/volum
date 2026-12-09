@@ -79,10 +79,15 @@ enum ClaudeWeb {
         NSPasteboard.general.setString(text, forType: .string)
         let l = link(for: text)
         if ProcessInfo.processInfo.environment["VOLUM_SMOKE"] == nil {
-            NSWorkspace.shared.open(l.url)
+            open(l.url)
             if !photos.isEmpty { NSWorkspace.shared.activateFileViewerSelecting(photos.map { Store.photosDir.appendingPathComponent($0) }) }
         }
         return l.prefilled
+    }
+
+    /// L'app Claude si elle est installée (lien claude://), sinon claude.ai dans la fenêtre Claude de Volum.
+    static func open(_ url: URL) {
+        if url.scheme == "https" { ClaudeWindow.shared.load(url) } else { NSWorkspace.shared.open(url) }
     }
 
     /// Le lien qui ouvre une nouvelle conversation, la question déjà écrite si elle n'est pas trop longue.
@@ -104,7 +109,7 @@ enum ClaudeWeb {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         let l = link(for: text)
-        if ProcessInfo.processInfo.environment["VOLUM_SMOKE"] == nil { NSWorkspace.shared.open(l.url) }
+        if ProcessInfo.processInfo.environment["VOLUM_SMOKE"] == nil { open(l.url) }
         return l.prefilled
     }
 

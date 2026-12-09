@@ -1200,6 +1200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         step("Claude via claude.ai (sans clé)") {
             guard self.main.claudePanel.webSelfTest() else { print("SMOKE ÉCHEC claude.ai"); exit(19) }
         }
+        step("fenêtre Claude") { ClaudeWindow.shared.load(URL(string: "about:blank")!) }
         step("vraies couleurs du scan (photos + profondeur)") {
             guard let hex = ScanColors.selfTest() else { print("SMOKE ÉCHEC couleurs du scan"); exit(20) }
             print("SMOKE couleurs du scan : mur \(hex)")
@@ -1371,6 +1372,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         menu.addItem(withTitle: "Afficher / masquer les plans et pièces", action: #selector(toggleSidebarMenu), keyEquivalent: "l")
     }
     @objc func photoPlanMenu() { main.photoPlan() }
+    @objc func openClaudeWindowMenu() { ClaudeWindow.shared.load() }
     @objc func connectClaudeMenu() { VolumMCP.connectFromMenu() }
     @objc func realColorsMenu() { if main.showing3D { main.set3D(false) }; RealColors.start(in: window) }
     @objc func newCustomObject() {
@@ -1658,6 +1660,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
         viewMenu.addItem(withTitle: "Vue 3D", action: #selector(show3D), keyEquivalent: "2")
         viewMenu.addItem(withTitle: "Visite 3D à hauteur d'yeux", action: #selector(walkMenu), keyEquivalent: "3")
         viewMenu.addItem(withTitle: "Demander à Claude", action: #selector(toggleClaudeMenu), keyEquivalent: "k")
+        viewMenu.addItem(withTitle: "Ouvrir Claude dans une fenêtre de Volum", action: #selector(openClaudeWindowMenu), keyEquivalent: "")
         viewMenu.addItem(.separator())
         let dims = viewMenu.addItem(withTitle: "Afficher les cotes", action: #selector(toggleDims(_:)), keyEquivalent: "d")
         dims.keyEquivalentModifierMask = [.command, .shift]

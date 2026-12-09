@@ -76,7 +76,8 @@ enum ScanColors {
         var inv = [Double](repeating: 0, count: 16)
         for r in 0..<3 {
             for c in 0..<3 { inv[r * 4 + c] = R[c][r] }
-            inv[r * 4 + 3] = -(R[0][r] * t[0] + R[1][r] * t[1] + R[2][r] * t[2])
+            let d: Double = R[0][r] * t[0] + R[1][r] * t[1] + R[2][r] * t[2]
+            inv[r * 4 + 3] = -d
         }
         inv[15] = 1
         var f = Frame(rgb: px, w: w, h: h, depth: nil, dw: 0, dh: 0, inv: inv,
@@ -92,26 +93,29 @@ enum ScanColors {
 
     /// Matrice RoomPlan (16 nombres, colonne par colonne) appliquée au point local p.
     static func apply(_ m: [Double], _ p: SIMD3<Double>) -> SIMD3<Double> {
-        SIMD3(m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12],
-              m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13],
-              m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14])
+        let x: Double = m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12]
+        let y: Double = m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13]
+        let z: Double = m[2] * p.x + m[6] * p.y + m[10] * p.z + m[14]
+        return SIMD3<Double>(x, y, z)
     }
 
     /// Les points (en mètres, repère du scan) de chaque élément : clé = identifiant RoomPlan, « floor » pour le sol.
     static func targets(_ room: [String: Any]) -> [String: [SIMD3<Double>]] {
         var out: [String: [SIMD3<Double>]] = [:]
-        let grid = stride(from: -0.4, through: 0.4001, by: 0.8 / 6).map { $0 }
+        let grid: [Double] = (0...6).map { Double($0) / 6 * 0.8 - 0.4 }
         for w in (room["walls"] as? [[String: Any]]) ?? [] {
             guard let id = w["identifier"] as? String, let m = nums(w["transform"]), m.count == 16, let d = nums(w["dimensions"]), d.count >= 2 else { continue }
-            out[id] = grid.flatMap { i in grid.map { j in apply(m, SIMD3(i * d[0], j * d[1], 0)) } }
+            var pts: [SIMD3<Double>] = []
+            for i in grid { for j in grid { pts.append(apply(m, SIMD3<Double>(i * d[0], j * d[1], 0))) } }
+            out[id] = pts
         }
-        let g4 = stride(from: -0.4, through: 0.4001, by: 0.8 / 3).map { $0 }
+        let g4: [Double] = (0...3).map { Double($0) / 3 * 0.8 - 0.4 }
         for o in (room["objects"] as? [[String: Any]]) ?? [] {
             guard let id = o["identifier"] as? String, let m = nums(o["transform"]), m.count == 16, let d = nums(o["dimensions"]), d.count >= 3 else { continue }
             var pts: [SIMD3<Double>] = []
             for i in g4 { for j in g4 {
-                pts.append(apply(m, SIMD3(i * d[0], 0.5 * d[1], j * d[2])))     // dessus
-                pts.append(apply(m, SIMD3(i * d[0], j * d[1], 0.5 * d[2])))     // face avant
+                pts.append(apply(m, SIMD3<Double>(i * d[0], 0.5 * d[1], j * d[2])))     // dessus
+                pts.append(apply(m, SIMD3<Double>(i * d[0], j * d[1], 0.5 * d[2])))     // face avant
             } }
             out[id] = pts
         }
@@ -121,7 +125,9 @@ enum ScanColors {
             let xs = corners.compactMap { ($0.first as? NSNumber)?.doubleValue }, ys = corners.compactMap { ($0.count > 1 ? $0[1] as? NSNumber : nil)?.doubleValue }
             guard let x0 = xs.min(), let x1 = xs.max(), let y0 = ys.min(), let y1 = ys.max() else { continue }
             for i in 0...8 { for j in 0...8 {
-                floor.append(apply(m, SIMD3(x0 + (x1 - x0) * Double(i) / 8, y0 + (y1 - y0) * Double(j) / 8, 0)))
+                let fx: Double = x0 + (x1 - x0) * Double(i) / 8
+                let fy: Double = y0 + (y1 - y0) * Double(j) / 8
+                floor.append(apply(m, SIMD3<Double>(fx, fy, 0)))
             } }
         }
         if !floor.isEmpty { out["floor"] = floor }
@@ -137,11 +143,13 @@ enum ScanColors {
             let m = f.inv
             for (key, pts) in targets {
                 for p in pts {
-                    let x = m[0] * p.x + m[1] * p.y + m[2] * p.z + m[3]
-                    let y = m[4] * p.x + m[5] * p.y + m[6] * p.z + m[7]
-                    let z = -(m[8] * p.x + m[9] * p.y + m[10] * p.z + m[11])   // la caméra regarde vers −z
+                    let x: Double = m[0] * p.x + m[1] * p.y + m[2] * p.z + m[3]
+                    let y: Double = m[4] * p.x + m[5] * p.y + m[6] * p.z + m[7]
+                    let zc: Double = m[8] * p.x + m[9] * p.y + m[10] * p.z + m[11]
+                    let z: Double = -zc   // la caméra regarde vers −z
                     guard z > 0.2 else { continue }
-                    let u = f.fx * x / z + f.cx, v = f.cy - f.fy * y / z
+                    let u: Double = f.fx * x / z + f.cx
+                    let v: Double = f.cy - f.fy * y / z
                     guard u > 2, v > 2, u < Double(f.w - 2), v < Double(f.h - 2) else { continue }
                     if let d = f.depth, f.dw > 0 {
                         let du = min(f.dw - 1, Int(u * Double(f.dw) / Double(f.w))), dv = min(f.dh - 1, Int(v * Double(f.dh) / Double(f.h)))
@@ -167,26 +175,46 @@ enum ScanColors {
     /// balance des blancs (la lumière jaune des lampes est retirée en partie) et exposition (les photos sont sombres).
     static func colors(_ samples: [String: [SIMD3<Double>]], wallIDs: Set<String>) -> [String: String] {
         let good = samples.filter { $0.value.count >= 5 }
-        let all = good.values.flatMap { $0.map { SIMD3(lin($0.x), lin($0.y), lin($0.z)) } }
+        var all: [SIMD3<Double>] = []
+        for list in good.values { for s in list { all.append(SIMD3<Double>(lin(s.x), lin(s.y), lin(s.z))) } }
         guard !all.isEmpty else { return [:] }
-        let mean = all.reduce(SIMD3<Double>(repeating: 0), +) / Double(all.count)
-        let lum = (mean.x + mean.y + mean.z) / 3
+        var sum = SIMD3<Double>(repeating: 0)
+        for c in all { sum += c }
+        let mean: SIMD3<Double> = sum / Double(all.count)
+        let lum: Double = (mean.x + mean.y + mean.z) / 3
         func bal(_ c: Double) -> Double { min(1.25, max(0.8, pow(lum / max(c, 1e-4), 0.7))) }
         let wb = SIMD3(bal(mean.x), bal(mean.y), bal(mean.z))
-        let wallLum = good.filter { wallIDs.contains($0.key) }.values.flatMap { $0.map { s -> Double in
-            let c = SIMD3(lin(s.x), lin(s.y), lin(s.z)) * wb; return (c.x + c.y + c.z) / 3 } }.sorted()
+        var wallLum: [Double] = []
+        for (key, list) in good where wallIDs.contains(key) {
+            for s in list {
+                let c: SIMD3<Double> = SIMD3<Double>(lin(s.x), lin(s.y), lin(s.z)) * wb
+                wallLum.append((c.x + c.y + c.z) / 3)
+            }
+        }
+        wallLum.sort()
         let p90 = wallLum.isEmpty ? 0.5 : wallLum[min(wallLum.count - 1, wallLum.count * 9 / 10)]
         let gain = min(2.5, max(1, 0.78 / max(p90, 1e-3)))
         var out: [String: String] = [:]
         for (key, s) in good {
-            var c = s.map { SIMD3(lin($0.x), lin($0.y), lin($0.z)) * wb * gain }
+            let k: SIMD3<Double> = wb * gain
+            var c: [SIMD3<Double>] = s.map { (q: SIMD3<Double>) -> SIMD3<Double> in SIMD3<Double>(lin(q.x), lin(q.y), lin(q.z)) * k }
             if wallIDs.contains(key) {
                 // mur : on écarte les pixels les plus sombres (ombres, objets posés devant)
-                let l = c.map { ($0.x + $0.y + $0.z) / 3 }.sorted()
+                let l: [Double] = c.map { (q: SIMD3<Double>) -> Double in (q.x + q.y + q.z) / 3 }.sorted()
                 let cut = l[l.count / 2]
-                c = c.filter { ($0.x + $0.y + $0.z) / 3 >= cut * 0.999 }
+                c = c.filter { (q: SIMD3<Double>) -> Bool in (q.x + q.y + q.z) / 3 >= cut * 0.999 }
             }
             out[key] = String(format: "#%02X%02X%02X", enc(median(c.map(\.x))), enc(median(c.map(\.y))), enc(median(c.map(\.z))))
+        }
+        return out
+    }
+
+    /// n positions réparties sur count éléments.
+    static func spread(_ n: Int, of count: Int) -> [Int] {
+        var out: [Int] = []
+        for k in 0..<n {
+            let i: Int = (k * count + count / 2) / max(n, 1)
+            out.append(min(count - 1, i))
         }
         return out
     }
@@ -198,7 +226,7 @@ enum ScanColors {
             .sorted { $0.lastPathComponent < $1.lastPathComponent }
         guard !files.isEmpty else { return [:] }
         let n = min(maxFrames, files.count)
-        let picked = (0..<n).map { files[min(files.count - 1, ($0 * files.count + files.count / 2) / n)] }
+        let picked: [URL] = spread(n, of: files.count).map { files[$0] }
         let frames = picked.compactMap(frame)
         let t = targets(room)
         let wallIDs = Set(((room["walls"] as? [[String: Any]]) ?? []).compactMap { $0["identifier"] as? String })
@@ -213,7 +241,7 @@ enum ScanColors {
         let jpgs = entries.filter { ($0 as NSString).lastPathComponent.hasPrefix("frame_") && $0.lowercased().hasSuffix(".jpg") }.sorted()
         guard !jpgs.isEmpty else { return [:] }
         let n = min(maxFrames, jpgs.count)
-        let picked = (0..<n).map { jpgs[min(jpgs.count - 1, ($0 * jpgs.count + jpgs.count / 2) / n)] }
+        let picked: [String] = spread(n, of: jpgs.count).map { jpgs[$0] }
         let have = Set(entries)
         var wanted: [String] = []
         for j in picked {
