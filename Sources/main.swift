@@ -836,7 +836,7 @@ final class MainController: NSObject, NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [MainController.saveID, MainController.homeID, MainController.sidebarID, .flexibleSpace, MainController.toolsID, .flexibleSpace, MainController.fitID, MainController.modeID, MainController.claudeID]
+        [MainController.homeID, MainController.sidebarID, MainController.saveID, .flexibleSpace, MainController.toolsID, .flexibleSpace, MainController.fitID, MainController.modeID, MainController.claudeID]
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         toolbarDefaultItemIdentifiers(toolbar)
@@ -861,7 +861,6 @@ final class MainController: NSObject, NSToolbarDelegate {
     /// Cache les commandes de la barre du haut pendant l'intro (tout reste noir).
     func setChromeVisible(_ visible: Bool) {
         chromeVisible = visible
-        for v in [sidebarButton, homeButton] as [NSView] { v.isHidden = !visible }
         refreshVisibility()
         root.window?.backgroundColor = visible ? Palette.panel : .black
     }
@@ -875,7 +874,9 @@ final class MainController: NSObject, NSToolbarDelegate {
         toolPicker.isEnabled = !showing3D
         // À l'accueil, les outils de travail sont cachés (pas seulement grisés).
         let hideTools = onHome || !chromeVisible
-        for v in [toolPicker, fitButton, modePicker, claudeButton, saveGroup] as [NSView] { v.isHidden = hideTools }
+        // À l'accueil, la barre du haut est vide (seulement les boutons de la fenêtre).
+        for v in [toolPicker, fitButton, modePicker, claudeButton, saveGroup, homeButton, sidebarButton] as [NSView] { v.isHidden = hideTools }
+        if onHome && showingSidebar { toggleSidebar() }
         refreshSaveState()
     }
 
@@ -1343,6 +1344,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             print("SMOKE connexion locale : port \(VolumBridge.shared.port), \(r.prefix(40))")
             guard r.hasPrefix("Plan") else { print("SMOKE ÉCHEC connexion locale"); exit(22) }
         }
+        step("plan électrique") {
+            let t = Electric.selfTest()
+            print("SMOKE plan électrique : " + t.text)
+            guard t.ok else { print("SMOKE ÉCHEC plan électrique"); exit(29) }
+            ed.acting(as: Editor.volumAuthor) { ed.edit { _ = Electric.propose(&$0) } }
+            if let s = ed.plan?.items.first(where: { $0.kind == .lightSwitch }) { ed.selection = .item(s.id); self.main.inspector.reload() }
+            ed.selection = nil
+            self.main.canvas.showElectric = true
+            self.main.inspector.reload()
+            self.main.canvas.display()
+            if let d = try? JSONEncoder().encode(ed.project), let back = try? JSONDecoder().decode(Project.self, from: d),
+               back.plans[ed.currentIndex ?? 0].circuits.count == ed.plan?.circuits.count {} else { print("SMOKE ÉCHEC circuits json"); exit(29) }
+            self.main.canvas.showElectric = false
+        }
         step("ce que Claude a changé (liste + surlignage)") {
             guard let before = ed.plan, let m = Catalog.models.first, let w = before.walls.first else { return }
             ed.addFurniture(m)
@@ -1377,7 +1392,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         step("accueil : outils cachés") {
             self.main.showHome()
-            guard self.main.toolPicker.isHidden, self.main.saveGroup.isHidden else { print("SMOKE ÉCHEC accueil : outils visibles"); exit(26) }
+            guard self.main.toolPicker.isHidden, self.main.saveGroup.isHidden, self.main.homeButton.isHidden else { print("SMOKE ÉCHEC accueil : outils visibles"); exit(26) }
             self.main.showingHome = false
             guard !self.main.toolPicker.isHidden else { print("SMOKE ÉCHEC outils cachés hors accueil"); exit(26) }
         }
@@ -1426,6 +1441,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     @objc func toggleSidebarMenu() { main.toggleSidebar() }
     @objc func newProjectMenu() { main.newProjectDialog() }
     @objc func saveProjectMenu() { main.saveProject() }
+    @objc func toggleElectric(_ sender: Any?) {
+        main.canvas.showElectric.toggle()
+        if main.showing3D { main.set3D(false) }
+        main.inspector.reload()
+    }
     @objc func journalMenu() { Editor.shared.flushJournal(); JournalWindow.shared.show() }
     @objc func toggleAutoSaveMenu() { Editor.autoSave.toggle() }
     func windowShouldClose(_ sender: NSWindow) -> Bool { Editor.shared.resolveUnsaved() }
@@ -1697,6 +1717,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     @objc func validateMenuItem(_ item: NSMenuItem) -> Bool {
         if item.action == #selector(toggleDims(_:)) { item.state = main.canvas.showDims ? .on : .off }
         if item.action == #selector(toggleNorms(_:)) { item.state = main.canvas.showNorms ? .on : .off }
+        if item.action == #selector(toggleElectric(_:)) { item.state = main.canvas.showElectric ? .on : .off }
         if item.action == #selector(toggleAutoSaveMenu) { item.state = Editor.autoSave ? .on : .off }
         return true
     }
@@ -1856,6 +1877,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         dims.keyEquivalentModifierMask = [.command, .shift]
         viewMenu.addItem(withTitle: "Réafficher les cotes masquées", action: #selector(showHiddenDims), keyEquivalent: "")
         viewMenu.addItem(withTitle: "Alertes de la norme sur le plan", action: #selector(toggleNorms(_:)), keyEquivalent: "")
+        let el = viewMenu.addItem(withTitle: "Plan électrique (circuits)", action: #selector(toggleElectric(_:)), keyEquivalent: "e")
+        el.keyEquivalentModifierMask = [.command, .option]
         viewMenu.addItem(.separator())
         viewMenu.addItem(withTitle: "Recentrer", action: #selector(recentrer), keyEquivalent: "0")
         viewMenu.addItem(withTitle: "Zoom avant", action: #selector(zoomIn), keyEquivalent: "+")

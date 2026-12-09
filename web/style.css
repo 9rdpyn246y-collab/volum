@@ -170,3 +170,9 @@ body:not(.view-3d-only) #btn-sun, body:not(.view-3d-only) #sun-pop { display: no
 .jentry.ai { border-color: var(--accent); } .jentry.ai b { color: var(--accent); }
 .jentry.volum { border-color: #2E9D5B; } .jentry.volum b { color: #2E9D5B; }
 .jentry ul { margin: 4px 0 0 18px; padding: 0; }
+.circuit-row { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+.circuit-row .dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.circuit-row input { flex: 1; min-width: 0; font: inherit; font-size: 12px; padding: 3px 6px; border: 1px solid var(--line); border-radius: 6px; }
+.circuit-row select { font: inherit; font-size: 12px; }
+.circuit-row.over .small { color: #C62828; font-weight: 600; }
+.icon-x { border: 0; background: none; cursor: pointer; color: var(--dim); font-size: 16px; line-height: 1; }

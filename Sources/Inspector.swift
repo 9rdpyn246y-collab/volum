@@ -102,6 +102,41 @@ final class Inspector: NSView {
         l.textColor = Palette.ink
         return l
     }
+    /// Menu d'un circuit : renommer, calibre, supprimer.
+    private func circuitMenu(_ id: UUID) {
+        guard let c = editor.plan?.circuits.first(where: { $0.id == id }) else { return }
+        let m = NSMenu()
+        m.addItem(BlockMenuItem("Renommer…") { [weak self] in
+            let a = NSAlert(); a.messageText = "Nom du circuit"
+            let f = NSTextField(string: c.name); f.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+            a.accessoryView = f; a.addButton(withTitle: "OK"); a.addButton(withTitle: "Annuler")
+            guard a.runModal() == .alertFirstButtonReturn else { return }
+            let name = f.stringValue.trimmingCharacters(in: .whitespaces)
+            guard !name.isEmpty else { return }
+            self?.editor.edit { p in if let k = p.circuits.firstIndex(where: { $0.id == id }) { p.circuits[k].name = name } }
+        })
+        m.addItem(.separator())
+        for a in [10, 16, 20, 32] {
+            let it = BlockMenuItem("\(a) A") { [weak self] in
+                self?.editor.edit { p in if let k = p.circuits.firstIndex(where: { $0.id == id }) { p.circuits[k].amps = a } }
+            }
+            it.state = c.amps == a ? .on : .off
+            m.addItem(it)
+        }
+        m.addItem(.separator())
+        m.addItem(BlockMenuItem("Supprimer le circuit") { [weak self] in self?.editor.edit { Electric.remove(id, from: &$0) } })
+        m.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+    private func addCircuitMenu() {
+        let m = NSMenu()
+        for k in ["eclairage", "prises", "specialise"] {
+            m.addItem(BlockMenuItem("Circuit " + Electric.kindLabel(k).lowercased()) { [weak self] in
+                self?.editor.edit { p in p.circuits.append(Electric.newCircuit(kind: k, in: p)) }
+            })
+        }
+        m.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
     private func note(_ s: String) -> NSTextField {
         let l = NSTextField(wrappingLabelWithString: s)
         l.font = .systemFont(ofSize: 11)
@@ -241,6 +276,47 @@ final class Inspector: NSView {
                 stack.addArrangedSubview(row("Hauteur du sol", it.elevation) { v in apply { $0.elevation = max(v, 0) } })
                 stack.addArrangedSubview(row("Diamètre", it.width) { v in guard v > 2 else { return }; apply { $0.width = v } })
             }
+            if it.kind == .outlet || it.kind == .lamp || it.kind == .lightSwitch {
+                stack.addArrangedSubview(separator())
+                stack.addArrangedSubview(subtitle("Plan électrique"))
+                var choices: [(id: String, name: String, color: NSColor?)] = [("", "Aucun circuit", nil)]
+                choices += plan.circuits.map { ($0.id.uuidString, "\($0.name) · \($0.amps) A", Materials.hex($0.color)) }
+                choices.append(("+", "Nouveau circuit…", nil))
+                stack.addArrangedSubview(popupRow("Circuit", ChoicePopup(choices, selected: it.circuit?.uuidString ?? "") { v in
+                    if v == "+" {
+                        let kind = it.kind == .outlet ? "prises" : "eclairage"
+                        self.editor.edit { p in
+                            let c = Electric.newCircuit(kind: kind, in: p)
+                            p.circuits.append(c)
+                            if let k = p.items.firstIndex(where: { $0.id == id }) { p.items[k].circuit = c.id }
+                        }
+                    } else { apply { $0.circuit = UUID(uuidString: v) } }
+                }))
+                if it.kind == .lightSwitch {
+                    let lamps = plan.items.filter { $0.kind == .lamp }
+                    if lamps.isEmpty {
+                        stack.addArrangedSubview(note("Pose une lampe ou un spot : tu pourras dire ici quelles lampes cet interrupteur allume."))
+                    } else {
+                        stack.addArrangedSubview(note("Allume :"))
+                        var nSpot = 0, nLamp = 0
+                        for l in lamps {
+                            let name: String
+                            if l.isSpot { nSpot += 1; name = "Spot \(nSpot)" } else { nLamp += 1; name = "Lampe \(nLamp)" }
+                            let on = (it.controls ?? []).contains(l.id)
+                            let cb = ActionButton(name) {
+                                apply { x in
+                                    var c = x.controls ?? []
+                                    if let k = c.firstIndex(of: l.id) { c.remove(at: k) } else { c.append(l.id) }
+                                    x.controls = c
+                                }
+                            }
+                            cb.setButtonType(.switch)
+                            cb.state = on ? .on : .off
+                            stack.addArrangedSubview(cb)
+                        }
+                    }
+                }
+            }
             if let w = plan.wall(it.wallID) {
                 let start = it.t - (it.kind.isOpening ? it.width / 2 : 0)
                 stack.addArrangedSubview(row(it.kind.isOpening ? "Depuis le début du mur" : "Position sur le mur", start) { v in
@@ -334,6 +410,38 @@ final class Inspector: NSView {
             }
             stack.addArrangedSubview(separator())
 
+            // plan électrique : circuits du tableau
+            stack.addArrangedSubview(subtitle("Plan électrique"))
+            let showEl = ActionButton("Voir les circuits sur le plan") {
+                NSApp.sendAction(#selector(AppDelegate.toggleElectric(_:)), to: nil, from: nil)
+            }
+            showEl.setButtonType(.switch)
+            showEl.state = (NSApp.delegate as? AppDelegate)?.main.canvas.showElectric == true ? .on : .off
+            stack.addArrangedSubview(showEl)
+            for c in plan.circuits {
+                let n = Electric.points(of: c, in: plan).count, mx = Electric.maxPoints(c)
+                let b = ActionButton("\(c.name) · \(c.amps) A · \(n)/\(mx)") { [weak self] in self?.circuitMenu(c.id) }
+                b.bezelStyle = .recessed
+                if let col = Materials.hex(c.color) {
+                    b.image = NSImage(size: NSSize(width: 10, height: 10), flipped: false) { r in col.setFill(); NSBezierPath(ovalIn: r).fill(); return true }
+                    b.imagePosition = .imageLeading
+                }
+                if n > mx { b.contentTintColor = .systemRed }
+                stack.addArrangedSubview(b)
+            }
+            for t in Electric.check(plan).prefix(4) { stack.addArrangedSubview(note("⚠︎ " + t)) }
+            let elButtons = NSStackView(views: [
+                ActionButton(plan.circuits.isEmpty ? "Proposer les circuits" : "Refaire les circuits", symbol: "bolt") {
+                    self.editor.acting(as: Editor.volumAuthor) { self.editor.edit { _ = Electric.propose(&$0) } }
+                    if (NSApp.delegate as? AppDelegate)?.main.canvas.showElectric == false {
+                        NSApp.sendAction(#selector(AppDelegate.toggleElectric(_:)), to: nil, from: nil)
+                    }
+                },
+                ActionButton("", symbol: "plus") { [weak self] in self?.addCircuitMenu() },
+            ])
+            stack.addArrangedSubview(elButtons)
+            stack.addArrangedSubview(separator())
+
             // matières
             stack.addArrangedSubview(subtitle("Matières"))
             let floors = Materials.floors.map { (id: $0.id, name: $0.name, color: Optional($0.base)) }
@@ -378,3 +486,4 @@ extension Notification.Name {
     static let volumFit = Notification.Name("VolumFit")
     static let volumSaveState = Notification.Name("VolumSaveState")
 }
+

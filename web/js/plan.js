@@ -6,7 +6,8 @@ import {
 } from './model.js';
 import * as Cat from './catalog.js';
 import { editor } from './editor.js';
-import { checkNorms, usageOf, USAGES, isSpot } from './norms.js';
+import { checkNorms, usageOf, USAGES, isSpot, itemPoint } from './norms.js';
+import * as Elec from './electric.js';
 import { planForVersion } from './model.js';
 
 export const PAL = {
@@ -377,6 +378,44 @@ export class PlanCanvas {
     this.highlight = new Set(ids); this.draw();
     clearTimeout(this._hl); this._hl = setTimeout(() => { this.highlight = null; this.draw(); }, 6000);
   }
+  /** Plan électrique : couleur du circuit autour de chaque élément, liens interrupteur → lampes, légende. */
+  drawElectric(plan) {
+    const g = this.g, circuits = plan.circuits || [];
+    const col = (id) => circuits.find((c) => c.id === id)?.color || PAL.dim;
+    g.save();
+    for (const s of plan.items.filter((i) => i.kind === 'lightSwitch')) {
+      const a = this.toView(itemPoint(s, plan));
+      for (const lid of s.controls || []) {
+        const l = plan.items.find((x) => x.id === lid); if (!l) continue;
+        const b = this.toView(itemPoint(l, plan));
+        const m = { x: (a.x + b.x) / 2 - (b.y - a.y) * 0.15, y: (a.y + b.y) / 2 + (b.x - a.x) * 0.15 };
+        g.beginPath(); g.moveTo(a.x, a.y); g.quadraticCurveTo(m.x, m.y, b.x, b.y);
+        g.setLineDash([5, 3]); g.lineWidth = 1.5; g.strokeStyle = col(l.circuit || s.circuit); g.globalAlpha = 0.85; g.stroke(); g.globalAlpha = 1;
+      }
+    }
+    for (const i of plan.items.filter(Elec.isElectric)) {
+      const v = this.toView(itemPoint(i, plan));
+      g.beginPath(); g.arc(v.x, v.y, 11, 0, Math.PI * 2);
+      g.setLineDash(i.circuit ? [] : [3, 3]); g.lineWidth = 2.5; g.strokeStyle = col(i.circuit); g.stroke();
+    }
+    g.setLineDash([]);
+    if (circuits.length) {
+      g.font = '500 11px ui-sans-serif, -apple-system, sans-serif'; g.textBaseline = 'top'; g.textAlign = 'left';
+      const lines = circuits.map((c) => [c, `${c.name} · ${c.amps} A · ${Elec.pointsOf(c, plan).length}/${Elec.maxPoints(c)}`]);
+      const w = Math.max(...lines.map((l) => g.measureText(l[1]).width), 110) + 36, hgt = lines.length * 18 + 32;
+      const x0 = 12, y0 = 44;
+      g.fillStyle = 'rgba(255,255,255,.94)'; g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 1;
+      g.beginPath(); g.roundRect(x0, y0, w, hgt, 8); g.fill(); g.stroke();
+      g.fillStyle = PAL.ink || '#1F242B'; g.font = '700 11px ui-sans-serif, -apple-system, sans-serif'; g.fillText('Tableau électrique', x0 + 10, y0 + 8);
+      g.font = '500 11px ui-sans-serif, -apple-system, sans-serif';
+      lines.forEach(([c, t], k) => {
+        const y = y0 + 27 + k * 18;
+        g.fillStyle = c.color; g.beginPath(); g.arc(x0 + 15, y + 6, 5, 0, Math.PI * 2); g.fill();
+        g.fillStyle = Elec.pointsOf(c, plan).length > Elec.maxPoints(c) ? '#C62828' : (PAL.ink || '#1F242B'); g.fillText(t, x0 + 26, y);
+      });
+    }
+    g.restore();
+  }
   drawHighlights(plan) {
     const g = this.g, spots = [];
     for (const f of plan.furniture) if (this.highlight.has(f.id)) spots.push([f.pos, Math.max(f.width, f.depth) / 2 + 15]);
@@ -452,6 +491,7 @@ export class PlanCanvas {
       }
     }
 
+    if (editor.showElectric) this.drawElectric(plan);
     if (this.highlight?.size) this.drawHighlights(plan);
     if (this.measure && editor.tool === 'measure') this.drawMeasure();
     if (ghost) {

@@ -89,6 +89,10 @@ struct Item: Codable, Equatable {
     /// Variante : pour une lampe, "spot" = spot encastré (nil = point de centre / suspension).
     var style: String?
     var isSpot: Bool { kind == .lamp && style == "spot" }
+    /// Plan électrique : le circuit de l'élément (prises, lampes, interrupteurs).
+    var circuit: UUID?
+    /// Pour un interrupteur : les lampes qu'il commande.
+    var controls: [UUID]?
 
     static func make(_ kind: ItemKind) -> Item {
         var i = Item(kind: kind)
@@ -135,6 +139,17 @@ struct PlanVersion: Codable, Equatable {
     }
 }
 
+/// Un circuit du tableau électrique : éclairage (10 A), prises (16 ou 20 A) ou spécialisé (four, lave-linge… 20 à 32 A).
+struct Circuit: Codable, Equatable {
+    var id = UUID()
+    var name: String
+    /// "eclairage", "prises" ou "specialise".
+    var kind: String
+    var amps: Int
+    /// Couleur sur le plan (#RRGGBB).
+    var color: String
+}
+
 /// Le type d'une pièce, posé à un endroit du plan (la pièce fermée qui contient `pos`).
 struct RoomTag: Codable, Equatable {
     var pos: Pt
@@ -158,6 +173,8 @@ struct Plan: Codable, Equatable {
     /// Nom de la version affichée (ex. « Avant travaux ») et les autres versions du même plan, gardées à côté.
     var versionName: String?
     var versions: [PlanVersion] = []
+    /// Plan électrique : les circuits du tableau (v1.17).
+    var circuits: [Circuit] = []
 
     init(name: String, type: PlanType) {
         self.name = name
@@ -165,7 +182,7 @@ struct Plan: Codable, Equatable {
         self.floor = type == .exterieur ? "pelouse" : "parquet-clair"
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor, photos, rooms, versionName, versions }
+    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor, photos, rooms, versionName, versions, circuits }
 
     // Les anciens fichiers (v1.0) n'ont pas les nouveaux champs : on met des valeurs par défaut.
     init(from decoder: Decoder) throws {
@@ -182,6 +199,7 @@ struct Plan: Codable, Equatable {
         rooms = try c.decodeIfPresent([RoomTag].self, forKey: .rooms) ?? []
         versionName = try c.decodeIfPresent(String.self, forKey: .versionName)
         versions = try c.decodeIfPresent([PlanVersion].self, forKey: .versions) ?? []
+        circuits = try c.decodeIfPresent([Circuit].self, forKey: .circuits) ?? []
     }
 
     // MARK: versions (avant / après travaux…)

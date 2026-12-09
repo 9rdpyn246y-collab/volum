@@ -69,6 +69,10 @@ final class PlanCanvas: NSView {
     private var hover: Pt?
     var showAreas = true
     /// Alertes de la norme NF C 15-100 affichées sur le plan (réglage gardé).
+    /// Plan électrique affiché (circuits en couleur, liens interrupteur → lampes).
+    var showElectric: Bool = UserDefaults.standard.bool(forKey: "VolumPlanElectrique") {
+        didSet { UserDefaults.standard.set(showElectric, forKey: "VolumPlanElectrique"); needsDisplay = true }
+    }
     var showNorms: Bool = !UserDefaults.standard.bool(forKey: "VolumNormesMasquees") {
         didSet { UserDefaults.standard.set(!showNorms, forKey: "VolumNormesMasquees"); needsDisplay = true }
     }
@@ -302,6 +306,7 @@ final class PlanCanvas: NSView {
             let u = Norms.usage(of: r, in: plan, roomCount: rooms.count)
             drawRoomLabel(r, usage: u.guessed && u.0 == .autre ? nil : u.0.label)
         }
+        if showElectric { drawElectric(plan) }
         if pr != nil { drawScaleBar(); return }
         if showNorms { drawNormMarks(plan) }
 
@@ -733,6 +738,58 @@ final class PlanCanvas: NSView {
     private func format(_ cm: Double) -> String {
         let v = (cm * 10).rounded() / 10
         return v == v.rounded() ? "\(safeInt(v)) cm" : String(format: "%.1f cm", v)
+    }
+
+    /// Plan électrique : chaque élément entouré de la couleur de son circuit, les interrupteurs reliés
+    /// à leurs lampes (pointillés), et la légende des circuits en haut à gauche.
+    private func drawElectric(_ plan: Plan) {
+        func col(_ id: UUID?) -> NSColor {
+            guard let c = plan.circuits.first(where: { $0.id == id }), let n = Materials.hex(c.color) else { return Palette.dim }
+            return n
+        }
+        // liens interrupteur → lampes
+        for s in plan.items where s.kind == .lightSwitch {
+            let a = toView(Norms.point(of: s, in: plan))
+            for lid in s.controls ?? [] {
+                guard let l = plan.items.first(where: { $0.id == lid }) else { continue }
+                let b = toView(Norms.point(of: l, in: plan))
+                let mid = CGPoint(x: (a.x + b.x) / 2 - (b.y - a.y) * 0.15, y: (a.y + b.y) / 2 + (b.x - a.x) * 0.15)
+                let p = NSBezierPath()
+                p.move(to: a); p.curve(to: b, controlPoint1: mid, controlPoint2: mid)
+                col(l.circuit ?? s.circuit).withAlphaComponent(0.85).setStroke()
+                p.lineWidth = 1.5; p.setLineDash([5, 3], count: 2, phase: 0); p.stroke()
+            }
+        }
+        // anneau de couleur autour de chaque élément électrique
+        for i in plan.items where i.kind == .outlet || i.kind == .lamp || i.kind == .lightSwitch {
+            let v = toView(Norms.point(of: i, in: plan))
+            let r: CGFloat = 11
+            let ring = NSBezierPath(ovalIn: CGRect(x: v.x - r, y: v.y - r, width: r * 2, height: r * 2))
+            ring.lineWidth = 2.5
+            if i.circuit == nil { ring.setLineDash([3, 3], count: 2, phase: 0) }
+            col(i.circuit).setStroke(); ring.stroke()
+        }
+        // légende
+        guard !plan.circuits.isEmpty else { return }
+        let font = NSFont.systemFont(ofSize: 11, weight: .medium)
+        let lines = plan.circuits.map { c -> (Circuit, String) in
+            let n = Electric.points(of: c, in: plan).count
+            return (c, "\(c.name) · \(c.amps) A · \(n)/\(Electric.maxPoints(c))")
+        }
+        let w = (lines.map { ($0.1 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 100) + 34
+        let box = CGRect(x: 12, y: 12, width: w, height: CGFloat(lines.count) * 18 + 30)
+        NSColor.white.withAlphaComponent(0.94).setFill()
+        let bg = NSBezierPath(roundedRect: box, xRadius: 8, yRadius: 8); bg.fill()
+        Palette.dim.withAlphaComponent(0.3).setStroke(); bg.lineWidth = 1; bg.stroke()
+        ("Tableau électrique" as NSString).draw(at: CGPoint(x: box.minX + 10, y: box.minY + 7),
+            withAttributes: [.font: NSFont.systemFont(ofSize: 11, weight: .bold), .foregroundColor: Palette.ink])
+        for (k, l) in lines.enumerated() {
+            let y = box.minY + 26 + CGFloat(k) * 18
+            (Materials.hex(l.0.color) ?? Palette.dim).setFill()
+            NSBezierPath(ovalIn: CGRect(x: box.minX + 10, y: y + 3, width: 10, height: 10)).fill()
+            let over = Electric.points(of: l.0, in: plan).count > Electric.maxPoints(l.0)
+            (l.1 as NSString).draw(at: CGPoint(x: box.minX + 26, y: y), withAttributes: [.font: font, .foregroundColor: over ? NSColor.systemRed : Palette.ink])
+        }
     }
 
     private func drawScaleBar() {

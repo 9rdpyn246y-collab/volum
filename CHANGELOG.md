@@ -1,5 +1,14 @@
 # Journal des versions
 
+## v1.17 — 2026-12-09
+- Nouveau : le plan électrique (Mac et site).
+  - Chaque prise, lampe, spot et interrupteur peut être mis sur un circuit du tableau (éclairage, prises ou spécialisé), avec son nom, son calibre (10, 16, 20 ou 32 A) et sa couleur.
+  - Un interrupteur dit quelles lampes il allume : coche-les dans le panneau de droite quand l'interrupteur est sélectionné.
+  - « Proposer les circuits » (panneau de droite, sans rien sélectionner) fait tout d'un coup. Les circuits respectent la norme NF C 15-100 : 8 points lumineux au plus par circuit d'éclairage, 8 prises en 16 A ou 12 en 20 A. Chaque interrupteur allume les lampes de sa pièce.
+  - Menu Présentation → « Plan électrique (circuits) » (⌥⌘E) : chaque élément est entouré de la couleur de son circuit, les interrupteurs sont reliés à leurs lampes en pointillés, et le tableau électrique s'affiche en légende. Un circuit trop chargé passe en rouge.
+  - Les alertes « sans circuit », « lampe sans interrupteur » et « circuit trop chargé » s'affichent dans le panneau de droite.
+- Barre du haut : Accueil et panneau des plans d'abord, puis Enregistrer + Auto. À l'accueil, la barre est vide (seulement les boutons de la fenêtre).
+
 ## v1.16 — 2026-12-09
 - Sauvegarde : tout à gauche de la barre du haut, un bouton Enregistrer (⌘S) et un bouton « Auto ».
   - Auto allumé (par défaut) : chaque changement est enregistré tout de suite, comme avant.

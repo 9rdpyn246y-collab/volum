@@ -9,6 +9,7 @@ import * as Cat from './catalog.js';
 import { newVersion, switchVersion, deleteCurrentVersion, straighten, wallNormal, makeWall, makeItem as makeItemFor } from './model.js';
 import { buildPrompt, aiLink, AIS, currentAI, setAI, parseActions, applyActions } from './claude.js';
 import { describe as describeChanges, USER, VOLUM, aiAuthor } from './journal.js';
+import * as Elec from './electric.js';
 import * as Lib from './library.js';
 import { checkNorms, completeNorms, usageOf, setUsage, spotGrid, roomCenter, USAGES, isSpot, makeSpot, pointIn as pointInPoly } from './norms.js';
 
@@ -506,6 +507,23 @@ function renderInspector() {
       if (issues.length > 4) el.append(h('p', { class: 'muted small' }, '… et ' + (issues.length - 4) + ' autre' + (issues.length > 5 ? 's' : '') + '.'));
       el.append(h('button', { class: 'btn', onclick: () => editor.acting(VOLUM, () => ch((p) => { completeNorms(p); })) }, 'Compléter selon la norme'));
     }
+    // plan électrique : circuits du tableau
+    el.append(h('div', { class: 'group-title' }, 'Plan électrique'));
+    el.append(h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: editor.showElectric, onchange: (e) => { setElectric(e.target.checked); } }), 'Voir les circuits sur le plan'));
+    for (const c of plan.circuits || []) {
+      const n = Elec.pointsOf(c, plan).length, mx = Elec.maxPoints(c);
+      el.append(h('div', { class: 'circuit-row' + (n > mx ? ' over' : '') },
+        h('span', { class: 'dot', style: 'background:' + c.color }),
+        h('input', { value: c.name, onchange: (e) => ch((p) => { const x = p.circuits.find((y) => y.id === c.id); if (x) x.name = e.target.value.trim() || x.name; }) }),
+        h('select', { onchange: (e) => ch((p) => { const x = p.circuits.find((y) => y.id === c.id); if (x) x.amps = +e.target.value; }) }, [10, 16, 20, 32].map((a) => h('option', { value: a, selected: a === c.amps }, a + ' A'))),
+        h('span', { class: 'small' }, `${n}/${mx}`),
+        h('button', { class: 'icon-x', title: 'Supprimer le circuit', onclick: () => ch((p) => Elec.removeCircuit(p, c.id)) }, '×')));
+    }
+    for (const t of Elec.check(plan).slice(0, 4)) el.append(h('p', { class: 'small', style: 'margin:4px 0;color:#9A6700' }, '⚠ ' + t));
+    el.append(h('div', { class: 'btn-row' },
+      h('button', { class: 'btn', onclick: () => { editor.acting(VOLUM, () => ch((p) => { Elec.propose(p); })); setElectric(true); } }, (plan.circuits || []).length ? 'Refaire les circuits' : 'Proposer les circuits'),
+      h('select', { class: 'btn', onchange: (e) => { const k = e.target.value; e.target.value = ''; if (k) ch((p) => { (p.circuits ||= []).push(Elec.newCircuit(k, p)); }); } },
+        h('option', { value: '' }, '+ Circuit'), ['eclairage', 'prises', 'specialise'].map((k) => h('option', { value: k }, Elec.kindLabel(k))))));
     const hMax = plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : PLAN_TYPES[plan.type].height;
     el.append(h('div', { class: 'group-title' }, 'Tous les murs'));
     el.append(numField('Hauteur', hMax, 'cm', (v) => ch((p) => p.walls.forEach((w) => { w.height = Math.max(v, 10); })), { min: 10 }));
@@ -555,6 +573,28 @@ function renderInspector() {
     } else {
       el.append(h('div', { class: 'sub' }, 'Fais-la glisser le long du mur, ou de l\'autre côté.'));
       el.append(numField('Hauteur du sol', i.elevation, 'cm', (v) => ch(() => { i.elevation = Math.max(v, 0); })));
+    }
+    if (Elec.isElectric(i)) {
+      const plan = editor.plan;
+      el.append(h('div', { class: 'group-title' }, 'Plan électrique'));
+      el.append(selectField('Circuit', i.circuit || '', [['', 'Aucun circuit'], ...(plan.circuits || []).map((c) => [c.id, `${c.name} · ${c.amps} A`]), ['+', 'Nouveau circuit…']], (v) => ch((p) => {
+        if (v === '+') { const c = Elec.newCircuit(i.kind === 'outlet' ? 'prises' : 'eclairage', p); (p.circuits ||= []).push(c); i.circuit = c.id; }
+        else if (v) i.circuit = v; else delete i.circuit;
+      })));
+      if (i.kind === 'lightSwitch') {
+        const lamps = plan.items.filter((x) => x.kind === 'lamp');
+        if (!lamps.length) el.append(h('p', { class: 'muted small' }, 'Pose une lampe ou un spot : tu pourras dire ici quelles lampes cet interrupteur allume.'));
+        else {
+          el.append(h('p', { class: 'small', style: 'margin:6px 0 2px' }, 'Allume :'));
+          let ns = 0, nl = 0;
+          for (const l of lamps) {
+            const name = isSpot(l) ? 'Spot ' + (++ns) : 'Lampe ' + (++nl);
+            el.append(h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: (i.controls || []).includes(l.id), onchange: (e) => ch(() => {
+              const c = new Set(i.controls || []); if (e.target.checked) c.add(l.id); else c.delete(l.id); i.controls = [...c];
+            }) }), name));
+          }
+        }
+      }
     }
     if (w) el.append(numField('Depuis le début du mur', i.t, 'cm', (v) => ch(() => { i.t = Math.min(Math.max(v, 0), wallLength(w)); })));
     const row = h('div', { class: 'btn-row' });
@@ -631,6 +671,7 @@ function buildMenu() {
     item('Accueil', async () => { if (await leaveProject()) showHome(); }),
     item('Enregistrer', () => editor.saveNow(), 'Ctrl/⌘ S'),
     item('Journal des modifications…', showJournal, 'J'),
+    item((editor.showElectric ? '✓ ' : '') + 'Plan électrique (circuits)', () => setElectric(!editor.showElectric)),
     item((editor.autoSave ? '✓ ' : '') + 'Sauvegarde automatique', () => { editor.autoSave = !editor.autoSave; buildMenu(); }),
     item('Enregistrer en .volum…', () => download(safe(editor.project.name) + '.volum', exportProject(editor.project), 'application/json'), 'Maj Ctrl/⌘ S'),
     item('Ouvrir un .volum…', () => $('#file-input').click(), 'Ctrl/⌘ O'),
@@ -932,6 +973,13 @@ async function leaveProject() {
   if (v === 'Ne pas enregistrer') { editor.revert(); return true; }
   if (!v) return false;
   editor.saveNow(); return true;
+}
+
+/** Plan électrique affiché sur le plan (circuits en couleur, liens interrupteur → lampes). */
+function setElectric(on) {
+  editor.showElectric = on; localStorage.setItem('volum.electrique', on ? 'on' : 'off');
+  if (view === '3d') setView('plan');
+  plan2d.draw(); renderInspector(); buildMenu();
 }
 
 /** Journal des modifications : qui a changé quoi, et quand (Utilisateur / Volum / Assistant IA). */

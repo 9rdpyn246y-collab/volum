@@ -74,6 +74,9 @@ enum PlanDiff {
         if a.floor != b.floor { lines.append("Sol → \(Materials.floor(b.floor).name.lowercased())") }
         if a.wallColor != b.wallColor { lines.append("Couleur des murs → \(wallColorName(b.wallColor))") }
         if a.name != b.name { lines.append("Plan renommé « \(b.name) »") }
+        if a.circuits != b.circuits {
+            lines.append(b.circuits.isEmpty ? "Circuits électriques enlevés" : "Circuits électriques : " + b.circuits.map { "\($0.name) (\($0.amps) A)" }.joined(separator: ", "))
+        }
         return (lines, changed)
     }
 
