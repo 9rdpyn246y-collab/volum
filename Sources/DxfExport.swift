@@ -7,7 +7,7 @@ import UniformTypeIdentifiers
 
 enum DxfExport {
     /// Calques : nom + couleur AutoCAD (1 rouge, 3 vert, 4 cyan, 5 bleu, 6 magenta, 7 noir/blanc, 8 gris).
-    static let layers: [(String, Int)] = [("MURS", 7), ("PORTES", 1), ("FENETRES", 4), ("MOBILIER", 8), ("ELECTRICITE", 6), ("COTES", 5), ("PIECES", 3), ("STRUCTURE", 2)]
+    static let layers: [(String, Int)] = [("MURS", 7), ("PORTES", 1), ("FENETRES", 4), ("MOBILIER", 8), ("ELECTRICITE", 6), ("COTES", 5), ("PIECES", 3), ("STRUCTURE", 2), ("PARCELLE", 3)]
 
     private final class Writer {
         var out: [String] = []
@@ -142,6 +142,9 @@ enum DxfExport {
                 w.line("ELECTRICITE", c, c + Pt(x: nn.x * 10 - nn.y * 10, y: nn.y * 10 + nn.x * 10))
             }
         }
+
+        // parcelle (v1.26)
+        if let t = plan.terrain { w.poly("PARCELLE", t.points) }
 
         // meubles
         for f in plan.furniture {

@@ -137,6 +137,69 @@ final class Inspector: NSView {
         m.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 
+    // MARK: terrain (v1.26)
+
+    private func editParcel() {
+        guard let plan = editor.plan else { return }
+        let b = Terrains.outerBox(plan) ?? (Pt(x: 0, y: 0), Pt(x: 1000, y: 800))
+        let a = NSAlert()
+        a.messageText = "Parcelle"
+        a.informativeText = "Une parcelle rectangulaire autour de la maison. Le recul est la distance entre la maison et la limite."
+        func field(_ v: Double) -> NSTextField { let f = NSTextField(string: NumberField.text(v)); f.alignment = .right; f.frame.size.width = 90; return f }
+        let w = field(((b.max.x - b.min.x + 1000) / 100).rounded() * 100), d = field(((b.max.y - b.min.y + 1500) / 100).rounded() * 100)
+        let l = field(500), f = field(500), sl = field(plan.terrain?.slope ?? 0)
+        let dir = NSPopUpButton(); Terrains.dirs.forEach { dir.addItem(withTitle: $0.1) }
+        dir.selectItem(at: Terrains.dirs.firstIndex { $0.0 == (plan.terrain?.slopeDir ?? 180) } ?? 4)
+        func L(_ s: String) -> NSTextField { NSTextField(labelWithString: s) }
+        let g = NSGridView(views: [[L("Largeur (est-ouest)"), w, L("cm")], [L("Profondeur (nord-sud)"), d, L("cm")], [L("Recul à gauche (ouest)"), l, L("cm")],
+                                   [L("Recul devant (sud)"), f, L("cm")], [L("Pente du terrain"), sl, L("%")], [L("Le terrain descend vers"), dir, L("")]])
+        g.rowSpacing = 7; g.column(at: 0).xPlacement = .trailing
+        g.frame = NSRect(x: 0, y: 0, width: 380, height: 200)
+        a.accessoryView = g
+        a.addButton(withTitle: "Poser la parcelle"); a.addButton(withTitle: "Annuler")
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        func n(_ t: NSTextField) -> Double { Double(t.stringValue.replacingOccurrences(of: ",", with: ".")) ?? 0 }
+        editor.edit { p in
+            var t = Terrains.rect(p, w: max(n(w), 100), d: max(n(d), 100), left: n(l), front: n(f))
+            t.slope = max(n(sl), 0); t.slopeDir = Terrains.dirs[max(dir.indexOfSelectedItem, 0)].0; t.ref = "Parcelle"
+            p.terrain = t
+        }
+        NotificationCenter.default.post(name: Notification.Name("VolumFitPlan"), object: nil)
+    }
+
+    private func findCadastre() {
+        let a = NSAlert()
+        a.messageText = "Parcelle du cadastre"
+        a.informativeText = "Tape l'adresse du terrain (en France). Volum cherche la parcelle cadastrale qui la contient et la pose autour de la maison ; tu pourras ensuite la décaler et la tourner."
+        let f = NSTextField(string: UserDefaults.standard.string(forKey: "VolumAdresse") ?? editor.project.info?.adresse ?? "")
+        f.frame = NSRect(x: 0, y: 0, width: 340, height: 24)
+        a.accessoryView = f
+        a.addButton(withTitle: "Chercher"); a.addButton(withTitle: "Annuler")
+        a.window.initialFirstResponder = f
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        let address = f.stringValue.trimmingCharacters(in: .whitespaces)
+        guard !address.isEmpty else { return }
+        UserDefaults.standard.set(address, forKey: "VolumAdresse")
+        DispatchQueue.global(qos: .userInitiated).async {
+            let r = Terrains.fromCadastre(address)
+            DispatchQueue.main.async { [weak self] in
+                guard let self = self, let plan = self.editor.plan else { return }
+                switch r {
+                case let .success((found, label)):
+                    let c = Terrains.center(plan), old = plan.terrain
+                    var t = found
+                    t.x = c.x; t.y = c.y; t.slope = old?.slope ?? 0; t.slopeDir = old?.slopeDir ?? 0
+                    self.editor.edit { $0.terrain = t }
+                    NotificationCenter.default.post(name: Notification.Name("VolumFitPlan"), object: nil)
+                    let area = t.area.map { " · \(NumberField.text($0)) m²" } ?? ""
+                    MarcUpdater.showAlert("Parcelle trouvée", "\(t.ref ?? "Parcelle")\(area) (\(label)). Elle est posée au milieu de la maison : règle « Parcelle → est », « → sud » et « Rotation » dans le panneau pour placer la maison au bon endroit.")
+                case let .failure(e):
+                    MarcUpdater.showAlert("Cadastre", "Je n'ai pas trouvé la parcelle : \(e.localizedDescription). Vérifie l'adresse, ou dessine la parcelle à la main.")
+                }
+            }
+        }
+    }
+
     private func note(_ s: String) -> NSTextField {
         let l = NSTextField(wrappingLabelWithString: s)
         l.font = .systemFont(ofSize: 11)
@@ -495,6 +558,33 @@ final class Inspector: NSView {
             }
             if plan.level != nil {
                 stack.addArrangedSubview(note("Sol à \(NumberField.text(Building.elevation(of: plan, in: self.editor.project))) cm. Les autres niveaux s'affichent en 3D ; l'étage du dessous apparaît en gris sur le plan. Pour monter : Meubles → Bâtiment → Escalier."))
+            }
+            stack.addArrangedSubview(separator())
+
+            // terrain et parcelle (v1.26)
+            stack.addArrangedSubview(subtitle("Terrain et parcelle"))
+            if let l = plan.level, l != 0 {
+                stack.addArrangedSubview(note("Le terrain se règle sur le rez-de-chaussée."))
+            } else if let t = plan.terrain {
+                let area = t.area ?? Terrains.area(t.points) / 10000
+                stack.addArrangedSubview(note("\(t.ref ?? "Parcelle") · \(Int(area.rounded())) m²"))
+                stack.addArrangedSubview(row("Pente", t.slope, unit: "%") { v in self.editor.edit { $0.terrain?.slope = min(max(v, 0), 100) } })
+                let dirs = Terrains.dirs.map { (id: String(Int($0.0)), name: $0.1, color: Optional<NSColor>.none) }
+                stack.addArrangedSubview(popupRow("Descend", ChoicePopup(dirs, selected: String(Int(t.slopeDir))) { v in self.editor.edit { $0.terrain?.slopeDir = Double(v) ?? 0 } }))
+                stack.addArrangedSubview(row("Parcelle → est", t.x) { v in self.editor.edit { $0.terrain?.x = v } })
+                stack.addArrangedSubview(row("Parcelle → sud", t.y) { v in self.editor.edit { $0.terrain?.y = v } })
+                stack.addArrangedSubview(row("Rotation", t.rot, unit: "°") { v in self.editor.edit { $0.terrain?.rot = (v.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360) } })
+                stack.addArrangedSubview(NSStackView(views: [
+                    ActionButton("Changer…", symbol: "square.dashed") { self.editParcel() },
+                    ActionButton("Cadastre…", symbol: "map") { self.findCadastre() },
+                    ActionButton("", symbol: "trash") { self.editor.edit { $0.terrain = nil } },
+                ]))
+            } else {
+                stack.addArrangedSubview(note("Pose la maison sur sa parcelle : reculs par rapport aux limites, pente du terrain, emprise au sol."))
+                stack.addArrangedSubview(NSStackView(views: [
+                    ActionButton("Dessiner la parcelle…", symbol: "square.dashed") { self.editParcel() },
+                    ActionButton("Cadastre…", symbol: "map") { self.findCadastre() },
+                ]))
             }
             stack.addArrangedSubview(separator())
 

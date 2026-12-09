@@ -3,7 +3,7 @@ import { editor, Store, newProject, importProject, exportProject } from './edito
 import { PlanCanvas, drawThumb } from './plan.js';
 import { playIntro } from './intro.js';
 import {
-  P, add, mul, dist, wallLength, wallDir, ITEM_KINDS, PLAN_TYPES, findRooms, fmtCm, fmtArea, splitWall, deleteWall, makePlan, addRectangle, uid,
+  P, add, mul, dist, wallLength, wallDir, ITEM_KINDS, PLAN_TYPES, findRooms, fmtCm, fmtArea, splitWall, deleteWall, makePlan, addRectangle, uid, bounds,
 } from './model.js';
 import * as Cat from './catalog.js';
 import { newVersion, switchVersion, deleteCurrentVersion, straighten, wallNormal, makeWall, makeItem as makeItemFor } from './model.js';
@@ -13,6 +13,7 @@ import * as Elec from './electric.js';
 import * as Bld from './building.js';
 import * as Lib from './library.js';
 import * as Struct from './structure.js';
+import * as Ter from './terrain.js';
 import { checkNorms, completeNorms, usageOf, setUsage, spotGrid, roomCenter, USAGES, isSpot, makeSpot, pointIn as pointInPoly } from './norms.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -549,6 +550,23 @@ function renderInspector() {
     if (plan.roof && plan.roof !== 'plat') el.append(numField('Pente', plan.roofPitch ?? 35, '°', (v) => ch((p) => { p.roofPitch = Math.min(Math.max(v, 5), 60); }), { min: 5 }));
     if (plan.level != null) el.append(numField(plan.level === 0 ? 'Dalle du rez-de-chaussée' : 'Épaisseur du plancher', Struct.slabOf(plan), 'cm', (v) => ch((p) => { p.slab = Math.min(Math.max(v, 5), 80); }), { min: 5 }));
     if (plan.level != null) el.append(h('p', { class: 'muted small' }, `Sol à ${Math.round(Bld.elevation(plan, editor.project))} cm. Les autres niveaux s'affichent en 3D ; l'étage du dessous apparaît en gris sur le plan. Pour monter : Meubles → Bâtiment → Escalier.`));
+    // terrain et parcelle (v1.26)
+    el.append(h('div', { class: 'group-title' }, 'Terrain et parcelle'));
+    if (plan.level != null && plan.level !== 0) el.append(h('p', { class: 'muted small' }, 'Le terrain se règle sur le rez-de-chaussée.'));
+    else if (!plan.terrain) {
+      el.append(h('p', { class: 'muted small' }, 'Pose la maison sur sa parcelle : reculs par rapport aux limites, pente du terrain, emprise au sol.'));
+      el.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => editParcel() }, 'Dessiner la parcelle…'), h('button', { class: 'btn', onclick: () => findCadastre() }, 'Cadastre…')));
+    } else {
+      const t = plan.terrain, area = t.area || Ter.polyArea(Ter.parcelPoints(t)) / 1e4;
+      el.append(h('p', { class: 'small', style: 'margin:4px 0' }, `${t.ref || 'Parcelle'} · ${Math.round(area)} m²`));
+      el.append(numField('Pente', t.slope || 0, '%', (v) => ch((p) => { p.terrain.slope = Math.min(Math.max(v, 0), 100); }), { min: 0, step: 0.5 }));
+      el.append(selectField('Descend vers', String(t.slopeDir || 0), Ter.DIRS.map(([a, n]) => [String(a), n]), (v) => ch((p) => { p.terrain.slopeDir = +v; })));
+      el.append(numField('Parcelle → est', t.x || 0, 'cm', (v) => ch((p) => { p.terrain.x = v; }), { min: -1e6 }));
+      el.append(numField('Parcelle → sud', t.y || 0, 'cm', (v) => ch((p) => { p.terrain.y = v; }), { min: -1e6 }));
+      el.append(numField('Rotation', t.rot || 0, '°', (v) => ch((p) => { p.terrain.rot = ((v % 360) + 360) % 360; }), { min: -360 }));
+      el.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => editParcel() }, 'Changer…'), h('button', { class: 'btn', onclick: () => findCadastre() }, 'Cadastre…'),
+        h('button', { class: 'btn danger', onclick: () => ch((p) => { delete p.terrain; }) }, 'Retirer')));
+    }
     const hMax = plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : PLAN_TYPES[plan.type].height;
     el.append(h('div', { class: 'group-title' }, 'Tous les murs'));
     el.append(numField('Hauteur', hMax, 'cm', (v) => ch((p) => p.walls.forEach((w) => { w.height = Math.max(v, 10); })), { min: 10 }));
@@ -562,7 +580,7 @@ function renderInspector() {
     el.append(chk('Surfaces des pièces', editor.showAreas, (v) => { editor.showAreas = v; }));
     el.append(chk('Alertes de la norme', editor.showNorms, (v) => { editor.showNorms = v; localStorage.setItem('volum.normes', v ? 'on' : 'off'); }));
     const lay = (label, k) => chk(label, editor.layers[k], (v) => { editor.layers[k] = v; localStorage.setItem('volum.calques', JSON.stringify(editor.layers)); });
-    el.append(lay('Meubles', 'furniture'), lay('Prises, interrupteurs, lampes', 'items'), lay('Murs hachurés', 'hatch'), lay('Couches des murs', 'couches'), lay('Cotes des portes et fenêtres (en chaîne)', 'chain'));
+    el.append(lay('Meubles', 'furniture'), lay('Prises, interrupteurs, lampes', 'items'), lay('Murs hachurés', 'hatch'), lay('Couches des murs', 'couches'), lay('Terrain et parcelle', 'terrain'), lay('Cotes des portes et fenêtres (en chaîne)', 'chain'));
     if (plan.underlay?.length) el.append(lay('Fond de plan DXF', 'underlay'));
     el.append(h('div', { class: 'btn-row', style: 'margin-top:8px' }, h('button', { class: 'btn', onclick: showElevations }, 'Façades et coupe…'), h('button', { class: 'btn', onclick: showQuantities }, 'Métrés…')));
     el.append(h('p', { class: 'muted small', style: 'margin-top:18px' }, 'Clique sur un mur, une porte, une prise ou un meuble pour régler ses mesures.'));
@@ -1091,6 +1109,39 @@ async function exportDXF() {
 
 // La 3D du plan dans un fichier : OBJ (tous les logiciels), GLB (Blender, Twinmotion, web), USDZ (Apple, Réalité augmentée), STL (impression 3D).
 // Unité : le mètre.
+// Terrain (v1.26) : parcelle rectangulaire autour de la maison, ou trouvée au cadastre à partir de l'adresse.
+async function editParcel() {
+  const plan = editor.plan, t = plan.terrain, b = bounds(plan) || { min: { x: 0, y: 0 }, max: { x: 1000, y: 800 } };
+  const bw = b.max.x - b.min.x, bd = b.max.y - b.min.y;
+  const r = await dialog('Parcelle', 'Une parcelle rectangulaire autour de la maison. Le recul est la distance entre la maison et la limite.', [
+    { id: 'w', label: 'Largeur (est-ouest)', type: 'number', value: Math.round((bw + 1000) / 100) * 100, unit: 'cm' },
+    { id: 'd', label: 'Profondeur (nord-sud)', type: 'number', value: Math.round((bd + 1500) / 100) * 100, unit: 'cm' },
+    { id: 'l', label: 'Recul à gauche (ouest)', type: 'number', value: 500, unit: 'cm' },
+    { id: 'f', label: 'Recul devant (sud)', type: 'number', value: 500, unit: 'cm' },
+    { id: 's', label: 'Pente du terrain', type: 'number', value: t?.slope || 0, unit: '%' },
+    { id: 'dir', label: 'Le terrain descend vers', type: 'select', value: String(t?.slopeDir || 180), options: Ter.DIRS.map(([a, n]) => [String(a), n]) },
+  ], 'Poser la parcelle');
+  if (!r) return;
+  editor.change((p) => { p.terrain = { ...Ter.rectParcel(p, Math.max(+r.w, 100), Math.max(+r.d, 100), +r.l || 0, +r.f || 0), slope: Math.max(+r.s || 0, 0), slopeDir: +r.dir || 0, ref: 'Parcelle' }; });
+  plan2d.fit();
+}
+async function findCadastre() {
+  const r = await dialog('Parcelle du cadastre', 'Tape l\'adresse du terrain (en France). Volum cherche la parcelle cadastrale qui la contient et la pose autour de la maison ; tu pourras ensuite la décaler et la tourner.', [
+    { id: 'a', label: 'Adresse', value: localStorage.getItem('volum.adresse') || editor.project.info?.adresse || '' },
+  ], 'Chercher');
+  if (!r || !r.a) return;
+  localStorage.setItem('volum.adresse', r.a);
+  try {
+    const f = await Ter.fromCadastre(r.a);
+    const c = Ter.houseCenter(editor.plan), old = editor.plan.terrain || {};
+    editor.change((p) => { p.terrain = { parcel: f.parcel, x: c.x, y: c.y, rot: 0, slope: old.slope || 0, slopeDir: old.slopeDir || 0, ref: f.ref, ...(f.area ? { area: f.area } : {}) }; });
+    plan2d.fit();
+    await dialog('Parcelle trouvée', `${f.ref}${f.area ? ' · ' + f.area + ' m²' : ''} (${f.label}). Elle est posée au milieu de la maison : règle « Parcelle → est », « → sud » et « Rotation » dans le panneau pour placer la maison au bon endroit.`, [], 'OK');
+  } catch (e) {
+    await dialog('Cadastre', 'Je n\'ai pas trouvé la parcelle : ' + (e.message || e) + '. Vérifie l\'adresse, ou dessine la parcelle à la main.', [], 'OK');
+  }
+}
+
 // Rendus de présentation (v1.25) : image HD, panorama 360°, vidéo du tour, réalité virtuelle.
 async function renderMedia(kind) {
   if (!editor.plan?.walls.length) { await dialog('Rendu', 'Dessine d\'abord des murs : le rendu se fait depuis la vue 3D.', [], 'OK'); return; }

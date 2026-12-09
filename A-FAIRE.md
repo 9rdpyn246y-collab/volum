@@ -14,7 +14,6 @@ Ordre validé par Marc le 2026-12-09 : de v1.17 à v1.28, une MAJ par étape (Ma
 ## Pour les pros (archi, maîtres d'œuvre) — ajouté le 2026-12-09
 Ce qui manque face à AutoCAD, SketchUp, ArchiCAD et Twinmotion, dans l'ordre conseillé (le plus utile d'abord) :
 - [ ] Plus tard : rendu par lancer de rayons (path tracing), matières photo-réalistes, vidéo d'une visite (parcours libre).
-- [ ] v1.26 — Terrain : pentes, implantation sur la parcelle, cadastre.
 - [ ] v1.27 — Dessin précis : saisie de coordonnées, lignes de construction, décalage, arcs, accrochages fins.
 - [ ] v1.28 — Photos de la pièce : textures réalistes tirées des photos dans la 3D.
 - [ ] Ensuite : clés API ChatGPT / Gemini (réponse directe dans Volum, comme la clé Claude).
@@ -24,6 +23,7 @@ Atouts de Volum à garder en avant : scan iPhone avec vraies couleurs, IA qui mo
 - Liste de courses / devis (choix de Marc, 2026-12-08).
 
 ## Fait
+- [x] v1.26 — Terrain : parcelle (rectangle avec reculs, ou trouvée au cadastre par l'adresse via les services de l'IGN), pente et sens de la pente en 3D avec soubassement, reculs et emprise au sol sur le plan, terrain naturel en façades et coupe, métrés du terrain, calque PARCELLE en DXF (Mac + site). Choix faits seuls : le terrain appartient au rez-de-chaussée ; la recherche cadastre n'a pas pu être essayée sur le vrai service depuis mon serveur (bloqué), à vérifier chez toi.
 - [x] v1.25 — Rendus de présentation : image 4K, panorama 360° (métadonnées GPano), vidéo du tour (MP4), réalité virtuelle WebXR sur le site ; réglages « rendu » (ombres 4096, occlusion, reflets d'environnement sur le site) (Mac + site). Choix faits seuls : pas de VR sur Mac (pas de casque branché au Mac) ; pas de lancer de rayons (path tracing) : trop lent dans un navigateur, gardé pour plus tard.
 - [x] v1.24 — Métrés et quantités de tout le projet (pièces, surfaces habitable / Carrez, murs à peindre, portes et fenêtres, murs par composition et par matière, dalles / planchers / poteaux / poutres, électricité, mobilier), export CSV pour Excel / Numbers (Mac + site). Choix faits seuls : pas de page « métrés » dans le PDF pour l'instant (le CSV suffit) ; habitable = pièces de 1,80 m et plus, sans plafonds en pente.
 - [x] v1.23 — Structure : murs en couches (8 compositions toutes faites, couleurs par matière, retourner), poteaux et poutres (plan, 3D, façades, coupe), hauteur du bas des meubles, épaisseur du plancher de chaque étage, IFC (IfcColumn, IfcBeam, IfcSlab, couches des murs) export + import (Mac + site). Choix faits seuls : les planchers suivent le contour des pièces dans l'IFC ; la poutre se met sous le plafond par défaut.

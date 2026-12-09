@@ -6,7 +6,7 @@ import { USAGES, usageOf } from './norms.js';
 
 // calques : nom, couleur AutoCAD (1 rouge, 2 jaune, 3 vert, 4 cyan, 5 bleu, 6 magenta, 7 noir/blanc, 8 gris)
 export const LAYERS = [
-  ['MURS', 7], ['PORTES', 1], ['FENETRES', 4], ['MOBILIER', 8], ['ELECTRICITE', 6], ['COTES', 5], ['PIECES', 3], ['STRUCTURE', 2],
+  ['MURS', 7], ['PORTES', 1], ['FENETRES', 4], ['MOBILIER', 8], ['ELECTRICITE', 6], ['COTES', 5], ['PIECES', 3], ['STRUCTURE', 2], ['PARCELLE', 3],
 ];
 
 function fmt(n) { const v = Math.round(n * 1000) / 1000; return (Object.is(v, -0) ? 0 : v).toString(); }
@@ -46,6 +46,7 @@ class Writer {
 const deg = (v) => Math.atan2(v.y, v.x) * 180 / Math.PI;
 
 /** Rend le texte d'un fichier DXF pour ce plan. */
+import { parcelPoints } from './terrain.js';
 export function planToDXF(plan) {
   const w = new Writer();
   // en-tête : unité centimètre
@@ -130,6 +131,9 @@ export function planToDXF(plan) {
     if (i.kind === 'outlet') { const a = deg(nn); w.arc('ELECTRICITE', add(c, mul(nn, 8)), 8, a - 90, a + 90); }
     else { w.circle('ELECTRICITE', c, 5); w.line('ELECTRICITE', c, add(c, P(nn.x * 10 - nn.y * 10, nn.y * 10 + nn.x * 10))); }
   }
+
+  // parcelle (v1.26)
+  if (plan.terrain) w.poly('PARCELLE', parcelPoints(plan.terrain));
 
   // meubles
   for (const f of plan.furniture) {

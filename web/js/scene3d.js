@@ -2,10 +2,11 @@
 // prises, interrupteurs, lampes, meubles. Plan en cm (x, y) → scène en mètres (x, hauteur, z = y).
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { wallLength, wallDir, wallNormal, wallPoint, bounds, findRooms, ITEM_KINDS } from './model.js';
+import { wallLength, wallDir, wallNormal, wallPoint, bounds, findRooms, ITEM_KINDS, P } from './model.js';
 import * as Cat from './catalog.js';
 import * as Bld from './building.js';
 import { slabOf, baseOf } from './structure.js';
+import * as Ter from './terrain.js';
 
 const m = (cm) => cm / 100;
 const WALK_EYE = 160, WALK_RADIUS = 22;
@@ -253,7 +254,36 @@ export class Scene3D {
     const fl = Cat.floor(plan.floor);
     const rooms = findRooms(plan);
     const floorMat = (f, rough) => new THREE.MeshStandardMaterial({ map: floorTexture(f), roughness: rough, metalness: 0, side: THREE.DoubleSide });
-    if (plan.level == null || plan.level === 0) {   // le terrain : seulement au rez-de-chaussée
+    const ter = (plan.level == null || plan.level === 0) ? Ter.terrainOf(plan, this.lastProject) : null;
+    if (ter) {
+      // la parcelle, en pente (v1.26) : un maillage fin qui suit la hauteur du terrain
+      const pts = Ter.parcelPoints(ter), c = Ter.houseCenter(plan);
+      const shape = new THREE.Shape(pts.map((q) => new THREE.Vector2(m(q.x), -m(q.y))));
+      // la maison fait un trou dans le terrain, posée sur un soubassement (béton) qui va jusqu'au point le plus bas
+      const cs = Ter.outerCorners(plan);
+      if (cs.length) {
+        const x0 = Math.min(...cs.map((q) => q.x)), x1 = Math.max(...cs.map((q) => q.x)), y0 = Math.min(...cs.map((q) => q.y)), y1 = Math.max(...cs.map((q) => q.y));
+        const hole = [P(x0, y0), P(x0, y1), P(x1, y1), P(x1, y0)];
+        shape.holes.push(new THREE.Path(hole.map((q) => new THREE.Vector2(m(q.x), -m(q.y)))));
+        const lo = Math.min(0, ...hole.map((q) => Ter.heightAt(ter, c, q))) - 15;
+        const base = new THREE.Mesh(new THREE.BoxGeometry(m(x1 - x0), m(-lo), m(y1 - y0)), mat('#B9B6AE', { rough: 0.95 }));
+        base.position.set(m((x0 + x1) / 2), m(lo) / 2 - 0.012, m((y0 + y1) / 2)); base.receiveShadow = true; base.castShadow = true; R.add(base);
+      }
+      const geo = new THREE.ShapeGeometry(shape); geo.rotateX(-Math.PI / 2);
+      const pos = geo.attributes.position;
+      for (let k = 0; k < pos.count; k++) pos.setY(k, m(Ter.heightAt(ter, c, P(pos.getX(k) * 100, pos.getZ(k) * 100))) - 0.008);
+      geo.computeVertexNormals();
+      const grass = Cat.floor('pelouse'), material = floorMat(grass, 0.95);
+      const xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
+      material.map = material.map.clone(); material.map.needsUpdate = true;
+      const uv = geo.attributes.uv; for (let k = 0; k < uv.count; k++) uv.setXY(k, pos.getX(k), pos.getZ(k));
+      const g = new THREE.Mesh(geo, material);
+      g.receiveShadow = true; g.userData.pick = { floor: true }; R.add(g);
+      // un grand sol neutre autour, pour ne pas flotter dans le vide
+      const big = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys)) * 3;
+      const around = new THREE.Mesh(new THREE.PlaneGeometry(m(big), m(big)), new THREE.MeshStandardMaterial({ color: '#E3E8F0', roughness: 1 }));
+      around.rotation.x = -Math.PI / 2; around.position.set(m(c.x), m(Math.min(...pts.map((q) => Ter.heightAt(ter, c, q)))) - 0.05, m(c.y)); around.receiveShadow = true; R.add(around);
+    } else if (plan.level == null || plan.level === 0) {   // le terrain : seulement au rez-de-chaussée
       const margin = outdoor ? 300 : 120;
       const fw = Math.max(b.max.x - b.min.x, 100) + margin * 2, fd = Math.max(b.max.y - b.min.y, 100) + margin * 2;
       const ground = outdoor || !rooms.length ? Cat.floor(outdoor ? 'pelouse' : plan.floor) : null;

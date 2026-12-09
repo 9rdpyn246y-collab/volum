@@ -18,6 +18,7 @@ enum Elevation {
         case "door": return (NSColor(calibratedRed: 0.73, green: 0.54, blue: 0.35, alpha: 1), ink)
         case "cut": return (ink, ink)
         case "slab": return (Palette.dim, ink)
+        case "ground": return (NSColor(calibratedRed: 0.86, green: 0.92, blue: 0.82, alpha: 1), NSColor(calibratedRed: 0.37, green: 0.54, blue: 0.31, alpha: 1))
         default: return (NSColor(calibratedRed: 0.96, green: 0.945, blue: 0.92, alpha: 1), ink)
         }
     }
@@ -40,6 +41,23 @@ enum Elevation {
         let minZ = all.map(\.1).min() ?? 0
         var out: [Shape] = []
         var levels: [Level] = []
+        // terrain (v1.26) : bande verte autour de la maison (3 m de chaque côté), derrière tout le reste
+        if let t = Terrains.of(plan, in: project) {
+            let base = all.first { ($0.0.level ?? 0) == 0 }?.0 ?? plan
+            let c = Terrains.center(base)
+            if let bb = base.bounds {
+                var q: [[Double]]
+                if view == "coupe" {
+                    let x0 = bb.min.x - 300, x1 = bb.max.x + 300
+                    q = [[x0, t.height(at: Pt(x: x0, y: cy), center: c)], [x1, t.height(at: Pt(x: x1, y: cy), center: c)]]
+                } else {
+                    let cs = [Pt(x: bb.min.x - 300, y: bb.min.y - 300), Pt(x: bb.max.x + 300, y: bb.min.y - 300), Pt(x: bb.max.x + 300, y: bb.max.y + 300), Pt(x: bb.min.x - 300, y: bb.max.y + 300)]
+                    q = cs.map { [U($0), t.height(at: $0, center: c)] }
+                }
+                let hull = convexHull(q.flatMap { [[$0[0], $0[1]], [$0[0], $0[1] - 40]] })
+                if hull.count >= 3 { out.append(Shape(kind: "ground", d: 1e9, pts: hull.map { ($0[0], $0[1]) })) }
+            }
+        }
         var top = 0.0
         for (p, z0) in all {
             levels.append(Level(z: z0, label: p.level.map { Building.levelName($0) } ?? p.name))
@@ -193,6 +211,17 @@ enum Elevation {
     }
 
     /// Test anti-plantage : les 5 vues d'un projet.
+    /// Enveloppe convexe de points [u, z].
+    static func convexHull(_ pts: [[Double]]) -> [[Double]] {
+        let p = pts.sorted { $0[0] != $1[0] ? $0[0] < $1[0] : $0[1] < $1[1] }
+        guard p.count >= 3 else { return p }
+        func cr(_ o: [Double], _ a: [Double], _ b: [Double]) -> Double { (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]) }
+        var lo: [[Double]] = [], up: [[Double]] = []
+        for q in p { while lo.count >= 2 && cr(lo[lo.count - 2], lo[lo.count - 1], q) <= 0 { lo.removeLast() }; lo.append(q) }
+        for q in p.reversed() { while up.count >= 2 && cr(up[up.count - 2], up[up.count - 1], q) <= 0 { up.removeLast() }; up.append(q) }
+        return Array(lo.dropLast()) + Array(up.dropLast())
+    }
+
     static func selfTest(_ project: Project, _ plan: Plan) -> String? {
         var n = 0
         for v in views {

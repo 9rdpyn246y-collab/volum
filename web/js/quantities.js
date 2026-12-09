@@ -4,6 +4,7 @@ import { findRooms, wallLength, dist } from './model.js';
 import { usageOf, USAGES, isSpot } from './norms.js';
 import * as Bld from './building.js';
 import { MATERIALS, COMPOSITIONS, slabOf, isStructure } from './structure.js';
+import * as Ter from './terrain.js';
 
 const f2 = (v) => (Math.round(v * 100) / 100).toFixed(2).replace('.', ',');
 const f3 = (v) => (Math.round(v * 1000) / 1000).toFixed(3).replace('.', ',');
@@ -127,6 +128,23 @@ export function quantities(project) {
       rows.push([levelLabel(p), ...c.map(String)]);
     }
     out.push({ title: 'Électricité', cols: ['Niveau', 'Prises', 'Interrupteurs', 'Points lumineux', 'Spots', 'Circuits'], rows, total: rows.length > 1 ? ['Total', ...tot.map(String)] : null });
+  }
+
+  // terrain (v1.26) : parcelle, emprise, CES, reculs, dénivelé
+  {
+    const base = plans.find((p) => p.terrain) ;
+    const rows = [];
+    if (base) {
+      const t = base.terrain, pts = Ter.parcelPoints(t), area = Ter.polyArea(pts) / 1e4, emp = Ter.footprint(base), c = Ter.houseCenter(base);
+      const hs = pts.map((q) => Ter.heightAt(t, c, q)), sb = Ter.setbacks(base, t).filter(Boolean).map((x) => x.d);
+      rows.push(['Parcelle', t.ref || 'Parcelle', f2(area) + (t.area ? ` (cadastre : ${t.area})` : '')]);
+      rows.push(['Emprise au sol (murs compris)', levelLabel(base), f2(emp)]);
+      rows.push(['Coefficient d\'emprise au sol (CES)', '', f2(area ? emp / area * 100 : 0) + ' %']);
+      rows.push(['Espace libre', '', f2(Math.max(area - emp, 0))]);
+      if (sb.length) rows.push(['Plus petit recul aux limites', '', f2(Math.min(...sb) / 100) + ' m']);
+      if (t.slope) rows.push(['Pente / dénivelé de la parcelle', String(t.slope).replace('.', ',') + ' %', f2((Math.max(...hs) - Math.min(...hs)) / 100) + ' m']);
+    }
+    out.push({ title: 'Terrain', cols: ['Mesure', 'Détail', 'Valeur (m²)'], rows, total: null, note: rows.length ? 'Emprise : pièces et murs du rez-de-chaussée (sans débords de toit ni terrasses).' : 'Pas de parcelle : panneau du plan → Terrain et parcelle.' });
   }
 
   // 7. mobilier

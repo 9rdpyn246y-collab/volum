@@ -4,6 +4,7 @@
 import { wallLength, wallDir, wallNormal, wallPoint, add, sub, mul, bounds, furnCorners } from './model.js';
 import * as Bld from './building.js';
 import { slabOf, baseOf, isStructure } from './structure.js';
+import * as Ter from './terrain.js';
 
 export const VIEWS = [
   { id: 'nord', label: 'Façade nord' }, { id: 'sud', label: 'Façade sud' },
@@ -12,7 +13,7 @@ export const VIEWS = [
 
 export const STYLE = {
   wall: ['#F4F1EA', '#1F242B'], gable: ['#F4F1EA', '#1F242B'], roof: ['#B4614A', '#6E3324'], window: ['#CFE3F7', '#1F242B'],
-  door: ['#B98A5A', '#1F242B'], cut: ['#1F242B', '#1F242B'], slab: ['#7A828F', '#1F242B'],
+  door: ['#B98A5A', '#1F242B'], cut: ['#1F242B', '#1F242B'], slab: ['#7A828F', '#1F242B'], ground: ['#DCEBD2', '#5F8A4E'],
 };
 
 /** Les plans du bâtiment (tous les étages si le plan en fait partie) avec leur altitude (cm). */
@@ -31,6 +32,22 @@ export function elevationShapes(project, plan, view) {
   const D = { nord: (q) => q.y, sud: (q) => -q.y, est: (q) => -q.x, ouest: (q) => q.x, coupe: (q) => cy - q.y }[view];
   const shapes = [];
   const levels = [];
+  // terrain (v1.26) : la parcelle vue de côté, en bande verte, derrière tout le reste
+  const ter = Ter.terrainOf(plan, project);
+  if (ter) {
+    const base = all.find(({ p }) => p.level == null || p.level === 0)?.p || plan;
+    // autour de la maison (3 m de chaque côté), pour garder l'échelle du dessin
+    const c = Ter.houseCenter(base), bb = bounds(base) || { min: c, max: c };
+    const pts = [[bb.min.x - 300, bb.min.y - 300], [bb.max.x + 300, bb.min.y - 300], [bb.max.x + 300, bb.max.y + 300], [bb.min.x - 300, bb.max.y + 300]].map(([x, y]) => ({ x, y }));
+    let q = pts.map((p) => [U(p), Ter.heightAt(ter, c, p)]);
+    if (view === 'coupe') {
+      // coupe : le profil du terrain le long de la ligne de coupe
+      const xs = pts.map((p) => p.x); const x0 = Math.min(...xs), x1 = Math.max(...xs);
+      q = [[x0, Ter.heightAt(ter, c, { x: x0, y: cy })], [x1, Ter.heightAt(ter, c, { x: x1, y: cy })]];
+    }
+    const hull = convexHull(q.flatMap(([u, z]) => [[u, z], [u, z - 40]]));
+    if (hull.length >= 3) shapes.push({ kind: 'ground', d: 1e9, pts: hull });
+  }
   let top = 0;
   for (const { p, z0 } of all) {
     const h = Bld.wallHeight(p);
@@ -148,4 +165,15 @@ export function drawElevation(g, ev, x, y, w, h, title) {
   }
   g.restore();
   return k;
+}
+
+/** Enveloppe convexe de points [u, z]. */
+function convexHull(pts) {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of p.reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
 }

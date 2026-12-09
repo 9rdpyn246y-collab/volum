@@ -85,11 +85,12 @@ final class PlanCanvas: NSView {
         var hatch = false
         var chain = false
         var couches = true
+        var terrain = true
     }
 
     /// Calques du plan (réglages gardés) : meubles, électricité, fond DXF, murs hachurés, cotes en chaîne.
     enum Layer: String, CaseIterable {
-        case furniture = "meubles", items = "electricite", underlay = "fond", hatch = "hachures", chain = "chaine", couches = "couches"
+        case furniture = "meubles", items = "electricite", underlay = "fond", hatch = "hachures", chain = "chaine", couches = "couches", terrain = "terrain"
         var label: String {
             switch self {
             case .furniture: return "Meubles"
@@ -98,6 +99,7 @@ final class PlanCanvas: NSView {
             case .hatch: return "Murs hachurés"
             case .chain: return "Cotes des portes et fenêtres (en chaîne)"
             case .couches: return "Couches des murs"
+            case .terrain: return "Terrain et parcelle"
             }
         }
         var isOn: Bool {
@@ -140,6 +142,9 @@ final class PlanCanvas: NSView {
             guard let self = self else { return Pt(x: 175, y: 150) }
             return self.toPlan(CGPoint(x: self.bounds.midX, y: self.bounds.midY))
         }
+        NotificationCenter.default.addObserver(forName: Notification.Name("VolumFitPlan"), object: nil, queue: .main) { [weak self] _ in
+            self?.fit(); self?.needsDisplay = true
+        }
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) non utilisé") }
 
@@ -157,8 +162,13 @@ final class PlanCanvas: NSView {
             let xs = u.flatMap { [$0[0], $0[2]] }, ys = u.flatMap { [$0[1], $0[3]] }
             ub = (Pt(x: xs.min()!, y: ys.min()!), Pt(x: xs.max()!, y: ys.max()!))
         }
-        guard let plan = shownPlan, let b = plan.bounds ?? ub, bounds.width > 50 else {
+        guard let plan = shownPlan, var b = plan.bounds ?? ub, bounds.width > 50 else {
             scale = 1.5; offset = CGPoint(x: 80, y: 80); needsDisplay = true; return
+        }
+        // la parcelle compte dans le cadrage
+        if Layer.terrain.isOn, let t = Terrains.of(plan, in: editor.project) {
+            let tp = t.points
+            if !tp.isEmpty { b = (Pt(x: min(b.min.x, tp.map(\.x).min()!), y: min(b.min.y, tp.map(\.y).min()!)), Pt(x: max(b.max.x, tp.map(\.x).max()!), y: max(b.max.y, tp.map(\.y).max()!))) }
         }
         let w = max(b.max.x - b.min.x, 100), h = max(b.max.y - b.min.y, 100)
         scale = min((bounds.width - 2 * margin) / CGFloat(w), (bounds.height - 2 * margin) / CGFloat(h))
@@ -325,6 +335,7 @@ final class PlanCanvas: NSView {
             if pr?.floorColor ?? true { floorColor.withAlphaComponent(0.16).setFill(); path.fill() }
         }
         if pr == nil, Layer.underlay.isOn, let u = plan.underlay, !u.isEmpty { drawUnderlay(u) }
+        if (pr?.terrain ?? Layer.terrain.isOn), (plan.level ?? 0) == 0, let t = Terrains.of(plan, in: Editor.shared.project) { drawTerrain(plan, t) }
         if pr == nil, let id = compareVersion, let other = plan.planFor(version: id) { drawGhost(other, current: plan) }
         if pr == nil, let below = Building.below(plan, in: Editor.shared.project) { drawLevelBelow(below) }
         // poteaux et poutres : structure, toujours dessinés (même sans le calque Meubles)
@@ -481,6 +492,60 @@ final class PlanCanvas: NSView {
     /// L'autre version du plan, en pointillés rouges : ce qui a été enlevé ou déplacé saute aux yeux.
     /// L'étage du dessous, en gris clair, pour caler les murs et l'escalier.
     /// Fond de plan DXF importé : traits gris fins, à décalquer.
+    /// Parcelle (tirets verts, longueur des côtés), reculs de la maison, pente du terrain et nord (v1.26).
+    private func drawTerrain(_ plan: Plan, _ t: Terrain) {
+        let pts = t.points
+        guard pts.count >= 3 else { return }
+        let green = NSColor(calibratedRed: 0.18, green: 0.55, blue: 0.34, alpha: 1)
+        let path = NSBezierPath()
+        for (k, p) in pts.enumerated() { if k == 0 { path.move(to: toView(p)) } else { path.line(to: toView(p)) } }
+        path.close()
+        NSColor(calibratedRed: 0.5, green: 0.69, blue: 0.41, alpha: 0.10).setFill(); path.fill()
+        path.setLineDash([10, 4, 2, 4], count: 4, phase: 0); path.lineWidth = 1.6; green.setStroke(); path.stroke()
+        let font = NSFont.systemFont(ofSize: 11, weight: .semibold)
+        func text(_ s: String, at v: CGPoint, color: NSColor = green, box: Bool = false) {
+            let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
+            let sz = (s as NSString).size(withAttributes: attrs)
+            if box { NSColor(white: 1, alpha: 0.9).setFill(); NSBezierPath(roundedRect: CGRect(x: v.x - sz.width / 2 - 3, y: v.y - sz.height / 2 - 1, width: sz.width + 6, height: sz.height + 2), xRadius: 3, yRadius: 3).fill() }
+            (s as NSString).draw(at: CGPoint(x: v.x - sz.width / 2, y: v.y - sz.height / 2), withAttributes: attrs)
+        }
+        func fr(_ v: Double) -> String { String(format: "%.2f", v).replacingOccurrences(of: ".", with: ",") }
+        let n = Double(pts.count)
+        let c = Pt(x: pts.map(\.x).reduce(0, +) / n, y: pts.map(\.y).reduce(0, +) / n)
+        for i in pts.indices {
+            let a = pts[i], b = pts[(i + 1) % pts.count], L = a.dist(b)
+            guard CGFloat(L) * scale >= 40 else { continue }
+            let mid = Pt(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2), nn = Pt(x: (b.y - a.y) / L, y: -(b.x - a.x) / L)
+            let out: Double = (mid.x - c.x) * nn.x + (mid.y - c.y) * nn.y >= 0 ? 1 : -1
+            text(fr(L / 100) + " m", at: toView(mid + nn * (out * 14 / Double(scale))))
+        }
+        for s in Terrains.setbacks(plan, t) where s.d >= 1 && CGFloat(s.d) * scale >= 26 {
+            let a = toView(s.from), b = toView(s.to)
+            let l = NSBezierPath(); l.move(to: a); l.line(to: b); l.setLineDash([3, 3], count: 2, phase: 0); l.lineWidth = 1
+            green.withAlphaComponent(0.8).setStroke(); l.stroke()
+            for q in [a, b] { green.setFill(); NSBezierPath(ovalIn: CGRect(x: q.x - 2.2, y: q.y - 2.2, width: 4.4, height: 4.4)).fill() }
+            text("recul " + fr(s.d / 100) + " m", at: CGPoint(x: (a.x + b.x) / 2, y: (a.y + b.y) / 2), box: true)
+        }
+        let top = pts.min { $0.y < $1.y }!, tv = toView(c)
+        let area = t.area ?? Terrains.area(pts) / 10000
+        let ly = toView(Pt(x: c.x, y: top.y)).y + 16
+        text((t.ref ?? "Parcelle") + " · \(Int(area.rounded())) m²", at: CGPoint(x: tv.x, y: ly))
+        if t.slope != 0 {
+            let a = t.slopeDir * .pi / 180, d = CGPoint(x: sin(a), y: -cos(a)), L: CGFloat = 46
+            let p0 = CGPoint(x: tv.x - d.x * L / 2, y: ly + 40 - d.y * L / 2), p1 = CGPoint(x: p0.x + d.x * L, y: p0.y + d.y * L)
+            let ar = NSBezierPath(); ar.move(to: p0); ar.line(to: p1); ar.lineWidth = 2; green.setStroke(); ar.stroke()
+            let head = NSBezierPath(); head.move(to: p1)
+            head.line(to: CGPoint(x: p1.x - d.x * 9 - d.y * 5, y: p1.y - d.y * 9 + d.x * 5)); head.line(to: CGPoint(x: p1.x - d.x * 9 + d.y * 5, y: p1.y - d.y * 9 - d.x * 5)); head.close()
+            green.setFill(); head.fill()
+            text("pente " + NumberField.text(t.slope) + " %", at: CGPoint(x: (p0.x + p1.x) / 2, y: max(p0.y, p1.y) + 12))
+        }
+        // nord
+        let nx = bounds.maxX - 34, ny: CGFloat = 40
+        let north = NSBezierPath(); north.move(to: CGPoint(x: nx, y: ny - 16)); north.line(to: CGPoint(x: nx + 7, y: ny + 6)); north.line(to: CGPoint(x: nx, y: ny + 1)); north.line(to: CGPoint(x: nx - 7, y: ny + 6)); north.close()
+        Palette.ink.setFill(); north.fill()
+        text("N", at: CGPoint(x: nx, y: ny - 24), color: Palette.ink)
+    }
+
     private func drawUnderlay(_ segs: [[Double]]) {
         let path = NSBezierPath()
         for q in segs where q.count == 4 { path.move(to: toView(Pt(x: q[0], y: q[1]))); path.line(to: toView(Pt(x: q[2], y: q[3]))) }
