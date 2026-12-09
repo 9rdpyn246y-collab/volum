@@ -888,7 +888,13 @@ final class MainController: NSObject, NSToolbarDelegate {
         case let .furniture(id)?: spot = plan.furniture.first { $0.id == id }?.pos
         case let .wall(id, t, _, side)?: if let w = plan.wall(id) { spot = w.point(at: t) + w.normal * (side * (w.thickness / 2 + 40)) }
         case let .item(id)?: if let i = plan.items.first(where: { $0.id == id }) { spot = Norms.point(of: i, in: plan) }
-        case nil: spot = nil
+        case nil:
+            // rien sous le personnage : on prend le point du sol (hauteur 0) visé par le rayon
+            let a = scnView.unprojectPoint(SCNVector3(v.x, v.y, 0)), b = scnView.unprojectPoint(SCNVector3(v.x, v.y, 1))
+            if abs(b.y - a.y) > 1e-6 {
+                let k = -a.y / (b.y - a.y)
+                if k > 0 { spot = Pt(x: Double(a.x + (b.x - a.x) * k) * 100, y: Double(a.z + (b.z - a.z) * k) * 100) }
+            }
         }
         guard var p = spot else { bar3D.flash("Lâche le personnage sur le sol de la pièce."); return }
         // lâché dehors : on le pose dans la pièce la plus proche
@@ -1175,6 +1181,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             let v = self.main.scnView
             self.main.dropPerson(atWindow: v.convert(CGPoint(x: v.bounds.midX, y: v.bounds.midY * 0.6), to: nil))
             print("SMOKE personnage lâché : visite \(v.walking)")
+            guard v.walking else { print("SMOKE ÉCHEC personnage"); exit(18) }
             self.main.bar3D.setNote("test"); self.main.bar3D.setNote(nil)
         }
         step("visite : sortie après le personnage") { if self.main.scnView.walking { self.main.toggleWalk() } }
