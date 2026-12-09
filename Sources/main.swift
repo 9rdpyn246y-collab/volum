@@ -492,12 +492,12 @@ final class MainController: NSObject, NSToolbarDelegate {
         bar3D.translatesAutoresizingMaskIntoConstraints = false
         center.addSubview(bar3D, positioned: .above, relativeTo: scnView)
         NSLayoutConstraint.activate([
-            bar3D.centerXAnchor.constraint(equalTo: center.centerXAnchor),
-            bar3D.bottomAnchor.constraint(equalTo: center.bottomAnchor, constant: -16),
-            bar3D.leadingAnchor.constraint(greaterThanOrEqualTo: center.leadingAnchor, constant: 12),
+            bar3D.trailingAnchor.constraint(equalTo: center.trailingAnchor, constant: -14),
+            bar3D.topAnchor.constraint(equalTo: center.topAnchor, constant: 14),
         ])
         bar3D.onWalk = { [weak self] in self?.toggleWalk() }
         bar3D.onHour = { [weak self] _ in self?.scheduleRebuild3D() }
+        bar3D.onDrop = { [weak self] p in self?.dropPerson(atWindow: p) }
         scnView.onExitWalk = { [weak self] in self?.toggleWalk() }
         scnView.onContextMenu = { [weak self] v in self?.menu3D(at: v) }
         NSLayoutConstraint.activate([
@@ -877,6 +877,32 @@ final class MainController: NSObject, NSToolbarDelegate {
         }
     }
 
+    /// Le personnage lâché dans la 3D : la visite commence là, en regardant dans le même sens que la caméra.
+    func dropPerson(atWindow wp: NSPoint) {
+        guard showing3D, let plan = editor.plan, !scnView.walking else { return }
+        let v = scnView.convert(wp, from: nil)
+        guard scnView.bounds.contains(v) else { return }
+        var spot: Pt?
+        switch pick3D(at: v) {
+        case let .floor(p)?, let .ceiling(p)?: spot = p
+        case let .furniture(id)?: spot = plan.furniture.first { $0.id == id }?.pos
+        case let .wall(id, t, _, side)?: if let w = plan.wall(id) { spot = w.point(at: t) + w.normal * (side * (w.thickness / 2 + 40)) }
+        case let .item(id)?: if let i = plan.items.first(where: { $0.id == id }) { spot = Norms.point(of: i, in: plan) }
+        case nil: spot = nil
+        }
+        guard let p = spot else { bar3D.flash("Lâche le personnage sur le sol de la pièce."); return }
+        // on regarde dans le sens de la caméra
+        var facing: Double?
+        if let eye = scnView.pointOfView?.worldPosition {
+            let d = p - Pt(x: Double(eye.x) * 100, y: Double(eye.z) * 100)
+            if d.length > 1 { facing = atan2(-d.x, -d.y) }
+        }
+        scnView.scene = nil
+        scnView.startWalk(plan, at: p, facing: facing)
+        rebuild3D()
+        bar3D.setWalking(true)
+    }
+
     /// Entre ou sort de la visite à hauteur d'yeux.
     func toggleWalk() {
         guard showing3D, let plan = editor.plan else { return }
@@ -1140,6 +1166,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate {
             guard self.main.scnView.walking, self.main.scnView.walkSelfTest() else { print("SMOKE ÉCHEC visite"); exit(15) }
         }
         step("visite 3D sortie") { self.main.toggleWalk(); guard !self.main.scnView.walking else { exit(15) } }
+        step("visite : personnage lâché au centre") {
+            let v = self.main.scnView
+            self.main.dropPerson(atWindow: v.convert(CGPoint(x: v.bounds.midX, y: v.bounds.midY * 0.6), to: nil))
+            print("SMOKE personnage lâché : visite \(v.walking)")
+            self.main.bar3D.setNote("test"); self.main.bar3D.setNote(nil)
+        }
+        step("visite : sortie après le personnage") { if self.main.scnView.walking { self.main.toggleWalk() } }
         step("visite puis 2D") { self.main.toggleWalk(); self.main.set3D(false); self.main.set3D(true) }
         step("2D") { self.main.set3D(false) }
         step("Claude") { self.main.toggleClaude() }

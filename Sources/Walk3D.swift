@@ -121,11 +121,12 @@ final class VolumSCNView: SCNView {
 
     private var cam: SCNNode? { scene?.rootNode.childNode(withName: "camera", recursively: false) }
 
-    func startWalk(_ plan: Plan) {
+    func startWalk(_ plan: Plan, at drop: Pt? = nil, facing: Double? = nil) {
         self.plan = plan
         walking = true
         allowsCameraControl = false
         (pos, yaw) = Walk.start(in: plan)
+        if let d = drop { pos = d; if let f = facing { yaw = f } }
         pitch = -0.05
         cam?.camera?.fieldOfView = 68
         cam?.camera?.zNear = 0.03
@@ -231,58 +232,150 @@ final class VolumSCNView: SCNView {
     }
 }
 
-/// La petite barre posée sur la vue 3D : visite, heure du jour.
-final class View3DBar: NSVisualEffectView {
-    let walkButton = NSButton()
-    let slider = NSSlider(value: View3D.hour, minValue: 6, maxValue: 22, target: nil, action: nil)
-    let hourLabel = NSTextField(labelWithString: "")
-    let hint = NSTextField(labelWithString: "")
-    private var note: String?
-    var onWalk: (() -> Void)?
-    var onHour: ((Double) -> Void)?
+/// Le petit personnage qu'on attrape et qu'on lâche dans la 3D pour commencer la visite (comme Street View).
+final class PersonHandle: NSView {
+    var onDrop: ((NSPoint) -> Void)?   // point dans la fenêtre
+    var onClick: (() -> Void)?
+    private var ghost: NSImageView?
+    private var dragged = false
+    let image = NSImage(systemSymbolName: "figure.stand", accessibilityDescription: "Visite") ?? NSImage()
 
     override init(frame: NSRect) {
         super.init(frame: frame)
-        material = .popover; blendingMode = .withinWindow; state = .active
-        wantsLayer = true; layer?.cornerRadius = 12
-        walkButton.bezelStyle = .rounded
-        walkButton.image = NSImage(systemSymbolName: "figure.walk", accessibilityDescription: "Visite")
-        walkButton.imagePosition = .imageLeading
-        walkButton.title = "Visiter"
-        walkButton.target = self; walkButton.action = #selector(walk)
-        let sunIcon = NSImageView(image: NSImage(systemSymbolName: "sun.max", accessibilityDescription: "Heure") ?? NSImage())
-        sunIcon.contentTintColor = Palette.electric
-        slider.target = self; slider.action = #selector(hourChanged)
-        slider.isContinuous = true
-        slider.translatesAutoresizingMaskIntoConstraints = false
-        slider.widthAnchor.constraint(equalToConstant: 160).isActive = true
-        slider.toolTip = "Heure du jour : la lumière du soleil entre par les fenêtres"
-        hourLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
-        hourLabel.translatesAutoresizingMaskIntoConstraints = false
-        hourLabel.widthAnchor.constraint(equalToConstant: 48).isActive = true
-        hint.font = .systemFont(ofSize: 11); hint.textColor = Palette.dim
-        let row = NSStackView(views: [walkButton, sunIcon, slider, hourLabel, hint])
-        row.spacing = 10; row.edgeInsets = NSEdgeInsets(top: 6, left: 10, bottom: 6, right: 12)
+        toolTip = "Attrape le personnage et lâche-le dans la pièce pour la visiter"
+        translatesAutoresizingMaskIntoConstraints = false
+        widthAnchor.constraint(equalToConstant: 38).isActive = true
+        heightAnchor.constraint(equalToConstant: 38).isActive = true
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override var mouseDownCanMoveWindow: Bool { false }
+
+    override func draw(_ r: NSRect) {
+        let c = NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1))
+        Palette.electric.setFill(); c.fill()
+        let cfg = NSImage.SymbolConfiguration(pointSize: 18, weight: .bold).applying(.init(paletteColors: [.white]))
+        let img = image.withSymbolConfiguration(cfg) ?? image
+        let s = img.size
+        img.draw(in: NSRect(x: bounds.midX - s.width / 2, y: bounds.midY - s.height / 2, width: s.width, height: s.height))
+    }
+    override func resetCursorRects() { addCursorRect(bounds, cursor: .openHand) }
+
+    override func mouseDown(with e: NSEvent) { dragged = false; NSCursor.closedHand.push() }
+    override func mouseDragged(with e: NSEvent) {
+        guard let content = window?.contentView else { return }
+        if ghost == nil {
+            let g = NSImageView(image: image.withSymbolConfiguration(.init(pointSize: 34, weight: .bold).applying(.init(paletteColors: [Palette.electric]))) ?? image)
+            g.frame = NSRect(x: 0, y: 0, width: 44, height: 50)
+            content.addSubview(g)
+            ghost = g
+            dragged = true
+        }
+        let p = content.convert(e.locationInWindow, from: nil)
+        ghost?.frame.origin = NSPoint(x: p.x - 22, y: p.y - 6)   // les pieds sous le pointeur
+    }
+    override func mouseUp(with e: NSEvent) {
+        NSCursor.pop()
+        ghost?.removeFromSuperview(); ghost = nil
+        if dragged { onDrop?(e.locationInWindow) } else { onClick?() }
+    }
+}
+
+/// Les commandes de la 3D, discrètes dans le coin : le personnage (visite), le soleil (heure), sortir.
+final class View3DBar: NSView {
+    let person = PersonHandle()
+    let sunButton = NSButton()
+    let exitButton = NSButton()
+    let slider = NSSlider(value: View3D.hour, minValue: 6, maxValue: 22, target: nil, action: nil)
+    let hourLabel = NSTextField(labelWithString: "")
+    let hint = NSTextField(wrappingLabelWithString: "")
+    private let hintBox = NSVisualEffectView()
+    private let popover = NSPopover()
+    private var note: String?
+    private var walking = false
+    private var hideWork: DispatchWorkItem?
+    var onWalk: (() -> Void)?
+    var onHour: ((Double) -> Void)?
+    var onDrop: ((NSPoint) -> Void)?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        func round(_ b: NSButton, _ symbol: String, _ tip: String) {
+            b.bezelStyle = .circular; b.isBordered = true
+            b.image = NSImage(systemSymbolName: symbol, accessibilityDescription: tip)
+            b.toolTip = tip
+            b.translatesAutoresizingMaskIntoConstraints = false
+            b.widthAnchor.constraint(equalToConstant: 34).isActive = true
+            b.heightAnchor.constraint(equalToConstant: 34).isActive = true
+        }
+        round(sunButton, "sun.max", "Heure du jour (lumière du soleil)")
+        sunButton.target = self; sunButton.action = #selector(showSun)
+        round(exitButton, "xmark", "Sortir de la visite (Échap)")
+        exitButton.target = self; exitButton.action = #selector(walk)
+        person.onClick = { [weak self] in self?.onWalk?() }
+        person.onDrop = { [weak self] p in self?.onDrop?(p) }
+
+        // bulle d'aide, qui disparaît toute seule
+        hintBox.material = .popover; hintBox.blendingMode = .withinWindow; hintBox.state = .active
+        hintBox.wantsLayer = true; hintBox.layer?.cornerRadius = 8
+        hint.font = .systemFont(ofSize: 11); hint.textColor = Palette.text
+        hint.preferredMaxLayoutWidth = 260
+        hint.translatesAutoresizingMaskIntoConstraints = false
+        hintBox.addSubview(hint)
+        NSLayoutConstraint.activate([hint.topAnchor.constraint(equalTo: hintBox.topAnchor, constant: 6), hint.bottomAnchor.constraint(equalTo: hintBox.bottomAnchor, constant: -6),
+                                     hint.leadingAnchor.constraint(equalTo: hintBox.leadingAnchor, constant: 9), hint.trailingAnchor.constraint(equalTo: hintBox.trailingAnchor, constant: -9)])
+
+        let buttons = NSStackView(views: [person, sunButton, exitButton])
+        buttons.orientation = .vertical; buttons.spacing = 8
+        let row = NSStackView(views: [hintBox, buttons])
+        row.orientation = .horizontal; row.alignment = .top; row.spacing = 8
         row.translatesAutoresizingMaskIntoConstraints = false
         addSubview(row)
         NSLayoutConstraint.activate([row.topAnchor.constraint(equalTo: topAnchor), row.bottomAnchor.constraint(equalTo: bottomAnchor),
                                      row.leadingAnchor.constraint(equalTo: leadingAnchor), row.trailingAnchor.constraint(equalTo: trailingAnchor)])
-        setWalking(false)
+
+        // le curseur de l'heure, dans une bulle
+        let vc = NSViewController()
+        slider.target = self; slider.action = #selector(hourChanged); slider.isContinuous = true
+        slider.translatesAutoresizingMaskIntoConstraints = false
+        slider.widthAnchor.constraint(equalToConstant: 180).isActive = true
+        hourLabel.font = .monospacedDigitSystemFont(ofSize: 12, weight: .semibold)
         hourLabel.stringValue = View3D.hourText(View3D.hour)
+        let pr = NSStackView(views: [NSImageView(image: NSImage(systemSymbolName: "sunrise", accessibilityDescription: nil) ?? NSImage()), slider,
+                                     NSImageView(image: NSImage(systemSymbolName: "moon.stars", accessibilityDescription: nil) ?? NSImage()), hourLabel])
+        pr.spacing = 8; pr.edgeInsets = NSEdgeInsets(top: 10, left: 12, bottom: 10, right: 12)
+        vc.view = pr
+        popover.contentViewController = vc
+        popover.behavior = .transient
+        setWalking(false)
     }
     required init?(coder: NSCoder) { fatalError() }
 
-    /// Un message temporaire (ex. mur commencé) à la place de l'aide.
-    func setNote(_ text: String?) { note = text; setWalking(walkButton.title != "Visiter") }
+    /// Un message (ex. mur commencé) qui reste affiché ; nil = l'aide normale.
+    func setNote(_ text: String?) { note = text; setWalking(walking) }
 
     func setWalking(_ on: Bool) {
-        walkButton.title = on ? "Sortir de la visite" : "Visiter"
-        walkButton.image = NSImage(systemSymbolName: on ? "xmark.circle" : "figure.walk", accessibilityDescription: nil)
-        hint.stringValue = note ?? (on ? "Z Q S D ou flèches pour marcher · glisser pour regarder · clic droit = ajouter · Échap = sortir"
-                                       : "Clic droit sur un mur ou le sol pour ajouter (prise, porte, lampe, meuble, mur…).")
-        hint.textColor = note == nil ? Palette.dim : Palette.accent
+        walking = on
+        exitButton.isHidden = !on
+        person.isHidden = on
+        flash(note ?? (on ? "Z Q S D ou flèches pour marcher, glisser pour regarder. Clic droit pour ajouter. Échap pour sortir."
+                          : "Lâche le personnage dans la pièce pour la visiter. Clic droit pour ajouter un élément."),
+              keep: note != nil)
     }
+
+    /// Affiche l'aide quelques secondes.
+    func flash(_ text: String, keep: Bool = false) {
+        hint.stringValue = text
+        hint.textColor = keep ? Palette.accent : Palette.text
+        hintBox.isHidden = false
+        hideWork?.cancel()
+        guard !keep else { return }
+        let w = DispatchWorkItem { [weak self] in self?.hintBox.isHidden = true }
+        hideWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + 5, execute: w)
+    }
+
     @objc private func walk() { onWalk?() }
+    @objc private func showSun() { popover.show(relativeTo: sunButton.bounds, of: sunButton, preferredEdge: .minX) }
     @objc private func hourChanged() {
         let h = (slider.doubleValue * 4).rounded() / 4
         hourLabel.stringValue = View3D.hourText(h)
