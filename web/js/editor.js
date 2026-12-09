@@ -65,6 +65,7 @@ class EditorState {
     this.showDims = true;
     this.showAreas = true;
     this.showNorms = localStorage.getItem('volum.normes') !== 'off';
+    this.showElectric = localStorage.getItem('volum.electrique') === 'on';
     this._saveTimer = null;
     this.unsaved = false;
     this._journalBase = null;   // état du plan au dernier passage dans le journal (texte JSON)

@@ -54,7 +54,7 @@ export function makeWall(a, b, type) {
 }
 
 export function makePlan(name, type) {
-  return { id: uid(), name, type, walls: [], items: [], furniture: [], floor: type === 'exterieur' ? 'pelouse' : 'parquet-clair', wallColor: 'blanc', photos: [], rooms: [], versions: [] };
+  return { id: uid(), name, type, walls: [], items: [], furniture: [], floor: type === 'exterieur' ? 'pelouse' : 'parquet-clair', wallColor: 'blanc', photos: [], rooms: [], versions: [], circuits: [] };
 }
 
 /** Remet des valeurs par défaut (fichiers de l'app Mac, anciennes versions). */
@@ -69,6 +69,7 @@ export function normalizePlan(p) {
     wallColor: p.wallColor || 'blanc',
     photos: p.photos || [],
     rooms: (p.rooms || []).filter((t) => t && t.pos && t.usage).map((t) => ({ pos: P(+t.pos.x, +t.pos.y), usage: t.usage })),
+    circuits: (p.circuits || []).filter((c) => c && c.id).map((c) => ({ id: c.id, name: c.name || 'Circuit', kind: c.kind || 'prises', amps: +c.amps || 16, color: c.color || '#E0A100' })),
     ...(p.versionName ? { versionName: p.versionName } : {}),
     versions: (p.versions || []).map((v) => {
       const n = normalizePlan({ ...v, type, name: 'v', versions: [] });

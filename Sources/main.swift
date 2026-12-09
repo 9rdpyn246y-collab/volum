@@ -836,7 +836,7 @@ final class MainController: NSObject, NSToolbarDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [MainController.saveID, MainController.homeID, MainController.sidebarID, .flexibleSpace, MainController.toolsID, .flexibleSpace, MainController.fitID, MainController.modeID, MainController.claudeID]
+        [MainController.homeID, MainController.sidebarID, MainController.saveID, .flexibleSpace, MainController.toolsID, .flexibleSpace, MainController.fitID, MainController.modeID, MainController.claudeID]
     }
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
         toolbarDefaultItemIdentifiers(toolbar)

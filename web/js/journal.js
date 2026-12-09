@@ -49,6 +49,7 @@ export function describe(a, b) {
   if (a.floor !== b.floor) lines.push(`Sol → ${(Cat.floor(b.floor)?.name || b.floor).toLowerCase()}`);
   if (a.wallColor !== b.wallColor) lines.push(`Couleur des murs → ${wallColorName(b.wallColor)}`);
   if (a.name !== b.name) lines.push(`Plan renommé « ${b.name} »`);
+  if (JSON.stringify(a.circuits || []) !== JSON.stringify(b.circuits || [])) lines.push((b.circuits || []).length ? 'Circuits électriques : ' + b.circuits.map((c) => `${c.name} (${c.amps} A)`).join(', ') : 'Circuits électriques enlevés');
   return { lines, changed };
 }
 
