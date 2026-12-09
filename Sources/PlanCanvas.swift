@@ -82,6 +82,26 @@ final class PlanCanvas: NSView {
         var outlets = true, switches = true, lamps = true, grid = false, floorColor = true
         /// Plan électrique (circuits en couleur + tableau) sur cette page.
         var electric = false
+        var hatch = false
+        var chain = false
+    }
+
+    /// Calques du plan (réglages gardés) : meubles, électricité, fond DXF, murs hachurés, cotes en chaîne.
+    enum Layer: String, CaseIterable {
+        case furniture = "meubles", items = "electricite", underlay = "fond", hatch = "hachures", chain = "chaine"
+        var label: String {
+            switch self {
+            case .furniture: return "Meubles"
+            case .items: return "Prises, interrupteurs, lampes"
+            case .underlay: return "Fond de plan DXF"
+            case .hatch: return "Murs hachurés"
+            case .chain: return "Cotes des portes et fenêtres (en chaîne)"
+            }
+        }
+        var isOn: Bool {
+            get { let d = UserDefaults.standard; return d.object(forKey: "VolumCalque." + rawValue) == nil ? !(self == .hatch || self == .chain) : d.bool(forKey: "VolumCalque." + rawValue) }
+            nonmutating set { UserDefaults.standard.set(newValue, forKey: "VolumCalque." + rawValue) }
+        }
     }
     var printing: PrintOptions?
     /// Plan à dessiner à la place du plan ouvert (export PDF de tous les plans).
@@ -302,21 +322,31 @@ final class PlanCanvas: NSView {
             path.close()
             if pr?.floorColor ?? true { floorColor.withAlphaComponent(0.16).setFill(); path.fill() }
         }
-        if pr == nil, let u = plan.underlay, !u.isEmpty { drawUnderlay(u) }
+        if pr == nil, Layer.underlay.isOn, let u = plan.underlay, !u.isEmpty { drawUnderlay(u) }
         if pr == nil, let id = compareVersion, let other = plan.planFor(version: id) { drawGhost(other, current: plan) }
         if pr == nil, let below = Building.below(plan, in: Editor.shared.project) { drawLevelBelow(below) }
-        if pr?.furniture ?? true { for f in plan.furniture { drawFurniture(f) } }
-        for w in plan.walls { drawWall(w, plan: plan) }
+        if pr?.furniture ?? Layer.furniture.isOn { for f in plan.furniture { drawFurniture(f) } }
+        let hatch = pr?.hatch ?? Layer.hatch.isOn, chain = pr?.chain ?? Layer.chain.isOn
+        for w in plan.walls { drawWall(w, plan: plan, hatch: hatch) }
         if pr?.openings ?? true { for w in plan.walls { drawOpenings(on: w, plan: plan) } }
         for w in plan.walls where (pr?.dims ?? showDims) && w.hideDim != true {
             if let r = drawDimension(a: w.a, b: w.b, side: 1, gap: w.thickness / 2, color: Palette.text) { dimLabels.append((r, w.id)) }
+            // cotes en chaîne : bouts du mur et bords des portes / fenêtres, sur une 2e ligne
+            if chain {
+                var ts: [Double] = [0, w.length]
+                for i in plan.items where i.wallID == w.id && i.kind.isOpening { ts += [max(i.t - i.width / 2, 0), min(i.t + i.width / 2, w.length)] }
+                let u = Array(Set(ts.map { ($0 * 10).rounded() / 10 })).sorted()
+                if u.count > 2 {
+                    for k in 0..<(u.count - 1) { _ = drawDimension(a: w.point(at: u[k]), b: w.point(at: u[k + 1]), side: 1, gap: w.thickness / 2 + cm(24), color: Palette.dim) }
+                }
+            }
         }
         for i in plan.items {
             if let pr = pr {
                 if i.kind == .outlet && !pr.outlets { continue }
                 if i.kind == .lightSwitch && !pr.switches { continue }
                 if i.kind == .lamp && !pr.lamps { continue }
-            }
+            } else if !i.kind.isOpening && !Layer.items.isOn && !showElectric { continue }
             drawItem(i, plan: plan)
         }
         for r in rooms where pr?.areas ?? showAreas {
@@ -681,9 +711,23 @@ final class PlanCanvas: NSView {
         return path
     }
 
-    private func drawWall(_ w: Wall, plan: Plan, preview: Bool = false) {
+    private func drawWall(_ w: Wall, plan: Plan, preview: Bool = false, hatch: Bool = false) {
         let selected = sel == .wall(w.id)
         let path = wallPolygon(w, from: 0, to: w.length, extend: true)
+        if hatch && !preview && !selected {
+            // murs hachurés (convention des plans de pro) : fond blanc, traits à 45°, contour
+            Palette.sheet.setFill(); path.fill()
+            NSGraphicsContext.saveGraphicsState()
+            path.addClip()
+            let b = path.bounds
+            let lines = NSBezierPath()
+            var c = b.minX - b.height
+            while c < b.maxX { lines.move(to: CGPoint(x: c, y: b.maxY)); lines.line(to: CGPoint(x: c + b.height, y: b.minY)); c += 5 }
+            Palette.ink.setStroke(); lines.lineWidth = 0.7; lines.stroke()
+            NSGraphicsContext.restoreGraphicsState()
+            Palette.ink.setStroke(); path.lineWidth = 1.2; path.stroke()
+            return
+        }
         (preview ? Palette.accent.withAlphaComponent(0.5) : (selected ? Palette.accent : Palette.ink)).setFill()
         path.fill()
         if selected {

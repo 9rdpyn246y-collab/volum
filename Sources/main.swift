@@ -1388,6 +1388,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             ed.undo(); ed.undo()
             print("SMOKE étages dans le projet : \(n) plans")
         }
+        step("calques + façades et coupe") {
+            for l in PlanCanvas.Layer.allCases { let was = l.isOn; l.isOn = !was; self.main.canvas.display(); l.isOn = was }
+            if let p = ed.plan, let err = Elevation.selfTest(ed.project, p) { print("SMOKE ÉCHEC façades : " + err); exit(34) }
+            ElevationWindow.show()
+            for v in Elevation.views { ElevationWindow.shared?.canvas.view = v.id; ElevationWindow.shared?.canvas.display() }
+            ElevationWindow.shared?.window.orderOut(nil)
+        }
         step("IFC (BIM)") {
             if let err = Ifc.selfTest(ed.project) { print("SMOKE ÉCHEC IFC : " + err); exit(33) }
         }
@@ -1491,6 +1498,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     @objc func toggleSidebarMenu() { main.toggleSidebar() }
     @objc func newProjectMenu() { main.newProjectDialog() }
     @objc func saveProjectMenu() { main.saveProject() }
+    @objc func toggleLayer(_ sender: NSMenuItem) {
+        guard let raw = sender.representedObject as? String, let l = PlanCanvas.Layer(rawValue: raw) else { return }
+        l.isOn = !l.isOn
+        main.canvas.needsDisplay = true
+    }
+    @objc func showElevations() { ElevationWindow.show() }
     @objc func toggleElectric(_ sender: Any?) {
         main.canvas.showElectric.toggle()
         if main.showing3D { main.set3D(false) }
@@ -1768,6 +1781,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if item.action == #selector(toggleDims(_:)) { item.state = main.canvas.showDims ? .on : .off }
         if item.action == #selector(toggleNorms(_:)) { item.state = main.canvas.showNorms ? .on : .off }
         if item.action == #selector(toggleElectric(_:)) { item.state = main.canvas.showElectric ? .on : .off }
+        if item.action == #selector(toggleLayer(_:)), let raw = item.representedObject as? String, let l = PlanCanvas.Layer(rawValue: raw) { item.state = l.isOn ? .on : .off }
         if item.action == #selector(toggleAutoSaveMenu) { item.state = Editor.autoSave ? .on : .off }
         if item.action == #selector(removeUnderlay) { return !(Editor.shared.plan?.underlay ?? []).isEmpty }
         return true
@@ -1942,6 +1956,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         viewMenu.addItem(withTitle: "Alertes de la norme sur le plan", action: #selector(toggleNorms(_:)), keyEquivalent: "")
         let el = viewMenu.addItem(withTitle: "Plan électrique (circuits)", action: #selector(toggleElectric(_:)), keyEquivalent: "e")
         el.keyEquivalentModifierMask = [.command, .option]
+        // calques
+        let layersItem = viewMenu.addItem(withTitle: "Calques", action: nil, keyEquivalent: "")
+        let layersMenu = NSMenu(title: "Calques")
+        for l in PlanCanvas.Layer.allCases {
+            let it = layersMenu.addItem(withTitle: l.label, action: #selector(toggleLayer(_:)), keyEquivalent: "")
+            it.representedObject = l.rawValue
+        }
+        layersItem.submenu = layersMenu
+        let fac = viewMenu.addItem(withTitle: "Façades et coupe…", action: #selector(showElevations), keyEquivalent: "g")
+        fac.keyEquivalentModifierMask = [.command, .option]
         viewMenu.addItem(.separator())
         viewMenu.addItem(withTitle: "Recentrer", action: #selector(recentrer), keyEquivalent: "0")
         viewMenu.addItem(withTitle: "Zoom avant", action: #selector(zoomIn), keyEquivalent: "+")
