@@ -702,6 +702,8 @@ function buildMenu() {
     item('Exporter en PDF (dossier de plans)…', exportPDF, 'Ctrl/⌘ P'),
     item('Exporter le plan en DXF (AutoCAD…)', exportDXF),
     item('Exporter la 3D (OBJ, GLB, USDZ, STL)…', export3D),
+    item('Exporter en IFC (BIM : ArchiCAD, Revit…)', exportIFC),
+    item('Importer un IFC (ArchiCAD, Revit…)…', importIFCFile),
     item('Importer un DXF comme fond de plan…', importDXF),
     ...(editor.plan?.underlay?.length ? [item('Retirer le fond de plan DXF', () => editor.change((p) => { delete p.underlay; }))] : []),
     h('hr'),
@@ -924,6 +926,29 @@ function exportPNG() {
   const cv = $('#plan');
   const was = editor.sel; editor.sel = null; plan2d.render();
   cv.toBlob((b) => { download(safe(editor.plan.name) + '.png', b, 'image/png'); editor.sel = was; plan2d.draw(); });
+}
+
+// IFC : la maquette BIM du projet entier (tous les étages).
+async function exportIFC() {
+  const { projectToIFC } = await import('./ifc.js');
+  download(safe(editor.project.name) + '.ifc', projectToIFC(editor.project, editor.project.name), 'application/x-step');
+}
+function importIFCFile() {
+  const inp = h('input', { type: 'file', accept: '.ifc' });
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    const { importIFC } = await import('./ifc.js');
+    let r;
+    try { r = importIFC(await f.text(), 'maison'); } catch (e) { console.error(e); r = { plans: [] }; }
+    if (!r.plans.length) { await dialog('Import IFC', 'Je n\'ai trouvé aucun mur dans ce fichier IFC.', [], 'OK'); return; }
+    const first = editor.project.plans.length;
+    // les étages de l'IFC s'ajoutent au projet, en gardant leur niveau s'il est libre
+    const used = new Set(editor.project.plans.map((p) => p.level).filter((l) => l != null));
+    for (const p of r.plans) { if (p.level != null && used.has(p.level)) delete p.level; editor.project.plans.push(p); }
+    editor.setPlan(first); editor.persist();
+    await dialog('Import IFC', `${r.plans.length} plan(s) ajouté(s) : ${r.counts.walls} murs, ${r.counts.doors} portes, ${r.counts.windows} fenêtres.`, [], 'OK');
+  };
+  inp.click();
 }
 
 // Un DXF (AutoCAD…) posé sous le plan en gris, pour redessiner les murs par-dessus.
