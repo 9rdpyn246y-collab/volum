@@ -1237,6 +1237,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             try? data.write(to: url)
             print("SMOKE PDF : \(doc.pageCount) pages, \(data.count) octets")
         }
+        step("PDF dossier pro (garde, légende, électrique, 1/50)") {
+            if let err = PdfExport.selfTest(ed.project) { print("SMOKE ÉCHEC dossier PDF : " + err); exit(32) }
+        }
         step("outils") { for t in Tool.allCases { ed.tool = t; self.main.canvas.display() }; ed.tool = .select }
         step("menus") {
             for m in NSApp.mainMenu?.items.compactMap(\.submenu) ?? [] {

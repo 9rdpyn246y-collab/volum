@@ -6,16 +6,13 @@ Chaque version arrive par la mise à jour automatique.
 - Volum existe en **app Mac** (`Sources/`) et en **site web** (`web/`, en ligne sur GitHub Pages). Même dépôt, même numéro de version (celui d'`Info.plist`), mêmes fichiers `.volum`.
 - Chaque nouvelle fonction se fait **des deux côtés** dans la même version. Seule la façon de l'utiliser change (menus du Mac ↔ menu ⋯ du site).
 - Chaque push sur `main` remet le site en ligne (workflow « Site web ») ; la page ouverte propose « Rafraîchir » dès qu'une nouvelle version est en ligne.
-- Pas encore dans le web (à rattraper) : connecteur app Claude (Mac seulement : le site ne peut pas lancer de connecteur local ; il a « Demander à Claude » par claude.ai), Claude par clé API, clés API ChatGPT / Gemini (pas encore, ni Mac ni site), plan depuis des photos, scan iPhone (USDZ et All Data), export PDF, création d'objets depuis une image ou un lien (l'import marche sur le site), vraies couleurs depuis les photos.
+- Pas encore dans le web (à rattraper) : connecteur app Claude (Mac seulement : le site ne peut pas lancer de connecteur local ; il a « Demander à Claude » par claude.ai), Claude par clé API, clés API ChatGPT / Gemini (pas encore, ni Mac ni site), plan depuis des photos, scan iPhone (USDZ et All Data), création d'objets depuis une image ou un lien (l'import marche sur le site), vraies couleurs depuis les photos.
 
 ## En cours
 Ordre validé par Marc le 2026-12-09 : de v1.17 à v1.28, une MAJ par étape (Mac + site), puis les clés API ChatGPT / Gemini.
 
 ## Pour les pros (archi, maîtres d'œuvre) — ajouté le 2026-12-09
 Ce qui manque face à AutoCAD, SketchUp, ArchiCAD et Twinmotion, dans l'ordre conseillé (le plus utile d'abord) :
-- [ ] v1.20 — Impression à l'échelle (1/50, 1/100) avec cartouche (projet, client, date, indice).
-  - Demandé par Marc le 2026-12-09 : export PDF « dossier pro » façon plans électriques : page de garde (infos du projet à remplir : client, adresse, auteur, date, indice), nomenclature / légende des symboles (prises, interrupteurs, lampes, spots…), cartouche sur chaque page. Prévu avec la v1.20.
-  - Demandé par Marc le 2026-12-09 : à l'export PDF, choisir précisément ce qu'on exporte (seulement le plan électrique, seulement le plan de la maison, les deux, quels plans / étages). Modèle de plan électrique pro fourni par Marc (gardé hors du dépôt, dans les fichiers du projet : Volum/modeles/exemple-plan-electrique.pdf) : reprendre la mise en page, le cartouche, la légende et la nomenclature, et ajouter la page de garde.
 - [ ] v1.21 — Échanger avec leurs logiciels (2/2) : import / export IFC (BIM, ArchiCAD).
 - [ ] v1.22 — Plans de pro : calques, hachures, cotes en chaîne, niveaux, coupes et façades générées.
 - [ ] v1.23 — Bâtiment complet : dalles, poteaux, poutres, murs en couches (isolant, placo) — avec les étages et le toit (v1.18).
@@ -31,6 +28,7 @@ Atouts de Volum à garder en avant : scan iPhone avec vraies couleurs, IA qui mo
 - Liste de courses / devis (choix de Marc, 2026-12-08).
 
 ## Fait
+- [x] v1.20 — Dossier PDF de pro (Mac + site, le site sait maintenant faire des PDF) : choix des plans / étages, plan de la maison, plan électrique ou les deux, échelle 1/20 à 1/200 (l'échelle suivante si le plan ne tient pas), A4 / A3, page de garde (titre, client, adresse, auteur, indice, sommaire, image 3D), page légende et nomenclature (symboles + quantités, tableau électrique, pièces et surfaces), cadre avec repères et cartouche sur chaque page (indice, modification, date, projet, client, dessiné par, échelle, page). Infos du cartouche gardées dans le projet (Project.info).
 - [x] v1.19 — Export DXF du plan (calques, cotes, pièces), export 3D (Mac : USDZ, OBJ, STL ; site : GLB, OBJ, USDZ, STL), import d'un DXF en fond de plan à décalquer. Choix faits seul (Marc dormait) : pas de DWG (format fermé d'Autodesk, le DXF s'ouvre partout, AutoCAD l'enregistre en DWG), pas de FBX (format fermé, remplacé par GLB / USDZ / OBJ que Twinmotion, SketchUp et Blender lisent), import DXF en fond de plan plutôt qu'en murs (un DXF n'a pas de murs, seulement des traits).
 - [x] v1.18 — Étages (niveaux empilés en 3D, étage du dessous en gris sur le plan), escaliers, toit plat / 2 pans / 4 pans (Mac + site).
 - [x] v1.17 — Plan électrique : circuits (nom, calibre, couleur), interrupteur → lampes, « Proposer les circuits » (NF C 15-100), affichage sur le plan + légende (Mac + site).

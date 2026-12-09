@@ -248,6 +248,14 @@ final class Editor {
 
     func saveNow() { flushJournal(); Store.save(project); unsaved = false }
 
+    /// Infos du cartouche des PDF (client, adresse, auteur, indice…), gardées dans le projet.
+    func setProjectInfo(_ i: ProjectInfo) {
+        guard project.info != i else { return }
+        project.info = i
+        unsaved = true
+        if Editor.autoSave { Store.save(project); unsaved = false }
+    }
+
     /// Change la longueur d'un mur (son bout b bouge ; les murs accrochés à ce bout suivent).
     func setWallLength(_ id: UUID, _ v: Double) {
         guard v > 1 else { return }

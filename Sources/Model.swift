@@ -363,6 +363,17 @@ struct Project: Codable {
     var plans: [Plan] = []
     /// Journal : qui a changé quoi, et quand (Utilisateur / Volum / Assistant IA). Gardé dans le fichier .volum.
     var journal: [JournalEntry]?
+    /// Cartouche et page de garde des PDF : client, adresse, auteur, indice… (même champ sur le site).
+    var info: ProjectInfo?
+}
+
+struct ProjectInfo: Codable, Equatable {
+    var titre: String?
+    var client: String?
+    var adresse: String?
+    var auteur: String?
+    var indice: String?
+    var modification: String?
 }
 
 /// Une ligne du journal des modifications. `date` en ISO 8601 (même format sur le site).

@@ -80,6 +80,8 @@ final class PlanCanvas: NSView {
     struct PrintOptions {
         var dims = true, areas = true, furniture = true, furnitureNames = true, openings = true
         var outlets = true, switches = true, lamps = true, grid = false, floorColor = true
+        /// Plan électrique (circuits en couleur + tableau) sur cette page.
+        var electric = false
     }
     var printing: PrintOptions?
     /// Plan à dessiner à la place du plan ouvert (export PDF de tous les plans).
@@ -141,6 +143,14 @@ final class PlanCanvas: NSView {
         scale = min(max(scale, 0.1), 8)
         offset = CGPoint(x: bounds.midX - CGFloat((b.min.x + b.max.x) / 2) * scale,
                          y: bounds.midY - CGFloat((b.min.y + b.max.y) / 2) * scale)
+        needsDisplay = true
+    }
+
+    /// Impression à l'échelle : `ptPerCm` points du papier pour 1 cm réel, centré sur `center`.
+    func setPrintScale(_ ptPerCm: CGFloat, center: Pt) {
+        didFitOnce = true
+        scale = ptPerCm
+        offset = CGPoint(x: bounds.midX - CGFloat(center.x) * scale, y: bounds.midY - CGFloat(center.y) * scale)
         needsDisplay = true
     }
 
@@ -314,7 +324,7 @@ final class PlanCanvas: NSView {
             drawRoomLabel(r, usage: u.guessed && u.0 == .autre ? nil : u.0.label)
         }
         if pr == nil { drawRoof(plan) }
-        if showElectric { drawElectric(plan) }
+        if pr.map({ $0.electric }) ?? showElectric { drawElectric(plan) }
         if pr != nil { drawScaleBar(); return }
         if showNorms { drawNormMarks(plan) }
 
