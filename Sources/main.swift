@@ -1385,6 +1385,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             ed.undo(); ed.undo()
             print("SMOKE étages dans le projet : \(n) plans")
         }
+        step("export DXF + 3D") {
+            if let p = ed.plan, let err = DxfExport.selfTest(p, project: ed.project) { print("SMOKE ÉCHEC export : " + err); exit(31) }
+        }
         step("plan électrique") {
             let t = Electric.selfTest()
             print("SMOKE plan électrique : " + t.text)
@@ -1760,6 +1763,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         if item.action == #selector(toggleNorms(_:)) { item.state = main.canvas.showNorms ? .on : .off }
         if item.action == #selector(toggleElectric(_:)) { item.state = main.canvas.showElectric ? .on : .off }
         if item.action == #selector(toggleAutoSaveMenu) { item.state = Editor.autoSave ? .on : .off }
+        if item.action == #selector(removeUnderlay) { return !(Editor.shared.plan?.underlay ?? []).isEmpty }
         return true
     }
     @objc func zoomIn() { main.canvas.zoom(by: 1.25) }
@@ -1801,6 +1805,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
 
     @objc func exportPDF() { PdfExport.start() }
+    @objc func exportDXF() { DxfExport.exportPlan() }
+    @objc func export3DFile() { DxfExport.export3D() }
+    @objc func importDXF() { DxfExport.importUnderlay() }
+    @objc func removeUnderlay() { Editor.shared.edit { $0.underlay = nil } }
 
     @objc func exportImage() {
         guard let plan = Editor.shared.plan else { return }
@@ -1867,6 +1875,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         fileMenu.addItem(.separator())
         fileMenu.addItem(withTitle: "Exporter en PDF…", action: #selector(exportPDF), keyEquivalent: "p")
         fileMenu.addItem(withTitle: "Exporter une image…", action: #selector(exportImage), keyEquivalent: "e")
+        fileMenu.addItem(withTitle: "Exporter le plan en DXF (AutoCAD…)…", action: #selector(exportDXF), keyEquivalent: "")
+        fileMenu.addItem(withTitle: "Exporter la 3D (USDZ, OBJ, STL)…", action: #selector(export3DFile), keyEquivalent: "")
+        fileMenu.addItem(withTitle: "Importer un DXF comme fond de plan…", action: #selector(importDXF), keyEquivalent: "")
+        fileMenu.addItem(withTitle: "Retirer le fond de plan DXF", action: #selector(removeUnderlay), keyEquivalent: "")
         fileMenu.addItem(.separator())
         fileMenu.addItem(withTitle: "Fermer", action: #selector(NSWindow.performClose(_:)), keyEquivalent: "w")
         fileItem.submenu = fileMenu

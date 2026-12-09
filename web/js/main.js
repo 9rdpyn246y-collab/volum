@@ -694,6 +694,10 @@ function buildMenu() {
     item('Enregistrer en .volum…', () => download(safe(editor.project.name) + '.volum', exportProject(editor.project), 'application/json'), 'Maj Ctrl/⌘ S'),
     item('Ouvrir un .volum…', () => $('#file-input').click(), 'Ctrl/⌘ O'),
     item('Exporter le plan en image (PNG)', exportPNG),
+    item('Exporter le plan en DXF (AutoCAD…)', exportDXF),
+    item('Exporter la 3D (OBJ, GLB, USDZ, STL)…', export3D),
+    item('Importer un DXF comme fond de plan…', importDXF),
+    ...(editor.plan?.underlay?.length ? [item('Retirer le fond de plan DXF', () => editor.change((p) => { delete p.underlay; }))] : []),
     h('hr'),
     h('div', { class: 'lbl' }, 'Plan'),
     item('Nouveau plan…', addPlan),
@@ -914,6 +918,62 @@ function exportPNG() {
   const cv = $('#plan');
   const was = editor.sel; editor.sel = null; plan2d.render();
   cv.toBlob((b) => { download(safe(editor.plan.name) + '.png', b, 'image/png'); editor.sel = was; plan2d.draw(); });
+}
+
+// Un DXF (AutoCAD…) posé sous le plan en gris, pour redessiner les murs par-dessus.
+function importDXF() {
+  const inp = h('input', { type: 'file', accept: '.dxf' });
+  inp.onchange = async () => {
+    const f = inp.files[0]; if (!f) return;
+    const { parseDXF } = await import('./dxf.js');
+    const bytes = new Uint8Array(await f.arrayBuffer());
+    const r = parseDXF(new TextDecoder('windows-1252').decode(bytes), editor.plan);
+    if (!r.segs.length) { await dialog('Fond de plan', 'Je n\'ai trouvé aucun trait dans ce DXF (les blocs et les textes ne sont pas lus).', [], 'OK'); return; }
+    editor.change((p) => { p.underlay = r.segs; });
+    plan2d.fit?.();
+    await dialog('Fond de plan importé', `${r.segs.length} traits, en ${r.unit}. Ils sont en gris sous le plan : trace tes murs par-dessus. Menu ⋯ → « Retirer le fond de plan DXF » pour l'enlever.`, [], 'OK');
+  };
+  inp.click();
+}
+
+async function exportDXF() {
+  const { planToDXF, toCP1252 } = await import('./dxf.js');
+  download(safe(editor.plan.name) + '.dxf', toCP1252(planToDXF(editor.plan)), 'application/dxf');
+}
+
+// La 3D du plan dans un fichier : OBJ (tous les logiciels), GLB (Blender, Twinmotion, web), USDZ (Apple, Réalité augmentée), STL (impression 3D).
+// Unité : le mètre.
+async function export3D() {
+  const r = await dialog('Exporter la 3D', 'La maquette 3D du plan (murs, sols, portes, fenêtres, meubles), en mètres.', [
+    { id: 'fmt', label: 'Format', type: 'select', value: 'glb', options: [
+      ['glb', 'GLB (Blender, SketchUp, Twinmotion, web)'], ['obj', 'OBJ (tous les logiciels 3D)'],
+      ['usdz', 'USDZ (iPhone, iPad, Mac : réalité augmentée)'], ['stl', 'STL (impression 3D)']] },
+  ], 'Exporter');
+  if (!r) return;
+  if (view === 'plan') setView('3d');
+  await ensure3D();
+  if (!scene3d) return;
+  scene3d.build(editor.plan, editor.project);
+  const root = scene3d.root, name = safe(editor.plan.name);
+  root.updateMatrixWorld(true);
+  try {
+    if (r.fmt === 'obj') {
+      const { OBJExporter } = await import('../vendor/OBJExporter.js');
+      download(name + '.obj', new OBJExporter().parse(root), 'text/plain');
+    } else if (r.fmt === 'stl') {
+      const { STLExporter } = await import('../vendor/STLExporter.js');
+      download(name + '.stl', new STLExporter().parse(root, { binary: true }), 'model/stl');
+    } else if (r.fmt === 'usdz') {
+      const { USDZExporter } = await import('../vendor/USDZExporter.js');
+      download(name + '.usdz', await new USDZExporter().parseAsync(root), 'model/vnd.usdz+zip');
+    } else {
+      const { GLTFExporter } = await import('../vendor/GLTFExporter.js');
+      download(name + '.glb', await new GLTFExporter().parseAsync(root, { binary: true }), 'model/gltf-binary');
+    }
+  } catch (e) {
+    console.error(e);
+    await dialog('Export impossible', 'La 3D n\'a pas pu être exportée dans ce format : ' + (e.message || e), [], 'OK');
+  }
 }
 
 function showShortcuts() {

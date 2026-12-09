@@ -72,6 +72,7 @@ export function normalizePlan(p) {
     circuits: (p.circuits || []).filter((c) => c && c.id).map((c) => ({ id: c.id, name: c.name || 'Circuit', kind: c.kind || 'prises', amps: +c.amps || 16, color: c.color || '#E0A100' })),
     ...(p.level != null ? { level: +p.level } : {}), ...(p.roof ? { roof: p.roof } : {}), ...(p.roofPitch ? { roofPitch: +p.roofPitch } : {}),
     ...(p.versionName ? { versionName: p.versionName } : {}),
+    ...(Array.isArray(p.underlay) && p.underlay.length ? { underlay: p.underlay.filter((q) => Array.isArray(q) && q.length === 4).map((q) => q.map(Number)) } : {}),
     versions: (p.versions || []).map((v) => {
       const n = normalizePlan({ ...v, type, name: 'v', versions: [] });
       return { id: v.id || uid(), name: v.name || 'Version', date: +v.date || 0, walls: n.walls, items: n.items, furniture: n.furniture, floor: n.floor, wallColor: n.wallColor, rooms: n.rooms };

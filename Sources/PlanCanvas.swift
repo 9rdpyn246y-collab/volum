@@ -128,7 +128,12 @@ final class PlanCanvas: NSView {
 
     /// Recentre le plan dans la fenêtre.
     func fit(margin: CGFloat = 80) {
-        guard let plan = shownPlan, let b = plan.bounds, bounds.width > 50 else {
+        var ub: (min: Pt, max: Pt)?
+        if let u = shownPlan?.underlay, !u.isEmpty {
+            let xs = u.flatMap { [$0[0], $0[2]] }, ys = u.flatMap { [$0[1], $0[3]] }
+            ub = (Pt(x: xs.min()!, y: ys.min()!), Pt(x: xs.max()!, y: ys.max()!))
+        }
+        guard let plan = shownPlan, let b = plan.bounds ?? ub, bounds.width > 50 else {
             scale = 1.5; offset = CGPoint(x: 80, y: 80); needsDisplay = true; return
         }
         let w = max(b.max.x - b.min.x, 100), h = max(b.max.y - b.min.y, 100)
@@ -287,6 +292,7 @@ final class PlanCanvas: NSView {
             path.close()
             if pr?.floorColor ?? true { floorColor.withAlphaComponent(0.16).setFill(); path.fill() }
         }
+        if pr == nil, let u = plan.underlay, !u.isEmpty { drawUnderlay(u) }
         if pr == nil, let id = compareVersion, let other = plan.planFor(version: id) { drawGhost(other, current: plan) }
         if pr == nil, let below = Building.below(plan, in: Editor.shared.project) { drawLevelBelow(below) }
         if pr?.furniture ?? true { for f in plan.furniture { drawFurniture(f) } }
@@ -429,6 +435,13 @@ final class PlanCanvas: NSView {
 
     /// L'autre version du plan, en pointillés rouges : ce qui a été enlevé ou déplacé saute aux yeux.
     /// L'étage du dessous, en gris clair, pour caler les murs et l'escalier.
+    /// Fond de plan DXF importé : traits gris fins, à décalquer.
+    private func drawUnderlay(_ segs: [[Double]]) {
+        let path = NSBezierPath()
+        for q in segs where q.count == 4 { path.move(to: toView(Pt(x: q[0], y: q[1]))); path.line(to: toView(Pt(x: q[2], y: q[3]))) }
+        Palette.dim.withAlphaComponent(0.55).setStroke(); path.lineWidth = 1; path.stroke()
+    }
+
     private func drawLevelBelow(_ below: Plan) {
         for w in below.walls {
             let n = w.normal * (w.thickness / 2)
