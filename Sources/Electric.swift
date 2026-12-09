@@ -104,7 +104,12 @@ enum Electric {
             let mx = maxPoints(c)
             if n > mx { out.append("\(c.name) : \(n) points, \(mx) au plus en \(c.amps) A.") }
         }
-        let loose = elec.filter { $0.kind != .lightSwitch && ($0.circuit == nil || !p.circuits.contains { c in c.id == $0.circuit }) }.count
+        let ids = Set(p.circuits.map(\.id))
+        let loose = elec.filter { (i: Item) -> Bool in
+            guard i.kind != .lightSwitch else { return false }
+            guard let c = i.circuit else { return true }
+            return !ids.contains(c)
+        }.count
         if loose > 0 { out.append("\(loose) élément\(loose > 1 ? "s" : "") sans circuit.") }
         let lampIDs = Set(p.items.filter { $0.kind == .lamp }.map(\.id))
         let controlled = Set(p.items.filter { $0.kind == .lightSwitch }.flatMap { $0.controls ?? [] })
