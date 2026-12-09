@@ -85,12 +85,21 @@ enum Elevation {
                     out.append(Shape(kind: i.kind == .door ? "door" : "window", d: depth - 0.01, pts: rect(min(a, c), max(a, c), e, e + i.height)))
                 }
             }
+            // poteaux et poutres (v1.23) : coupés en noir s'ils traversent la coupe
+            for f in p.furniture where Structure.isStructure(f) {
+                let cs = f.corners, us = cs.map(U), ys = cs.map(\.y)
+                let e0 = z0 + Structure.base(of: f, in: p), e1 = e0 + f.height
+                if view == "coupe" && ys.min()! <= cy && ys.max()! >= cy { out.append(Shape(kind: "cut", d: -1, pts: rect(us.min()!, us.max()!, e0, e1))); continue }
+                if view == "coupe" && cs.contains(where: { D($0) < 0 }) { continue }
+                let depth = cs.map(D).reduce(0, +) / 4
+                out.append(Shape(kind: "wall", d: depth, pts: rect(us.min()!, us.max()!, e0, e1)))
+            }
             // planchers entre les étages
             if !p.walls.isEmpty, all.count > 1, view == "coupe" || z0 > minZ {
                 let cs = p.walls.flatMap { w -> [Pt] in let n = w.normal * (w.thickness / 2); return [w.a + n, w.a - n, w.b + n, w.b - n] }
                 let us = cs.map(U)
                 let front = cs.map(D).min() ?? 0
-                out.append(Shape(kind: view == "coupe" ? "slab" : "wall", d: view == "coupe" ? -0.5 : front - 0.02, pts: rect(us.min()!, us.max()!, z0 - Building.slab, z0)))
+                out.append(Shape(kind: view == "coupe" ? "slab" : "wall", d: view == "coupe" ? -0.5 : front - 0.02, pts: rect(us.min()!, us.max()!, z0 - Structure.slab(of: p), z0)))
             }
             // toit
             if let kind = p.roof, let b = p.bounds {

@@ -84,11 +84,12 @@ final class PlanCanvas: NSView {
         var electric = false
         var hatch = false
         var chain = false
+        var couches = true
     }
 
     /// Calques du plan (réglages gardés) : meubles, électricité, fond DXF, murs hachurés, cotes en chaîne.
     enum Layer: String, CaseIterable {
-        case furniture = "meubles", items = "electricite", underlay = "fond", hatch = "hachures", chain = "chaine"
+        case furniture = "meubles", items = "electricite", underlay = "fond", hatch = "hachures", chain = "chaine", couches = "couches"
         var label: String {
             switch self {
             case .furniture: return "Meubles"
@@ -96,6 +97,7 @@ final class PlanCanvas: NSView {
             case .underlay: return "Fond de plan DXF"
             case .hatch: return "Murs hachurés"
             case .chain: return "Cotes des portes et fenêtres (en chaîne)"
+            case .couches: return "Couches des murs"
             }
         }
         var isOn: Bool {
@@ -325,9 +327,12 @@ final class PlanCanvas: NSView {
         if pr == nil, Layer.underlay.isOn, let u = plan.underlay, !u.isEmpty { drawUnderlay(u) }
         if pr == nil, let id = compareVersion, let other = plan.planFor(version: id) { drawGhost(other, current: plan) }
         if pr == nil, let below = Building.below(plan, in: Editor.shared.project) { drawLevelBelow(below) }
-        if pr?.furniture ?? Layer.furniture.isOn { for f in plan.furniture { drawFurniture(f) } }
+        // poteaux et poutres : structure, toujours dessinés (même sans le calque Meubles)
+        let showFurn = pr?.furniture ?? Layer.furniture.isOn
+        for f in plan.furniture where showFurn || Structure.isStructure(f) { drawFurniture(f) }
         let hatch = pr?.hatch ?? Layer.hatch.isOn, chain = pr?.chain ?? Layer.chain.isOn
-        for w in plan.walls { drawWall(w, plan: plan, hatch: hatch) }
+        let couches = pr?.couches ?? Layer.couches.isOn
+        for w in plan.walls { drawWall(w, plan: plan, hatch: hatch, couches: couches) }
         if pr?.openings ?? true { for w in plan.walls { drawOpenings(on: w, plan: plan) } }
         for w in plan.walls where (pr?.dims ?? showDims) && w.hideDim != true {
             if let r = drawDimension(a: w.a, b: w.b, side: 1, gap: w.thickness / 2, color: Palette.text) { dimLabels.append((r, w.id)) }
@@ -631,6 +636,21 @@ final class PlanCanvas: NSView {
         }
         let w = f.width / 2, d = f.depth / 2
         let body = poly(f.corners)
+        if f.shape == .column || f.shape == .beam {
+            if f.shape == .column {
+                // poteau : plein, comme un mur coupé
+                (selected ? Palette.accent : Palette.ink.withAlphaComponent(0.88)).setFill(); body.fill()
+                (selected ? Palette.accentLight : Palette.ink).setStroke()
+            } else {
+                // poutre : au-dessus du plan de coupe → contour en tirets
+                col.withAlphaComponent(0.12).setFill(); body.fill()
+                (selected ? Palette.accent : Palette.ink).setStroke()
+                body.setLineDash([7, 4], count: 2, phase: 0)
+            }
+            body.lineWidth = selected ? 2 : 1.2
+            body.stroke()
+            return
+        }
         (f.shape == .rug ? col.withAlphaComponent(0.35) : col.withAlphaComponent(0.55)).setFill()
         body.fill()
         let line = selected ? Palette.accent : Palette.ink.withAlphaComponent(0.7)
@@ -711,9 +731,31 @@ final class PlanCanvas: NSView {
         return path
     }
 
-    private func drawWall(_ w: Wall, plan: Plan, preview: Bool = false, hatch: Bool = false) {
+    private func drawWall(_ w: Wall, plan: Plan, preview: Bool = false, hatch: Bool = false, couches: Bool = false) {
         let selected = sel == .wall(w.id)
         let path = wallPolygon(w, from: 0, to: w.length, extend: true)
+        if couches, let layers = w.layers, !layers.isEmpty, !preview, !selected {
+            // mur en couches (v1.23) : une bande de couleur par matière, de l'extérieur vers l'intérieur
+            Palette.sheet.setFill(); path.fill()
+            NSGraphicsContext.saveGraphicsState()
+            path.addClip()
+            let d = w.dir, n = w.normal, ext = w.thickness * 2
+            let tot = Structure.total(layers), k = tot > 0 ? w.thickness / tot : 1
+            let a = w.a - d * ext, b = w.b + d * ext
+            var o = w.thickness / 2
+            for l in layers {
+                let o2 = o - l.thickness * k
+                let band = NSBezierPath()
+                band.move(to: toView(a + n * o)); band.line(to: toView(b + n * o))
+                band.line(to: toView(b + n * o2)); band.line(to: toView(a + n * o2)); band.close()
+                Structure.color(l).setFill(); band.fill()
+                Palette.ink.withAlphaComponent(0.45).setStroke(); band.lineWidth = 0.6; band.stroke()
+                o = o2
+            }
+            NSGraphicsContext.restoreGraphicsState()
+            Palette.ink.setStroke(); path.lineWidth = 1.2; path.stroke()
+            return
+        }
         if hatch && !preview && !selected {
             // murs hachurés (convention des plans de pro) : fond blanc, traits à 45°, contour
             Palette.sheet.setFill(); path.fill()

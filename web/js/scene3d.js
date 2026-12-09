@@ -5,6 +5,7 @@ import { OrbitControls } from '../vendor/OrbitControls.js';
 import { wallLength, wallDir, wallNormal, wallPoint, bounds, findRooms, ITEM_KINDS } from './model.js';
 import * as Cat from './catalog.js';
 import * as Bld from './building.js';
+import { slabOf, baseOf } from './structure.js';
 
 const m = (cm) => cm / 100;
 const WALK_EYE = 160, WALK_RADIUS = 22;
@@ -193,6 +194,14 @@ export class Scene3D {
         this.root = g;
         this.buildOne(other, true);
         g.position.y = (Bld.elevation(other, project) - base) / 100;
+        // plancher sous ce niveau (épaisseur réglable, v1.23)
+        const bb = bounds(other);
+        if (bb && other.level !== 0) {
+          const t = slabOf(other) / 100, sw = (bb.max.x - bb.min.x) / 100, sd = (bb.max.y - bb.min.y) / 100;
+          const slab = new THREE.Mesh(new THREE.BoxGeometry(sw, t, sd), mat('#D1D1D1', { rough: 0.9 }));
+          slab.position.set((bb.min.x / 100) + sw / 2, -t / 2 - 0.012, (bb.min.y / 100) + sd / 2); slab.receiveShadow = true;
+          g.add(slab);
+        }
         const lights = []; g.traverse((o) => { if (o.isLight) lights.push(o); }); lights.forEach((l) => l.parent.remove(l));
         g.traverse((o) => { o.userData.pick = undefined; });
         if (other.level > plan.level) g.traverse((o) => { if (o.material) { o.material = o.material.clone(); o.material.transparent = true; o.material.opacity = 0.22; o.castShadow = false; } });
@@ -363,7 +372,7 @@ export class Scene3D {
     }
 
     // ---- meubles ----
-    for (const f of plan.furniture) { tag = null; const fg = furnitureMesh(f, box); fg.userData.pick = { furn: f.id }; R.add(fg); }
+    for (const f of plan.furniture) { tag = null; const fg = furnitureMesh(f, box, plan); fg.userData.pick = { furn: f.id }; R.add(fg); }
     tag = null;
 
     // ---- soleil et ombres sur toute la scène ----
@@ -537,7 +546,7 @@ export class Scene3D {
 }
 
 /** Un meuble en volumes simples, à ses vraies dimensions. */
-function furnitureMesh(f, box) {
+function furnitureMesh(f, box, plan) {
   const G = new THREE.Group();
   const W = m(f.width), D = m(f.depth), H = m(f.height);
   const main = mat(Cat.color(f.color), { rough: 0.7 });
@@ -590,6 +599,8 @@ function furnitureMesh(f, box) {
       break;
     }
     case 'rug': b(W, 0.01, D, fabric, 0, 0.005, 0); break;
+    case 'column': b(W, H, D, main, 0, H / 2, 0); break;
+    case 'beam': b(W, H, D, main, 0, H / 2, 0); break;
     case 'stairs': {
       const n = Math.max(2, Math.round(f.height / 18)), rise = H / n, run = D / n;
       for (let k = 0; k < n; k++) b(W, rise, run + 0.005, main, 0, rise * k + rise / 2, D / 2 - run * (k + 0.5));
@@ -630,7 +641,7 @@ function furnitureMesh(f, box) {
     }
     default: b(W, H, D, main, 0, H / 2, 0);
   }
-  G.position.set(m(f.pos.x), 0, m(f.pos.y));
+  G.position.set(m(f.pos.x), m(baseOf(f, plan)), m(f.pos.y));
   G.rotation.y = -(f.rotation || 0) * Math.PI / 180;
   return G;
 }

@@ -6,7 +6,7 @@ import { USAGES, usageOf } from './norms.js';
 
 // calques : nom, couleur AutoCAD (1 rouge, 2 jaune, 3 vert, 4 cyan, 5 bleu, 6 magenta, 7 noir/blanc, 8 gris)
 export const LAYERS = [
-  ['MURS', 7], ['PORTES', 1], ['FENETRES', 4], ['MOBILIER', 8], ['ELECTRICITE', 6], ['COTES', 5], ['PIECES', 3],
+  ['MURS', 7], ['PORTES', 1], ['FENETRES', 4], ['MOBILIER', 8], ['ELECTRICITE', 6], ['COTES', 5], ['PIECES', 3], ['STRUCTURE', 2],
 ];
 
 function fmt(n) { const v = Math.round(n * 1000) / 1000; return (Object.is(v, -0) ? 0 : v).toString(); }
@@ -133,9 +133,10 @@ export function planToDXF(plan) {
 
   // meubles
   for (const f of plan.furniture) {
-    w.poly('MOBILIER', furnCorners(f));
+    const lay = f.shape === 'column' || f.shape === 'beam' ? 'STRUCTURE' : 'MOBILIER';
+    w.poly(lay, furnCorners(f));
     const ang = -(f.rotation || 0);
-    w.text('MOBILIER', f.pos, Math.max(6, Math.min(12, Math.min(f.width, f.depth) / 6)), f.name || '', ((ang % 180) + 270) % 180 - 90);
+    w.text(lay, f.pos, Math.max(6, Math.min(12, Math.min(f.width, f.depth) / 6)), f.name || '', ((ang % 180) + 270) % 180 - 90);
   }
 
   // pièces : nom + surface

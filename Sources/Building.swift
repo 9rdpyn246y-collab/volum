@@ -19,11 +19,17 @@ enum Building {
     static func elevation(of plan: Plan, in project: Project) -> Double {
         guard let l = plan.level else { return 0 }
         let all = levels(project)
+        // chaque niveau a son plancher (Plan.slab, 20 cm par défaut) : celui du dessous d'un étage, ou celui du rez-de-chaussée pour un sous-sol
         var z = 0.0
-        if l >= 0 {
-            for p in all where (p.level ?? 0) >= 0 && (p.level ?? 0) < l { z += p.wallHeight + slab }
-        } else {
-            for p in all where (p.level ?? 0) < 0 && (p.level ?? 0) >= l { z -= p.wallHeight + slab }
+        for p in all {
+            let pl = p.level ?? 0
+            if l >= 0 {
+                if pl >= 0 && pl < l { z += p.wallHeight }
+                if pl > 0 && pl <= l { z += Structure.slab(of: p) }
+            } else {
+                if pl < 0 && pl >= l { z -= p.wallHeight }
+                if pl <= 0 && pl > l { z -= Structure.slab(of: p) }
+            }
         }
         return z
     }
@@ -69,10 +75,11 @@ enum Building {
             // plancher entre les niveaux
             if let b = other.bounds, (other.level ?? 0) != 0 {
                 let w = b.max.x - b.min.x, d = b.max.y - b.min.y
-                let g = SCNBox(width: CGFloat(w / 100), height: CGFloat(slab / 100), length: CGFloat(d / 100), chamferRadius: 0)
+                let t = Structure.slab(of: other)
+                let g = SCNBox(width: CGFloat(w / 100), height: CGFloat(t / 100), length: CGFloat(d / 100), chamferRadius: 0)
                 g.firstMaterial = Scene3D.material(NSColor(white: 0.82, alpha: 1), roughness: 0.9)
                 let s = SCNNode(geometry: g)
-                s.position = SCNVector3(CGFloat((b.min.x + w / 2) / 100), CGFloat(-slab / 200 - 0.012), CGFloat((b.min.y + d / 2) / 100))
+                s.position = SCNVector3(CGFloat((b.min.x + w / 2) / 100), CGFloat(-t / 200 - 0.012), CGFloat((b.min.y + d / 2) / 100))
                 holder.addChildNode(s)
             }
             root.addChildNode(holder)

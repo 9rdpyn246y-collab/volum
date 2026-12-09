@@ -59,6 +59,9 @@ struct Wall: Codable, Equatable {
     var color: String?
     /// Cote de ce mur masquée sur le plan.
     var hideDim: Bool?
+    /// Mur en couches (v1.23) : de l'extérieur (côté normale) vers l'intérieur, et la composition choisie.
+    var layers: [WallLayer]?
+    var composition: String?
     var length: Double { a.dist(b) }
     var dir: Pt { let l = max(length, 0.0001); return (b - a) * (1 / l) }
     /// Normale (perpendiculaire) du mur, côté « gauche » quand on va de a vers b.
@@ -182,6 +185,8 @@ struct Plan: Codable, Equatable {
     var roofPitch: Double?
     /// Fond de plan DXF importé (traits gris à décalquer) : [x1, y1, x2, y2] en cm.
     var underlay: [[Double]]?
+    /// Épaisseur du plancher sous ce niveau (cm, v1.23). nil = 20 cm.
+    var slab: Double?
 
     init(name: String, type: PlanType) {
         self.name = name
@@ -189,7 +194,7 @@ struct Plan: Codable, Equatable {
         self.floor = type == .exterieur ? "pelouse" : "parquet-clair"
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor, photos, rooms, versionName, versions, circuits, level, roof, roofPitch, underlay }
+    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor, photos, rooms, versionName, versions, circuits, level, roof, roofPitch, underlay, slab }
 
     // Les anciens fichiers (v1.0) n'ont pas les nouveaux champs : on met des valeurs par défaut.
     init(from decoder: Decoder) throws {
@@ -211,6 +216,7 @@ struct Plan: Codable, Equatable {
         roof = try c.decodeIfPresent(String.self, forKey: .roof)
         roofPitch = try c.decodeIfPresent(Double.self, forKey: .roofPitch)
         underlay = try c.decodeIfPresent([[Double]].self, forKey: .underlay)
+        slab = try c.decodeIfPresent(Double.self, forKey: .slab)
     }
 
     // MARK: versions (avant / après travaux…)

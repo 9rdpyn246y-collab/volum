@@ -1,5 +1,14 @@
 # Journal des versions
 
+## v1.23 — 2026-12-09
+- Nouveau : les murs en couches. Dans le panneau d'un mur, « Composition » (Mac : « Couches ») propose des murs tout faits : brique isolée, parpaing isolé, béton isolé, ossature bois, pierre ancienne, cloison placo 72/48, cloison brique, voile béton. L'épaisseur du mur devient la somme des couches, et le plan montre chaque couche en couleur (enduit, brique, isolant jaune, plaque de plâtre…). « Retourner les couches » met l'extérieur de l'autre côté. Taper une épaisseur à la main revient à un mur simple. Nouveau calque « Couches des murs ».
+- Nouveau : poteaux et poutres (Meubles → Bâtiment) : poteau béton 20 × 20, poteau bois 15 × 15, poutre béton 20 × 30, poutre bois 12 × 22, poutre acier IPN 200. Sur le plan, le poteau est plein (comme un mur coupé) et la poutre en tirets (elle est au-dessus). Une poutre se pose toute seule sous le plafond. Ils restent visibles même quand le calque Meubles est caché.
+- Nouveau : « Hauteur du bas » pour chaque meuble (pour une poutre, une étagère murale, un meuble haut…), en 3D aussi.
+- Nouveau : l'épaisseur du plancher de chaque étage (panneau du plan, « Épaisseur du plancher » ; « Dalle du rez-de-chaussée » au RDC). Les étages au-dessus montent d'autant, en 3D, dans les façades et la coupe. Le site montre aussi les planchers en 3D.
+- Façades et coupe : les poteaux et les poutres apparaissent, et sont coupés en noir quand la coupe passe dedans.
+- IFC : export des poteaux (IfcColumn), des poutres (IfcBeam), des planchers (IfcSlab, un par pièce) et des couches des murs (matériaux et épaisseurs, lus par ArchiCAD et Revit). À l'import : couches des murs, poteaux, poutres et épaisseur des planchers.
+- DXF : poteaux et poutres sur un calque STRUCTURE.
+
 ## v1.22 — 2026-12-09
 - Nouveau : les façades et la coupe, dessinées toutes seules depuis le plan (Mac : Présentation → « Façades et coupe… », ⌥⌘G ; site : menu ⋯ ou touche G, et un bouton dans le panneau de droite).
   - Façades nord, sud, est et ouest : tous les étages, les portes, les fenêtres, les planchers et le toit.

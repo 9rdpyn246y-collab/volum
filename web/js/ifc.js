@@ -5,6 +5,7 @@
 import { uid, P, dist, wallLength, wallDir, wallProject, findRooms, centroid, makePlan, makeItem, furnCorners } from './model.js';
 import { USAGES, usageOf } from './norms.js';
 import { levelName, elevation } from './building.js';
+import { MATERIALS, slabOf, baseOf, isStructure } from './structure.js';
 
 // ---------- identifiants IFC (22 caractères, base 64 propre à l'IFC) ----------
 const B64 = '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz_$';
@@ -69,6 +70,18 @@ export function projectToIFC(project, name = 'Volum') {
     return add(`IFCSHAPEREPRESENTATION(${body},'Body','SweptSolid',(${solid}))`);
   };
 
+  // matières des murs en couches (v1.23) : une IfcMaterial par matière, un jeu de couches par mur
+  const mats = new Map();
+  const matOf = (l) => { const k = l.kind + '|' + l.name; if (!mats.has(k)) mats.set(k, add(`IFCMATERIAL(${str(l.name)},$,${str((MATERIALS[l.kind] || {}).name || l.name)})`)); return mats.get(k); };
+  const wallMaterial = (w, wall) => {
+    if (!w.layers?.length) return;
+    // dans l'IFC, les couches vont du côté -Y vers +Y du mur ; dans Volum la 1re couche est du côté +normale (= +Y)
+    const ls = [...w.layers].reverse().map((l) => add(`IFCMATERIALLAYER(${matOf(l)},${num(m(l.thickness))},$,${str(l.name)},$,$,$)`));
+    const set = add(`IFCMATERIALLAYERSET((${ls.join(',')}),${str(w.composition || 'Mur')},$)`);
+    const usage = add(`IFCMATERIALLAYERSETUSAGE(${set},.AXIS2.,.POSITIVE.,${num(-m(w.thickness) / 2)},$)`);
+    add(`IFCRELASSOCIATESMATERIAL('${ifcGuid()}',$,$,$,(${wall}),${usage})`);
+  };
+
   const plans = project.plans;
   const storeys = [];
   for (const plan of plans) {
@@ -87,6 +100,7 @@ export function projectToIFC(project, name = 'Volum') {
       const shape = add(`IFCPRODUCTDEFINITIONSHAPE($,$,(${axis},${box(m(len) / 2, 0, m(len), m(w.thickness), m(w.height))}))`);
       const wall = add(`IFCWALL('${ifcGuid(w.id)}',$,'Mur',$,$,${wp},${shape},$,.STANDARD.)`);
       inside.push(wall);
+      wallMaterial(w, wall);
       for (const i of plan.items) {
         if (i.wallID !== w.id || (i.kind !== 'door' && i.kind !== 'window')) continue;
         const t0 = Math.max(i.t - i.width / 2, 0), wd = Math.min(i.width, len - t0);
@@ -116,12 +130,14 @@ export function projectToIFC(project, name = 'Volum') {
       inside.push(e);
     }
 
-    // meubles
+    // meubles, poteaux et poutres
     for (const f of plan.furniture) {
       const r = (f.rotation || 0) * Math.PI / 180;
-      const fp = place(stPl, m(f.pos.x), -m(f.pos.y), 0, Math.cos(r), -Math.sin(r));
+      const fp = place(stPl, m(f.pos.x), -m(f.pos.y), m(baseOf(f, plan)), Math.cos(r), -Math.sin(r));
       const shape = add(`IFCPRODUCTDEFINITIONSHAPE($,$,(${box(0, 0, m(f.width), m(f.depth), m(f.height || 50))}))`);
-      inside.push(add(`IFCFURNITURE('${ifcGuid(f.id)}',$,${str(f.name)},$,$,${fp},${shape},$,$)`));
+      if (f.shape === 'column') inside.push(add(`IFCCOLUMN('${ifcGuid(f.id)}',$,${str(f.name)},$,$,${fp},${shape},$,.COLUMN.)`));
+      else if (f.shape === 'beam') inside.push(add(`IFCBEAM('${ifcGuid(f.id)}',$,${str(f.name)},$,$,${fp},${shape},$,.BEAM.)`));
+      else inside.push(add(`IFCFURNITURE('${ifcGuid(f.id)}',$,${str(f.name)},$,$,${fp},${shape},$,$)`));
     }
 
     // pièces
@@ -135,6 +151,11 @@ export function projectToIFC(project, name = 'Volum') {
       const prof = add(`IFCARBITRARYCLOSEDPROFILEDEF(.AREA.,$,${poly})`);
       const solid = add(`IFCEXTRUDEDAREASOLID(${prof},${ax3(pt3(0, 0, 0))},${dir3(0, 0, 1)},${num(m(hgt))})`);
       const shape = add(`IFCPRODUCTDEFINITIONSHAPE($,$,(${add(`IFCSHAPEREPRESENTATION(${body},'Body','SweptSolid',(${solid}))`)}))`);
+      // plancher sous la pièce (dalle), épaisseur du niveau
+      const t = m(slabOf(plan));
+      const slabSolid = add(`IFCEXTRUDEDAREASOLID(${prof},${ax3(pt3(0, 0, -t))},${dir3(0, 0, 1)},${num(t)})`);
+      const slabShape = add(`IFCPRODUCTDEFINITIONSHAPE($,$,(${add(`IFCSHAPEREPRESENTATION(${body},'Body','SweptSolid',(${slabSolid}))`)}))`);
+      inside.push(add(`IFCSLAB('${ifcGuid()}',$,${str(plan.level === 0 || plan.level == null ? 'Dalle' : 'Plancher')},$,$,${place(stPl, 0, 0, 0)},${slabShape},$,.FLOOR.)`));
       spaces.push(add(`IFCSPACE('${ifcGuid()}',$,${str(USAGES[u].short)},$,$,${sp},${shape},${str(USAGES[u].label + ' — ' + (r.area / 10000).toFixed(2).replace('.', ',') + ' m²')},.ELEMENT.,.INTERNAL.,$)`));
     }
     if (inside.length) add(`IFCRELCONTAINEDINSPATIALSTRUCTURE('${ifcGuid()}',$,$,$,(${inside.join(',')}),${st})`);
@@ -240,13 +261,16 @@ export function importIFC(text, type = 'maison') {
   const storeyOf = (id) => storeys.find((s) => s.els && s.els.has(id)) || storeys[0];
 
   // épaisseur par les couches de matériaux
-  const layerThick = new Map();
+  const layerThick = new Map(), layerList = new Map();
   for (const [, e] of of('IFCRELASSOCIATESMATERIAL')) {
     let mat = get(e.args[5]);
     if (mat?.type === 'IFCMATERIALLAYERSETUSAGE') mat = get(mat.args[0]);
     if (mat?.type === 'IFCMATERIALLAYERSET') {
-      const t = (mat.args[0] || []).reduce((s, r) => s + (get(r)?.args[1] || 0), 0);
-      for (const r of e.args[4] || []) if (r?.ref) layerThick.set(r.ref, t);
+      const ls = (mat.args[0] || []).map(get).filter(Boolean);
+      const t = ls.reduce((s, l) => s + (l.args[1] || 0), 0);
+      const list = ls.map((l) => ({ name: l.args[3]?.s || get(l.args[0])?.args[0]?.s || 'Couche', thickness: Math.round(cm(l.args[1] || 0) * 100) / 100 })).filter((l) => l.thickness > 0)
+        .map((l) => ({ kind: guessKind(l.name), ...l })).reverse();
+      for (const r of e.args[4] || []) if (r?.ref) { layerThick.set(r.ref, t); if (list.length > 1) layerList.set(r.ref, list); }
     }
   }
   // points d'une courbe : IfcPolyline ou IfcIndexedPolyCurve (IFC4)
@@ -309,6 +333,7 @@ export function importIFC(text, type = 'maison') {
     if (!a || !b) continue;
     const w = { id: uid(), a: P(cm(a[0]), -cm(a[1])), b: P(cm(b[0]), -cm(b[1])), thickness: Math.max(cm(thick || 0.2), 1), height: Math.max(cm(height || 2.5), 10) };
     if (dist(w.a, w.b) < 1) continue;
+    if (layerList.has(id)) w.layers = layerList.get(id);
     planOf(id).walls.push(w); counts.walls++;
   }
 
@@ -331,5 +356,44 @@ export function importIFC(text, type = 'maison') {
     if (door) it.elevation = 0;
     plan.items.push(it); door ? counts.doors++ : counts.windows++;
   }
+  // poteaux et poutres : boîte englobante de leur volume (profil rectangle extrudé)
+  counts.columns = 0; counts.beams = 0;
+  for (const [id, e] of of('IFCCOLUMN', 'IFCBEAM', 'IFCCOLUMNSTANDARDCASE', 'IFCBEAMSTANDARDCASE')) {
+    const T = placement(e.args[5]);
+    let pts = [];
+    for (const rep of reps(e)) for (const it of items(rep)) {
+      if (it.type !== 'IFCEXTRUDEDAREASOLID') continue;
+      const prof = get(it.args[0]); if (prof?.type !== 'IFCRECTANGLEPROFILEDEF') continue;
+      const S = compose(T, axis3(it.args[1])), P2 = axis3(prof.args[2]), dir = vec(it.args[2]) || [0, 0, 1], hgt = it.args[3] || 0;
+      for (const sx of [-1, 1]) for (const sy of [-1, 1]) for (const k of [0, 1]) {
+        const q = apply(P2, [sx * prof.args[3] / 2, sy * prof.args[4] / 2, 0]);
+        pts.push(apply(S, [q[0] + dir[0] * hgt * k, q[1] + dir[1] * hgt * k, (dir[2] ?? 0) * hgt * k]));
+      }
+    }
+    if (!pts.length) continue;
+    const xs = pts.map((q) => cm(q[0])), ys = pts.map((q) => -cm(q[1])), zs = pts.map((q) => cm(q[2]));
+    const plan = planOf(id), st = storeys[plans.indexOf(plan)];
+    const beam = e.type.startsWith('IFCBEAM');
+    const f = { id: uid(), model: beam ? 'poutre-beton' : 'poteau-beton', name: e.args[2]?.s || (beam ? 'Poutre' : 'Poteau'), shape: beam ? 'beam' : 'column', color: 'gris', rotation: 0,
+      pos: P((Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2),
+      width: Math.max(Math.max(...xs) - Math.min(...xs), 1), depth: Math.max(Math.max(...ys) - Math.min(...ys), 1), height: Math.max(Math.max(...zs) - Math.min(...zs), 1),
+      elevation: Math.max(0, Math.round(Math.min(...zs) - st.z)) };
+    plan.furniture.push(f); beam ? counts.beams++ : counts.columns++;
+  }
+  // épaisseur des planchers
+  for (const [id, e] of of('IFCSLAB')) {
+    const plan = planOf(id); if (plan.slab != null) continue;
+    for (const rep of reps(e)) for (const it of items(rep)) if (it.type === 'IFCEXTRUDEDAREASOLID') { const t = cm(it.args[3] || 0); if (t >= 5 && t <= 80) plan.slab = Math.round(t * 10) / 10; }
+  }
   return { plans: plans.filter((p) => p.walls.length), counts };
+}
+
+/** Devine la matière d'une couche importée d'après son nom. */
+function guessKind(name) {
+  const n = name.toLowerCase();
+  const tests = [['isolant', /isol|laine|polystyr|pse|pir|ouate|insul|mineral wool/], ['placo', /pl[aâ]tre|placo|gypse|gypsum|ba13|plaster/], ['brique', /brique|brick/],
+    ['parpaing', /parpaing|bloc|block|agglo/], ['beton', /b[eé]ton|concrete/], ['bardage', /bardage|cladding|siding/], ['bois', /bois|wood|timber|ossature/],
+    ['air', /air/], ['enduit', /enduit|render|cr[eé]pi|mortier/], ['pierre', /pierre|stone/]];
+  for (const [k, re] of tests) if (re.test(n)) return k;
+  return 'beton';
 }

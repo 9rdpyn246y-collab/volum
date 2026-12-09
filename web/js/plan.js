@@ -10,6 +10,7 @@ import { checkNorms, usageOf, USAGES, isSpot, itemPoint } from './norms.js';
 import * as Elec from './electric.js';
 import * as Bld from './building.js';
 import { planForVersion } from './model.js';
+import { isStructure, layerColor, layerTotal } from './structure.js';
 
 export const PAL = {
   accent: '#3B82F5', accentLight: '#94C4FC', electric: '#D98C05', sheet: '#FFFFFF',
@@ -502,8 +503,10 @@ export class PlanCanvas {
     }
     const ghost = !pr && editor.compareVersion ? planForVersion(plan, editor.compareVersion) : null;
     if (ghost) this.drawGhost(ghost, plan);
-    if (pr ? pr.furniture : L.furniture !== false) for (const f of [...plan.furniture].sort((a, b) => (b.shape === 'rug') - (a.shape === 'rug'))) this.drawFurniture(f);
-    for (const w of plan.walls) this.drawWall(w, false, L.hatch);
+    const showFurn = pr ? pr.furniture : L.furniture !== false;
+    // poteaux et poutres : structure, toujours dessinés (même sans le calque Meubles)
+    for (const f of [...plan.furniture].sort((a, b) => (b.shape === 'rug') - (a.shape === 'rug'))) if (showFurn || isStructure(f)) this.drawFurniture(f);
+    for (const w of plan.walls) this.drawWall(w, false, L.hatch, L.couches !== false);
     if (!pr || pr.openings) for (const w of plan.walls) this.drawOpenings(w, plan);
     const showItem = (i) => (pr ? (i.kind === 'outlet' ? pr.outlets : i.kind === 'lightSwitch' ? pr.switches : i.kind === 'lamp' ? pr.lamps : true) : L.items !== false || editor.showElectric);
     for (const i of plan.items) if (showItem(i)) this.drawItem(i, plan);
@@ -646,9 +649,27 @@ export class PlanCanvas {
   }
   path(pts) { const g = this.g; g.beginPath(); pts.forEach((v, k) => (k ? g.lineTo(v.x, v.y) : g.moveTo(v.x, v.y))); g.closePath(); }
 
-  drawWall(w, preview = false, hatch = false) {
+  drawWall(w, preview = false, hatch = false, couches = false) {
     const g = this.g, sel = editor.sel?.id === w.id;
     this.path(this.wallPoly(w, 0, wallLength(w), true));
+    if (couches && w.layers?.length && !preview && !sel) {
+      // mur en couches (v1.23) : une bande de couleur par matière, de l'extérieur vers l'intérieur
+      const pts = this.wallPoly(w, 0, wallLength(w), true);
+      g.fillStyle = '#fff'; g.fill();
+      g.save(); g.clip();
+      const d = wallDir(w), n = wallNormal(w), ext = w.thickness * 2, k = w.thickness / (layerTotal(w.layers) || w.thickness);
+      const a = sub(w.a, mul(d, ext)), b = add(w.b, mul(d, ext));
+      let o = w.thickness / 2;
+      for (const l of w.layers) {
+        const o2 = o - l.thickness * k;
+        this.path([add(a, mul(n, o)), add(b, mul(n, o)), add(b, mul(n, o2)), add(a, mul(n, o2))].map((p) => this.toView(p)));
+        g.fillStyle = layerColor(l); g.fill(); g.strokeStyle = rgba(PAL.ink, 0.45); g.lineWidth = 0.6; g.stroke();
+        o = o2;
+      }
+      g.restore();
+      this.path(pts); g.strokeStyle = PAL.ink; g.lineWidth = 1.2; g.stroke();
+      return;
+    }
     if (hatch && !preview && !sel) {
       // murs hachurés (convention des plans de pro) : fond blanc, traits à 45°, contour
       g.fillStyle = '#fff'; g.fill();
@@ -770,6 +791,20 @@ export class PlanCanvas {
     const g = this.g, sel = editor.sel?.id === f.id;
     const pts = furnCorners(f).map((p) => this.toView(p));
     this.path(pts);
+    if (f.shape === 'column') {
+      // poteau : plein, comme un mur coupé
+      g.fillStyle = sel ? PAL.accent : rgba(PAL.ink, 0.88); g.fill();
+      g.strokeStyle = sel ? PAL.accentLight : PAL.ink; g.lineWidth = sel ? 2 : 1; g.stroke();
+      if (sel) { const cs = furnCorners(f); this.drawDimension(cs[0], cs[1], 1, 0, PAL.electric); this.drawDimension(cs[1], cs[2], 1, 0, PAL.electric); }
+      return;
+    }
+    if (f.shape === 'beam') {
+      // poutre : au-dessus du plan de coupe → contour en tirets
+      g.fillStyle = rgba(Cat.color(f.color), 0.12); g.fill();
+      g.setLineDash([7, 4]); g.strokeStyle = sel ? PAL.accent : PAL.ink; g.lineWidth = sel ? 2 : 1.2; g.stroke(); g.setLineDash([]);
+      if (sel) { const cs = furnCorners(f); this.drawDimension(cs[0], cs[1], 1, 0, PAL.electric); this.drawDimension(cs[1], cs[2], 1, 0, PAL.electric); }
+      return;
+    }
     g.fillStyle = rgba(Cat.color(f.color), f.shape === 'rug' ? 0.35 : 0.55); g.fill();
     g.strokeStyle = sel ? PAL.accent : rgba(PAL.ink, 0.7); g.lineWidth = sel ? 2 : 1; g.stroke();
     // petit détail selon la forme (oreiller, dossier…)
