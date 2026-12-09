@@ -1344,6 +1344,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             print("SMOKE connexion locale : port \(VolumBridge.shared.port), \(r.prefix(40))")
             guard r.hasPrefix("Plan") else { print("SMOKE ÉCHEC connexion locale"); exit(22) }
         }
+        step("lancement avec un plan déjà ouvert (plantage 1.17)") {
+            // le panneau de droite est créé avant la fenêtre principale : il ne doit pas la chercher
+            let saved = self.main
+            self.main = nil
+            _ = Inspector()
+            self.main = saved
+        }
         step("étages + toit") {
             guard let t = Building.selfTest() else { print("SMOKE ÉCHEC étages"); exit(30) }
             print("SMOKE étages : " + t)

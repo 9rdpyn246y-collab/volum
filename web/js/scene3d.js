@@ -244,7 +244,7 @@ export class Scene3D {
     const fl = Cat.floor(plan.floor);
     const rooms = findRooms(plan);
     const floorMat = (f, rough) => new THREE.MeshStandardMaterial({ map: floorTexture(f), roughness: rough, metalness: 0, side: THREE.DoubleSide });
-    if (!other) {
+    if (plan.level == null || plan.level === 0) {   // le terrain : seulement au rez-de-chaussée
       const margin = outdoor ? 300 : 120;
       const fw = Math.max(b.max.x - b.min.x, 100) + margin * 2, fd = Math.max(b.max.y - b.min.y, 100) + margin * 2;
       const ground = outdoor || !rooms.length ? Cat.floor(outdoor ? 'pelouse' : plan.floor) : null;

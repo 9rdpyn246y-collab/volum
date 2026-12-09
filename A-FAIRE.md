@@ -10,7 +10,6 @@ Chaque version arrive par la mise à jour automatique.
 
 ## En cours
 Ordre validé par Marc le 2026-12-09 : de v1.17 à v1.28, une MAJ par étape (Mac + site), puis les clés API ChatGPT / Gemini.
-- [ ] v1.18 — Plusieurs étages, escaliers, toit.
 
 ## Pour les pros (archi, maîtres d'œuvre) — ajouté le 2026-12-09
 Ce qui manque face à AutoCAD, SketchUp, ArchiCAD et Twinmotion, dans l'ordre conseillé (le plus utile d'abord) :
@@ -32,6 +31,7 @@ Atouts de Volum à garder en avant : scan iPhone avec vraies couleurs, IA qui mo
 - Liste de courses / devis (choix de Marc, 2026-12-08).
 
 ## Fait
+- [x] v1.18 — Étages (niveaux empilés en 3D, étage du dessous en gris sur le plan), escaliers, toit plat / 2 pans / 4 pans (Mac + site).
 - [x] v1.17 — Plan électrique : circuits (nom, calibre, couleur), interrupteur → lampes, « Proposer les circuits » (NF C 15-100), affichage sur le plan + légende (Mac + site).
 - [x] v1.16 — Sauvegarde manuelle (⌘S) + mode « Auto » tout à gauche de la barre, barre du haut centrée, outils cachés à l'accueil, 3D qui garde les couleurs (lampes plafonnées), heure de la 3D par défaut à chaque passage en 3D (Mac + site).
 - [x] Présentation au premier lancement : générique, dossier des projets (Mac), bibliothèque d'objets, choix de l'IA (Claude, ChatGPT, Gemini) ; « Mes objets » sur le site (v1.15, Mac + web)
