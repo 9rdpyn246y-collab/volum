@@ -13,7 +13,6 @@ Ordre validé par Marc le 2026-12-09 : de v1.17 à v1.28, une MAJ par étape (Ma
 
 ## Pour les pros (archi, maîtres d'œuvre) — ajouté le 2026-12-09
 Ce qui manque face à AutoCAD, SketchUp, ArchiCAD et Twinmotion, dans l'ordre conseillé (le plus utile d'abord) :
-- [ ] v1.24 — Quantités : liste des portes et fenêtres, surfaces de murs (peinture) et de sols, surface habitable et Carrez, métrés.
 - [ ] v1.25 — Rendu réaliste façon Twinmotion : vraies matières, lumière réaliste, images et vidéos HD, panoramas 360°, réalité virtuelle.
 - [ ] v1.26 — Terrain : pentes, implantation sur la parcelle, cadastre.
 - [ ] v1.27 — Dessin précis : saisie de coordonnées, lignes de construction, décalage, arcs, accrochages fins.
@@ -25,6 +24,7 @@ Atouts de Volum à garder en avant : scan iPhone avec vraies couleurs, IA qui mo
 - Liste de courses / devis (choix de Marc, 2026-12-08).
 
 ## Fait
+- [x] v1.24 — Métrés et quantités de tout le projet (pièces, surfaces habitable / Carrez, murs à peindre, portes et fenêtres, murs par composition et par matière, dalles / planchers / poteaux / poutres, électricité, mobilier), export CSV pour Excel / Numbers (Mac + site). Choix faits seuls : pas de page « métrés » dans le PDF pour l'instant (le CSV suffit) ; habitable = pièces de 1,80 m et plus, sans plafonds en pente.
 - [x] v1.23 — Structure : murs en couches (8 compositions toutes faites, couleurs par matière, retourner), poteaux et poutres (plan, 3D, façades, coupe), hauteur du bas des meubles, épaisseur du plancher de chaque étage, IFC (IfcColumn, IfcBeam, IfcSlab, couches des murs) export + import (Mac + site). Choix faits seuls : les planchers suivent le contour des pièces dans l'IFC ; la poutre se met sous le plafond par défaut.
 - [x] v1.22 — Plans de pro : calques (meubles, électricité, fond DXF, murs hachurés, cotes en chaîne), murs hachurés, cotes des portes et fenêtres en chaîne, façades nord / sud / est / ouest et coupe A-A générées (tous les étages, ouvertures, toit, niveaux +0,00), aussi dans le dossier PDF (Mac + site). Choix fait seul : une seule coupe, au milieu du bâtiment d'est en ouest (on pourra la placer à la main plus tard).
 - [x] v1.21 — IFC (BIM) : export IFC4 du projet entier (étages, murs avec axe et volume, portes et fenêtres dans leurs ouvertures, pièces, meubles, prises / interrupteurs / lampes), import IFC (étages, murs par axe / profil rectangle / contour, épaisseur par les couches de matériaux, portes, fenêtres), ajouté au projet sans rien effacer (Mac + site).

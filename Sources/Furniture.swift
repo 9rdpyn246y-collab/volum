@@ -242,6 +242,8 @@ struct Room {
     var perimeter: Double  // m, intérieur
     var wallArea: Double   // m² de murs à peindre (portes et fenêtres déduites)
     var center: Pt
+    /// Hauteur du mur le plus bas de la pièce (cm) : sert à la surface habitable / Carrez.
+    var minHeight: Double = 250
 }
 
 enum Rooms {
@@ -325,7 +327,7 @@ enum Rooms {
                 for it in plan.items where it.wallID == w.id && it.kind.isOpening { wallArea -= it.width * it.height }
             }
             rooms.append(Room(axis: poly, inner: inner, area: ia, perimeter: per / 100,
-                              wallArea: max(wallArea, 0) / 10000, center: centroid(inner)))
+                              wallArea: max(wallArea, 0) / 10000, center: centroid(inner), minHeight: walls.map(\.height).min() ?? 250))
         }
         return rooms
     }

@@ -194,3 +194,13 @@ body:not(.view-3d-only) #btn-sun, body:not(.view-3d-only) #sun-pop { display: no
 .layers .layer + .layer { border-top: 1px solid var(--line, #E3E5EA); }
 .layers .layer i { width: 14px; height: 14px; border-radius: 3px; border: 1px solid rgba(0,0,0,.2); flex: none; }
 .layers .layer span { flex: 1; }
+
+/* v1.24 : métrés */
+.qty { max-height: min(62vh, 620px); overflow: auto; border: 1px solid var(--line); border-radius: 10px; padding: 4px 12px 10px; background: #fff; }
+.qty h4 { margin: 14px 0 6px; font-size: 13px; }
+.qty table { width: 100%; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.qty th { text-align: left; font-weight: 600; color: var(--dim, #6B7280); border-bottom: 1px solid var(--line); padding: 4px 6px; }
+.qty td { border-bottom: 1px solid #F0F1F4; padding: 4px 6px; }
+.qty td.n { text-align: right; }
+.qty tfoot td { font-weight: 700; border-top: 1px solid var(--ink, #1D2433); border-bottom: none; }
+.qty p { margin: 4px 0 0; }

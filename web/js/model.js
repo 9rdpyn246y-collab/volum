@@ -198,6 +198,24 @@ export function bounds(plan) {
 
 // ---- pièces fermées (surface, périmètre) ----
 // On suit les murs bout à bout : une suite de murs qui revient à son point de départ forme une pièce.
+/** Contour rentré : chaque côté i décalé de d[i] vers l'intérieur (même calcul que Rooms.inset sur Mac). */
+export function insetPoly(p, d) {
+  const n = p.length;
+  let s2 = 0; for (let i = 0; i < n; i++) { const a = p[i], b = p[(i + 1) % n]; s2 += a.x * b.y - b.x * a.y; }
+  const sign = s2 < 0 ? -1 : 1;
+  const lines = p.map((a, i) => {
+    const b = p[(i + 1) % n], l = Math.max(dist(a, b), 0.0001), dir = P((b.x - a.x) / l, (b.y - a.y) / l);
+    return [P(a.x - dir.y * sign * d[i], a.y + dir.x * sign * d[i]), dir];
+  });
+  return p.map((_, i) => {
+    const [p1, d1] = lines[(i + n - 1) % n], [p2, d2] = lines[i];
+    const den = d1.x * d2.y - d1.y * d2.x;
+    if (Math.abs(den) < 1e-9) return p2;
+    const t = ((p2.x - p1.x) * d2.y - (p2.y - p1.y) * d2.x) / den;
+    return P(p1.x + d1.x * t, p1.y + d1.y * t);
+  });
+}
+
 export function findRooms(plan) {
   const tol = 3;
   const nodes = [];
@@ -242,10 +260,11 @@ export function findRooms(plan) {
       for (let i = 0; i < pts.length; i++) { const a = pts[i], b = pts[(i + 1) % pts.length]; area += a.x * b.y - b.x * a.y; }
       area /= 2;
       if (area <= 1) continue; // face extérieure (sens inverse) ou plate
-      // surface intérieure : on retire la moitié de l'épaisseur des murs
-      const perim = walls.reduce((s, w) => s + wallLength(w), 0);
-      const inner = Math.max(area - walls.reduce((s, w) => s + wallLength(w) * w.thickness / 2, 0), 0);
-      rooms.push({ pts, area: inner, axisArea: area, perimeter: perim, walls });
+      // surface et périmètre au nu intérieur des murs (contour rentré de la demi-épaisseur de chaque mur, comme sur Mac)
+      const inn = insetPoly(pts, walls.map((w) => w.thickness / 2));
+      let ia = 0, perim = 0;
+      for (let i = 0; i < inn.length; i++) { const a = inn[i], b = inn[(i + 1) % inn.length]; ia += a.x * b.y - b.x * a.y; perim += dist(a, b); }
+      rooms.push({ pts, inner: inn, area: Math.abs(ia / 2), axisArea: area, perimeter: perim, walls });
     }
   }
   return rooms;
