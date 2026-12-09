@@ -411,6 +411,7 @@ final class MainController: NSObject, NSToolbarDelegate {
     let toolPicker = NSSegmentedControl()
     let modePicker = NSSegmentedControl(labels: ["Plan 2D", "Vue 3D"], trackingMode: .selectOne, target: nil, action: nil)
     var showing3D = false
+    private var showing3DBefore = false
     var scenePlanID: UUID?
     static let furnitureSegment = Tool.allCases.count
     lazy var furnitureMenu = MainController.furnitureMenu(target: self, action: #selector(addFurniture(_:)))
@@ -1008,6 +1009,9 @@ final class MainController: NSObject, NSToolbarDelegate {
         if !on && scnView.walking { scnView.stopWalk(); bar3D.setWalking(false) }
         showing3D = on
         modePicker.selectedSegment = on ? 1 : 0
+        // En entrant dans la 3D depuis le plan : heure par défaut (les réglages de la 3D ne vivent que dans la 3D).
+        if on && !showing3DBefore { View3D.hour = View3D.defaultHour; bar3D.syncHour() }
+        showing3DBefore = on
         if on { scnView.scene = nil; rebuild3D() }
         updateRightPanel()
         refreshVisibility()

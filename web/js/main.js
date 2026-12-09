@@ -90,7 +90,7 @@ document.addEventListener('pointerover', (e) => {
 document.addEventListener('pointerdown', () => { tip.hidden = true; });
 
 // ---------- boîte de dialogue ----------
-function dialog(title, text, fields, okLabel = 'OK') {
+function dialog(title, text, fields, okLabel = 'OK', extra = []) {
   return new Promise((resolve) => {
     const back = $('#dialog');
     back.innerHTML = '';
@@ -107,6 +107,7 @@ function dialog(title, text, fields, okLabel = 'OK') {
     const close = (v) => { back.hidden = true; back.innerHTML = ''; resolve(v); };
     box.append(h('div', { class: 'actions' },
       h('button', { type: 'button', class: 'btn', onclick: () => close(null) }, 'Annuler'),
+      ...extra.map((l) => h('button', { type: 'button', class: 'btn', onclick: () => close(l) }, l)),
       h('button', { type: 'submit', class: 'btn primary' }, okLabel)));
     box.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -230,7 +231,11 @@ function updateHint(typed) {
 
 function setView(v) {
   if (v === 'plan' && scene3d?.walking) { scene3d.stopWalk(); updateWalkBar(); }
+  const was = view;
   view = v; localStorage.setItem('volum.view', v);
+  // Les réglages de la 3D (heure du soleil) ne se voient qu'en vue 3D ; en revenant du plan, heure par défaut.
+  if (was === 'plan' && v !== 'plan' && scene3d) { scene3d.setHour(15); const sl = document.querySelector('#sun-pop input'); if (sl) { sl.value = 15; sl.dispatchEvent(new Event('input')); } }
+  document.body.classList.toggle('view-3d-only', v === '3d');
   $('.workspace').dataset.view = v;
   for (const b of document.querySelectorAll('#view-seg button')) b.classList.toggle('on', b.dataset.view === v);
   updateHint();
@@ -427,7 +432,7 @@ let t3d = null;
 function rebuild3D(now = false) {
   if (!scene3d || view === 'plan' || !editor.plan) return;
   clearTimeout(t3d);
-  t3d = setTimeout(() => scene3d.build(editor.plan), now ? 0 : 120);
+  t3d = setTimeout(() => { if (editor.plan) scene3d.build(editor.plan); }, now ? 0 : 120);
 }
 
 // ---------- inspecteur ----------
@@ -607,7 +612,7 @@ async function addPlan() {
   if (r.w > 0 && r.d > 0 && r.type !== 'maison') addRectangle(pl, r.w, r.d);
   editor.project.plans.push(pl);
   editor.setPlan(editor.project.plans.length - 1);
-  Store.save(editor.project);
+  editor.persist();
 }
 
 function download(name, data, type) {
@@ -622,8 +627,10 @@ function buildMenu() {
   const item = (label, fn, key) => h('button', { onclick: () => { m.hidden = true; fn(); } }, label, key ? h('span', {}, key) : null);
   m.append(
     h('div', { class: 'lbl' }, 'Projet'),
-    item('Accueil', showHome),
-    item('Enregistrer en .volum…', () => download(safe(editor.project.name) + '.volum', exportProject(editor.project), 'application/json'), 'Ctrl/⌘ S'),
+    item('Accueil', async () => { if (await leaveProject()) showHome(); }),
+    item('Enregistrer', () => editor.saveNow(), 'Ctrl/⌘ S'),
+    item((editor.autoSave ? '✓ ' : '') + 'Sauvegarde automatique', () => { editor.autoSave = !editor.autoSave; buildMenu(); }),
+    item('Enregistrer en .volum…', () => download(safe(editor.project.name) + '.volum', exportProject(editor.project), 'application/json'), 'Maj Ctrl/⌘ S'),
     item('Ouvrir un .volum…', () => $('#file-input').click(), 'Ctrl/⌘ O'),
     item('Exporter le plan en image (PNG)', exportPNG),
     h('hr'),
@@ -636,7 +643,7 @@ function buildMenu() {
     item('Supprimer ce plan', async () => {
       if (editor.project.plans.length < 2) { await dialog('Impossible', 'Un projet garde au moins un plan.', [], 'OK'); return; }
       if (await confirmBox('Supprimer « ' + editor.plan.name + ' » ?', 'Ce plan sera effacé.', 'Supprimer')) {
-        editor.project.plans.splice(editor.planIndex, 1); editor.setPlan(0); Store.save(editor.project);
+        editor.project.plans.splice(editor.planIndex, 1); editor.setPlan(0); editor.persist();
       }
     }),
     item('Nouvelle version du plan (avant / après)…', askNewVersion),
@@ -869,6 +876,7 @@ addEventListener('keydown', (e) => {
   const mod = e.metaKey || e.ctrlKey;
   if (mod && e.key.toLowerCase() === 'z') { e.preventDefault(); e.shiftKey ? editor.redo() : editor.undo(); return; }
   if (mod && e.key.toLowerCase() === 'y') { e.preventDefault(); editor.redo(); return; }
+  if (mod && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); editor.saveNow(); return; }
   if (mod && e.key.toLowerCase() === 's') { e.preventDefault(); download(safe(editor.project.name) + '.volum', exportProject(editor.project), 'application/json'); return; }
   if (mod && e.key.toLowerCase() === 'o') { e.preventDefault(); $('#file-input').click(); return; }
   if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); askClaude(); return; }
@@ -901,7 +909,28 @@ async function checkUpdate() {
     : 'Une nouvelle version de Volum est en ligne.';
   $('#update-bar').hidden = false;
 }
-$('#update-btn').addEventListener('click', () => { if (editor.project) Store.save(editor.project); location.reload(); });
+$('#update-btn').addEventListener('click', async () => { if (await leaveProject()) location.reload(); });
+
+/** Avant de quitter le projet : en sauvegarde manuelle, propose d'enregistrer. Rend false si on annule. */
+async function leaveProject() {
+  if (!editor.project || !editor.unsaved) return true;
+  if (editor.autoSave) { editor.saveNow(); return true; }
+  const v = await dialog('Enregistrer les modifications ?', 'La sauvegarde auto est désactivée. Si tu n\'enregistres pas, tes derniers changements seront perdus.', [], 'Enregistrer', ['Ne pas enregistrer']);
+  if (v === 'Ne pas enregistrer') { editor.revert(); return true; }
+  if (!v) return false;
+  editor.saveNow(); return true;
+}
+
+/** Bouton Enregistrer + bouton Auto (tout à gauche de la barre). */
+function refreshSave() {
+  const auto = editor.autoSave, dirty = editor.unsaved && !auto;
+  const sb = $('#btn-save'), ab = $('#btn-auto');
+  sb.classList.toggle('dirty', dirty);
+  sb.dataset.tip = dirty ? 'Enregistrer (Ctrl/⌘ S) : modifications non enregistrées' : 'Enregistrer (Ctrl/⌘ S) : tout est enregistré';
+  ab.classList.toggle('on', auto);
+  ab.dataset.tip = auto ? 'Sauvegarde auto activée : chaque changement est enregistré. Clique pour passer en manuel.' : 'Sauvegarde auto désactivée : Ctrl/⌘ S pour enregistrer. Clique pour la réactiver.';
+  document.title = (dirty ? '• ' : '') + 'Volum';
+}
 
 // ---------- démarrage ----------
 async function start() {
@@ -923,9 +952,12 @@ async function start() {
     if (['open', 'plan', 'select', 'change'].includes(what)) { renderInspector(); refreshToolbar(); }
     if (what === 'change') { refreshTitles(); rebuild3D(); }
     if (what === 'live') rebuild3D();
+    if (['open', 'saved'].includes(what)) refreshSave();
   });
 
-  $('#btn-home').onclick = () => { if (editor.project) Store.save(editor.project); showHome(); };
+  $('#btn-home').onclick = async () => { if (await leaveProject()) showHome(); };
+  $('#btn-save').onclick = () => editor.saveNow();
+  $('#btn-auto').onclick = () => { editor.autoSave = !editor.autoSave; buildMenu(); };
   $('#btn-undo').onclick = () => editor.undo();
   $('#btn-claude').onclick = () => askClaude();
   $('#btn-redo').onclick = () => editor.redo();
@@ -933,7 +965,7 @@ async function start() {
   $('#btn-frame').onclick = () => scene3d?.frame();
   $('#btn-menu').onclick = () => { $('#menu').hidden = !$('#menu').hidden; };
   for (const b of document.querySelectorAll('#view-seg button')) b.onclick = () => setView(b.dataset.view);
-  $('#project-name').addEventListener('change', (e) => { editor.project.name = e.target.value.trim() || 'Projet'; Store.save(editor.project); refreshTitles(); });
+  $('#project-name').addEventListener('change', (e) => { editor.project.name = e.target.value.trim() || 'Projet'; editor.persist(); refreshTitles(); });
   $('#project-name').addEventListener('keydown', (e) => { if (e.key === 'Enter') e.target.blur(); });
   $('#plan-select').addEventListener('change', (e) => { if (e.target.value === 'new') addPlan(); else editor.setPlan(+e.target.value); });
   $('#home-import').onclick = () => $('#file-input').click();
@@ -951,7 +983,11 @@ async function start() {
 
   setInterval(checkUpdate, 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
-  addEventListener('beforeunload', () => { if (editor.project) Store.save(editor.project); });
+  addEventListener('beforeunload', (e) => {
+    if (!editor.project || !editor.unsaved) return;
+    if (editor.autoSave) { editor.saveNow(); return; }
+    e.preventDefault(); e.returnValue = '';   // le navigateur demande de confirmer
+  });
 }
 
 /** Petite chambre d'exemple (pour la démo). */

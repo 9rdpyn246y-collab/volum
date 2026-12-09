@@ -65,6 +65,32 @@ class EditorState {
     this.showAreas = true;
     this.showNorms = localStorage.getItem('volum.normes') !== 'off';
     this._saveTimer = null;
+    this.unsaved = false;
+  }
+  /** Sauvegarde auto (par défaut) : chaque changement est enregistré. Sinon : Ctrl/⌘ S. */
+  get autoSave() { return localStorage.getItem('volum.sauvegardeAuto') !== 'off'; }
+  set autoSave(v) {
+    localStorage.setItem('volum.sauvegardeAuto', v ? 'on' : 'off');
+    if (v && this.unsaved) this.saveNow(); else this.emit('saved');
+  }
+  saveNow() {
+    clearTimeout(this._saveTimer);
+    if (!this.project) return;
+    Store.save(this.project);
+    this.unsaved = false;
+    this.emit('saved');
+  }
+  /** Le projet a changé (hors plan) : enregistré tout de suite en mode auto, sinon marqué « non enregistré ». */
+  persist() {
+    if (this.autoSave) this.saveNow();
+    else { this.unsaved = true; this.emit('saved'); }
+  }
+  /** Oublie les changements non enregistrés. */
+  revert() {
+    const p = this.project && Store.load(this.project.id);
+    this.unsaved = false;
+    if (p) { this.project = p; this.planIndex = Math.min(this.planIndex, p.plans.length - 1); this.undoStack = []; this.redoStack = []; this.emit('plan'); }
+    this.emit('saved');
   }
   get plan() { return this.project?.plans[this.planIndex]; }
   on(fn) { this.listeners.add(fn); return () => this.listeners.delete(fn); }
@@ -76,6 +102,7 @@ class EditorState {
     this.sel = null;
     this.undoStack = []; this.redoStack = [];
     Store.save(project);
+    this.unsaved = false;
     this.emit('open');
   }
   setPlan(i) { this.planIndex = i; this.sel = null; this.undoStack = []; this.redoStack = []; this.emit('plan'); }
@@ -96,8 +123,12 @@ class EditorState {
   }
   changed() {
     this.emit('change');
+    const wasUnsaved = this.unsaved;
+    this.unsaved = true;
+    if (!wasUnsaved) this.emit('saved');
+    if (!this.autoSave) return;
     clearTimeout(this._saveTimer);
-    this._saveTimer = setTimeout(() => Store.save(this.project), 300);
+    this._saveTimer = setTimeout(() => this.saveNow(), 300);
   }
   undo() {
     if (!this.undoStack.length) return;

@@ -4,9 +4,10 @@ import SceneKit
 
 enum View3D {
     /// Heure du jour choisie pour la 3D (6 h à 22 h), gardée d'une ouverture à l'autre.
-    static var hour: Double {
-        get { let h = UserDefaults.standard.double(forKey: "VolumHeure"); return h == 0 ? 15 : min(max(h, 6), 22) }
-        set { UserDefaults.standard.set(newValue, forKey: "VolumHeure") }
+    /// Heure par défaut : chaque passage en 3D repart de là (le plan n'a qu'un seul éclairage par défaut).
+    static let defaultHour = 15.0
+    static var hour: Double = defaultHour {
+        didSet { hour = min(max(hour, 6), 22) }
     }
 
     struct Sun {
@@ -360,6 +361,9 @@ final class View3DBar: NSView {
 
     /// Un message (ex. mur commencé) qui reste affiché ; nil = l'aide normale.
     func setNote(_ text: String?) { note = text; setWalking(walking) }
+
+    /// Remet le curseur de l'heure sur l'heure en cours (ex. 15 h en revenant en 3D).
+    func syncHour() { slider.doubleValue = View3D.hour; hourLabel.stringValue = View3D.hourText(View3D.hour) }
 
     func setWalking(_ on: Bool) {
         walking = on
