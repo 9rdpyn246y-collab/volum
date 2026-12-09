@@ -139,6 +139,54 @@ final class Inspector: NSView {
 
     // MARK: terrain (v1.26)
 
+    // MARK: matières depuis une photo (v1.28)
+
+    static var photoChoices: [(id: String, name: String, color: NSColor?)] {
+        Materials.photos.map { (id: "photo:" + $0.id, name: "Photo : " + $0.name, color: Materials.hex($0.hex)) }
+            + [(id: "+", name: "Depuis une photo…", color: nil)]
+    }
+
+    /// Choisit une photo (parquet, carrelage, papier peint, pierre…), demande sa taille réelle, l'ajoute au projet.
+    private func addPhotoTexture(_ apply: @escaping (String) -> Void) {
+        let open = NSOpenPanel()
+        open.allowedFileTypes = ["jpg", "jpeg", "png", "heic", "tiff", "webp"]
+        open.message = "Choisis la photo d'une matière : parquet, carrelage, papier peint, pierre…"
+        if !(editor.plan?.photos.isEmpty ?? true) { open.directoryURL = Store.photosDir }   // les photos de la pièce
+        guard open.runModal() == .OK, let url = open.url, let img = NSImage(contentsOf: url) else { return }
+        let a = NSAlert()
+        a.messageText = "Matière depuis une photo"
+        a.informativeText = "Volum garde un carré pris au centre de la photo et le répète sur la surface. Indique la largeur réelle de ce que montre la photo (par exemple 60 cm pour un carreau de 60 cm)."
+        let name = NSTextField(string: String(url.deletingPathExtension().lastPathComponent.prefix(40))); name.frame.size.width = 200
+        let size = NSTextField(string: "100"); size.alignment = .right; size.frame.size.width = 90
+        let g = NSGridView(views: [[NSTextField(labelWithString: "Nom"), name, NSTextField(labelWithString: "")],
+                                   [NSTextField(labelWithString: "Largeur réelle"), size, NSTextField(labelWithString: "cm")]])
+        g.rowSpacing = 7; g.column(at: 0).xPlacement = .trailing
+        g.frame = NSRect(x: 0, y: 0, width: 360, height: 64)
+        a.accessoryView = g
+        a.addButton(withTitle: "Ajouter"); a.addButton(withTitle: "Annuler")
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        let cm = Double(size.stringValue.replacingOccurrences(of: ",", with: ".")) ?? 100
+        let nm = name.stringValue.trimmingCharacters(in: .whitespaces)
+        guard let t = Materials.makePhotoTexture(img, name: nm.isEmpty ? "Photo" : nm, size: cm) else {
+            let e = NSAlert(); e.messageText = "Je n'arrive pas à lire cette image."; e.runModal(); return
+        }
+        editor.editProject { $0.textures = ($0.textures ?? []) + [t] }
+        apply("photo:" + t.id)
+    }
+
+    private func removePhotoTexture(_ id: String) {
+        let key = "photo:" + id
+        editor.editProject { p in
+            for i in p.plans.indices {
+                if p.plans[i].floor == key { p.plans[i].floor = "parquet-clair" }
+                if p.plans[i].wallColor == key { p.plans[i].wallColor = "blanc" }
+                for k in p.plans[i].walls.indices where p.plans[i].walls[k].color == key { p.plans[i].walls[k].color = nil }
+            }
+            p.textures?.removeAll { $0.id == id }
+            if p.textures?.isEmpty == true { p.textures = nil }
+        }
+    }
+
     /// Dessin précis (v1.27) : copie parallèle du mur (ou déplacement), à la distance choisie.
     private func offsetWall(_ id: UUID) {
         guard let w = editor.plan?.wall(id) else { return }
@@ -349,7 +397,9 @@ final class Inspector: NSView {
                 }
             })
             let wallChoices = [(id: "", name: "Comme les autres", color: Optional<NSColor>.none)] + Materials.walls.map { (id: $0.id, name: $0.name, color: Optional($0.color)) }
+                + Inspector.photoChoices
             stack.addArrangedSubview(popupRow("Couleur", ChoicePopup(wallChoices, selected: w.color ?? "") { c in
+                if c == "+" { self.addPhotoTexture { pid in self.editor.edit { p in if let k = p.walls.firstIndex(where: { $0.id == id }) { p.walls[k].color = pid } } }; self.reload(); return }
                 self.editor.edit { p in if let k = p.walls.firstIndex(where: { $0.id == id }) { p.walls[k].color = c.isEmpty ? nil : c } }
             }))
             stack.addArrangedSubview(ActionButton("Hauteur pour tous les murs", symbol: "arrow.up.and.down") {
@@ -635,10 +685,27 @@ final class Inspector: NSView {
 
             // matières
             stack.addArrangedSubview(subtitle("Matières"))
-            let floors = Materials.floors.map { (id: $0.id, name: $0.name, color: Optional($0.base)) }
-            stack.addArrangedSubview(popupRow("Sol", ChoicePopup(floors, selected: plan.floor) { c in self.editor.edit { $0.floor = c } }))
-            let walls = Materials.walls.map { (id: $0.id, name: $0.name, color: Optional($0.color)) }
-            stack.addArrangedSubview(popupRow("Murs", ChoicePopup(walls, selected: plan.wallColor) { c in self.editor.edit { $0.wallColor = c } }))
+            let floors = Materials.floors.map { (id: $0.id, name: $0.name, color: Optional($0.base)) } + Inspector.photoChoices
+            stack.addArrangedSubview(popupRow("Sol", ChoicePopup(floors, selected: plan.floor) { c in
+                if c == "+" { self.addPhotoTexture { pid in self.editor.edit { $0.floor = pid } }; self.reload(); return }
+                self.editor.edit { $0.floor = c }
+            }))
+            let walls = Materials.walls.map { (id: $0.id, name: $0.name, color: Optional($0.color)) } + Inspector.photoChoices
+            stack.addArrangedSubview(popupRow("Murs", ChoicePopup(walls, selected: plan.wallColor) { c in
+                if c == "+" { self.addPhotoTexture { pid in self.editor.edit { $0.wallColor = pid } }; self.reload(); return }
+                self.editor.edit { $0.wallColor = c }
+            }))
+            // matières photo du projet (v1.28)
+            for t in Materials.photos {
+                let sw = NSImageView(image: Materials.photoImage("photo:" + t.id) ?? NSImage())
+                sw.imageScaling = .scaleProportionallyUpOrDown
+                sw.translatesAutoresizingMaskIntoConstraints = false
+                sw.widthAnchor.constraint(equalToConstant: 18).isActive = true; sw.heightAnchor.constraint(equalToConstant: 18).isActive = true
+                let name = NSTextField(labelWithString: "\(t.name) · \(NumberField.text(t.size)) cm"); name.font = .systemFont(ofSize: 11); name.textColor = Palette.text
+                let del = ActionButton("", symbol: "trash") { self.removePhotoTexture(t.id) }
+                del.toolTip = "Retirer cette matière photo"
+                stack.addArrangedSubview(NSStackView(views: [sw, name, del]))
+            }
             stack.addArrangedSubview(separator())
             let rect = NSTextField(labelWithString: "Pièce rectangulaire")
             rect.font = .systemFont(ofSize: 12, weight: .semibold); rect.textColor = Palette.ink

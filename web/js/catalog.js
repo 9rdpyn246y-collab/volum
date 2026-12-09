@@ -87,10 +87,21 @@ export const FLOORS = [
 ];
 
 const isHex = (s) => typeof s === 'string' && /^#[0-9A-Fa-f]{6}$/.test(s);
-export const wallColor = (id) => (isHex(id) ? id : (WALL_COLORS.find((c) => c.id === id) || WALL_COLORS[0]).hex);
+// Matières depuis une photo (v1.28) : gardées dans le projet (project.textures), id « photo:<id> ».
+let photoSource = () => [];
+export function setPhotoSource(fn) { photoSource = fn; }
+export const photos = () => (photoSource() || []).filter((t) => t && t.id && t.data);
+/** La matière photo d'un id « photo:… » (ou null). */
+export function photo(id) {
+  if (typeof id !== 'string' || !id.startsWith('photo:')) return null;
+  const t = photos().find((x) => 'photo:' + x.id === id);
+  return t ? { id, name: t.name || 'Photo', hex: isHex(t.hex) ? t.hex : '#B0B0B0', pattern: 'photo', img: t.data, size: Math.max(+t.size || 100, 5) } : null;
+}
+export const wallColor = (id) => (isHex(id) ? id : photo(id)?.hex || (WALL_COLORS.find((c) => c.id === id) || WALL_COLORS[0]).hex);
 export const color = (id) => (isHex(id) ? id : (COLORS.find((c) => c.id === id) || COLORS[0]).hex);
 /** Sol : « parquet-clair » ou, avec sa vraie couleur, « parquet-clair#9A7450 » (comme l'app Mac). */
 export function floor(id) {
+  const ph = photo(id); if (ph) return ph;
   const [base, hex] = String(id || '').split('#');
   const f = FLOORS.find((x) => x.id === base) || FLOORS[0];
   return hex && /^[0-9A-Fa-f]{6}$/.test(hex) ? { ...f, hex: '#' + hex } : f;
