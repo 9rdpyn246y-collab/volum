@@ -34,6 +34,8 @@ final class ClaudeSession {
     private var sentPhotos = Set<String>()
     var planID: UUID?
     var busy = false
+    /// Nom noté dans le journal pour les changements faits par `run`.
+    var author = Editor.aiAuthor("Claude")
 
     func reset() { messages = []; sentPhotos = []; planID = editor.plan?.id }
 
@@ -263,6 +265,8 @@ final class ClaudeSession {
 
     func run(_ name: String, _ inp: [String: Any]) -> (Bool, String) {
         guard editor.plan != nil else { return (false, "Aucun plan ouvert.") }
+        editor.flushJournal()
+        defer { editor.flushJournal(author) }
         var msg = "ok"
         var ok = true
         editor.edit(undoable: false) { plan in
@@ -481,6 +485,16 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
         }
     }
 
+    /// Montre dans le panneau ce que l'IA a vraiment changé (liste + éléments entourés sur le plan), avec Annuler.
+    func report(_ who: String, from before: Plan?) {
+        guard let a = before, let b = editor.plan, a.id == b.id else { return }
+        let d = PlanDiff.describe(a, b)
+        guard !d.lines.isEmpty else { return }
+        append("Ce que \(who) a changé", PlanDiff.text(d.lines))
+        undoButton.isHidden = false
+        (NSApp.delegate as? AppDelegate)?.main.canvas.flash(d.changed)
+    }
+
     private func append(_ who: String, _ text: String) {
         let s = NSMutableAttributedString()
         if !transcript.string.isEmpty { s.append(NSAttributedString(string: "\n\n")) }
@@ -514,6 +528,7 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
         status.stringValue = "Claude réfléchit…"
         sendButton.isEnabled = false
         undoButton.isHidden = true
+        let before = editor.plan
         session.send(text, onText: { [weak self] t in
             self?.append("Claude", t)
         }, onChanges: { [weak self] n in
@@ -523,6 +538,7 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
             guard let self = self else { return }
             self.sendButton.isEnabled = true
             self.status.stringValue = ""
+            self.report("Claude", from: before)
             if let e = err { self.append("Volum", e) }
         })
     }
@@ -577,13 +593,14 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
             append("Volum", "Je ne trouve pas de changements à faire dans la réponse. Copie toute la réponse de l'IA (elle doit finir par un bloc « volum »), puis réessaie. Si elle n'a rien proposé, demande-lui : « donne-moi le bloc volum ».")
             return
         }
+        let before = editor.plan
         let r = ClaudeWeb.apply(list, with: session)
         var msg = r.done == 0 ? "Aucun changement n'a pu être appliqué." :
-            "\(r.done) changement\(r.done > 1 ? "s" : "") appliqué\(r.done > 1 ? "s" : "") au plan."
+            "\(r.done) changement\(r.done > 1 ? "s" : "") appliqué\(r.done > 1 ? "s" : "") au plan (⌘Z ou « Annuler » pour revenir en arrière)."
         if !r.errors.isEmpty { msg += "\nPas fait : " + r.errors.joined(separator: " ; ") }
         append("Volum", msg)
         undoButton.isHidden = r.done == 0
-        if r.done == 0 { editor.undo() }
+        if r.done == 0 { editor.undo() } else { report(AIChoice.current.name, from: before) }
     }
 
     /// Test anti-plantage du mode claude.ai.

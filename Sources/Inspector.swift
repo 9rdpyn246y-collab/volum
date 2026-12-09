@@ -329,7 +329,7 @@ final class Inspector: NSView {
                 for i in issues.prefix(4) { stack.addArrangedSubview(note((i.level == 2 ? "⛔︎ " : "⚠︎ ") + i.text)) }
                 if issues.count > 4 { stack.addArrangedSubview(note("… et \(issues.count - 4) autre\(issues.count > 5 ? "s" : "").")) }
                 stack.addArrangedSubview(ActionButton("Compléter selon la norme", symbol: "checkmark.seal") {
-                    self.editor.edit { _ = Norms.complete(&$0) }
+                    self.editor.acting(as: Editor.volumAuthor) { self.editor.edit { _ = Norms.complete(&$0) } }
                 })
             }
             stack.addArrangedSubview(separator())

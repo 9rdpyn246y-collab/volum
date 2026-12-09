@@ -319,13 +319,23 @@ final class VolumBridge {
             content.append(["type": "text", "text": "\(content.count) photo(s) de la pièce."])
             return ["content": content, "isError": false]
         case "couleurs_reelles":
-            return VolumMCP.text(RealColors.apply(args))
+            var msg = ""
+            ed.acting(as: Editor.aiAuthor("Claude")) { msg = RealColors.apply(args) }
+            VolumBridge.show(from: plan)
+            return VolumMCP.text(msg)
         default:
             ed.snapshot()
             let (ok, msg) = session.run(name, args)
-            if !ok { ed.undo() }
+            if !ok { ed.undo() } else { VolumBridge.show(from: plan) }
             return VolumMCP.text(msg, error: !ok)
         }
+    }
+
+    /// Ce que l'app Claude vient de changer s'affiche dans le panneau Claude de Volum (ouvert au besoin).
+    static func show(from before: Plan) {
+        guard let d = NSApp.delegate as? AppDelegate else { return }
+        if !d.main.showingClaude && !d.main.showing3D { d.main.toggleClaude() }
+        d.main.claudePanel.report("l'app Claude", from: before)
     }
 
     // MARK: test anti-plantage

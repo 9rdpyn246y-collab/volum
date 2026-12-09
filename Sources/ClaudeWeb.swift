@@ -136,12 +136,15 @@ enum ClaudeWeb {
     /// Applique les actions en une seule étape annulable. Rend le nombre d'actions réussies et les erreurs.
     static func apply(_ list: [[String: Any]], with session: ClaudeSession) -> (done: Int, errors: [String]) {
         Editor.shared.snapshot()
+        session.author = Editor.aiAuthor()
+        defer { session.author = Editor.aiAuthor("Claude") }
         var done = 0
         var errors: [String] = []
         for var a in list {
             guard let name = a.removeValue(forKey: "action") as? String else { continue }
             if name == "couleurs_reelles" {
-                let msg = RealColors.apply(a, undoable: false)
+                var msg = ""
+                Editor.shared.acting(as: session.author) { msg = RealColors.apply(a, undoable: false) }
                 if msg.hasPrefix("Couleurs reprises") { done += 1 } else { errors.append(msg) }
                 continue
             }

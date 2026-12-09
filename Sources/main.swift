@@ -1343,6 +1343,27 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             print("SMOKE connexion locale : port \(VolumBridge.shared.port), \(r.prefix(40))")
             guard r.hasPrefix("Plan") else { print("SMOKE ÉCHEC connexion locale"); exit(22) }
         }
+        step("ce que Claude a changé (liste + surlignage)") {
+            guard let before = ed.plan, let m = Catalog.models.first, let w = before.walls.first else { return }
+            ed.addFurniture(m)
+            ed.edit { p in if let k = p.walls.firstIndex(where: { $0.id == w.id }) { p.walls[k].color = "beige" } }
+            let d = PlanDiff.describe(before, ed.plan!)
+            print("SMOKE changements :\n" + PlanDiff.text(d.lines))
+            guard d.lines.count >= 2, d.changed.count >= 2 else { print("SMOKE ÉCHEC liste des changements"); exit(27) }
+            self.main.claudePanel.report("Claude", from: before)
+            self.main.canvas.display()
+            ed.undo(); ed.undo()
+            // journal : un changement de l'utilisateur puis un de Volum
+            let n0 = ed.project.journal?.count ?? 0
+            ed.flushJournal()
+            ed.addFurniture(m)
+            ed.acting(as: Editor.volumAuthor) { ed.edit { p in if let k = p.walls.firstIndex(where: { $0.id == w.id }) { p.walls[k].color = "beige" } } }
+            let j = ed.project.journal ?? []
+            print("SMOKE journal : " + j.suffix(2).map { "\($0.author) : \($0.changes.joined(separator: ", "))" }.joined(separator: " | "))
+            guard j.count == n0 + 2, j.last?.author == Editor.volumAuthor, j[j.count - 2].author == Editor.userAuthor else { print("SMOKE ÉCHEC journal"); exit(28) }
+            JournalWindow.shared.show(); JournalWindow.shared.window?.close()
+            ed.undo(); ed.undo()
+        }
         step("sauvegarde manuelle + auto") {
             Editor.autoSave = false
             if let w = ed.plan?.walls.first { ed.setWallLength(w.id, 420) }
@@ -1405,6 +1426,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     @objc func toggleSidebarMenu() { main.toggleSidebar() }
     @objc func newProjectMenu() { main.newProjectDialog() }
     @objc func saveProjectMenu() { main.saveProject() }
+    @objc func journalMenu() { Editor.shared.flushJournal(); JournalWindow.shared.show() }
     @objc func toggleAutoSaveMenu() { Editor.autoSave.toggle() }
     func windowShouldClose(_ sender: NSWindow) -> Bool { Editor.shared.resolveUnsaved() }
     @objc func showHomeMenu() { main.showHome() }
@@ -1442,6 +1464,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Reprendre les vraies couleurs (scan ou photos)…", action: Editor.shared.plan == nil ? nil : #selector(realColorsMenu), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Brancher Volum à l'app Claude…", action: #selector(connectClaudeMenu), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Journal des modifications…", action: #selector(journalMenu), keyEquivalent: "j"))
         if let plan = Editor.shared.plan {
             let vm = NSMenuItem(title: "Versions du plan", action: nil, keyEquivalent: "")
             let sub = NSMenu()
@@ -1639,7 +1662,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
     @objc func straightenMenu() {
         var n = 0
-        Editor.shared.edit { n = $0.straighten() }
+        Editor.shared.acting(as: Editor.volumAuthor) { Editor.shared.edit { n = $0.straighten() } }
         MarcUpdater.showAlert(n == 0 ? "Le plan est déjà à l'équerre" : "\(n) mur\(n > 1 ? "s" : "") redressé\(n > 1 ? "s" : "")",
                               n == 0 ? "Les murs presque droits (à 7° près) sont déjà bien droits." : "Les angles presque droits sont maintenant de vrais 90°, les coins restent accrochés. ⌘Z pour annuler.")
     }
@@ -1664,7 +1687,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         a.addButton(withTitle: "OK")
         if todo > 0 && a.runModal() == .alertFirstButtonReturn {
             var n = 0
-            Editor.shared.edit { n = Norms.complete(&$0) }
+            Editor.shared.acting(as: Editor.volumAuthor) { Editor.shared.edit { n = Norms.complete(&$0) } }
             let left = Norms.check(Editor.shared.plan ?? plan).filter { $0.level > 0 }
             MarcUpdater.showAlert("\(n) élément\(n > 1 ? "s" : "") ajouté\(n > 1 ? "s" : "")",
                                   left.isEmpty ? "Le plan respecte maintenant les minimums. Tu peux déplacer chaque prise ou interrupteur à ta guise (⌘Z pour annuler)."

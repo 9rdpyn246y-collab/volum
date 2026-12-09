@@ -65,7 +65,8 @@ final class Editor {
 
     private(set) var project = Store.load()
     var currentIndex: Int? {
-        didSet { selection = nil; notify(structure: true) }
+        willSet { if journalBase != nil { flushJournal() } }
+        didSet { journalBase = plan; selection = nil; notify(structure: true) }
     }
     var selection: Selection? {
         didSet { if oldValue != selection { notify() } }
@@ -97,6 +98,7 @@ final class Editor {
 
     init() {
         if !project.plans.isEmpty { currentIndex = 0 }
+        journalBase = plan
     }
 
     var plan: Plan? {
@@ -134,6 +136,48 @@ final class Editor {
         change(&copy)
         project = copy
         changed(structure: true)
+    }
+
+    // MARK: journal des modifications (qui a fait quoi)
+
+    static let userAuthor = "Utilisateur"
+    static let volumAuthor = "Volum"
+    static func aiAuthor(_ name: String = AIChoice.current.name) -> String { "Assistant IA (\(name))" }
+    /// État du plan au dernier passage dans le journal.
+    private var journalBase: Plan?
+    private var journalToken = 0
+
+    /// Note dans le journal ce qui a changé depuis le dernier passage, au nom de `author`.
+    func flushJournal(_ author: String = Editor.userAuthor) {
+        journalToken += 1
+        defer { journalBase = plan }
+        guard let a = journalBase, let b = plan, a.id == b.id else { return }
+        let lines = PlanDiff.describe(a, b).lines
+        guard !lines.isEmpty else { return }
+        let iso = ISO8601DateFormatter()
+        var j = project.journal ?? []
+        j.append(JournalEntry(date: iso.string(from: Date()), author: author, plan: b.name, changes: lines))
+        if j.count > 500 { j.removeFirst(j.count - 500) }
+        project.journal = j
+        unsaved = true
+        if Editor.autoSave { Store.save(project); unsaved = false }
+    }
+
+    /// Fait `body` au nom de `author` (Volum ou l'IA) : ce qui précède est noté pour l'utilisateur, puis le reste pour `author`.
+    func acting(as author: String, _ body: () -> Void) {
+        flushJournal()
+        body()
+        flushJournal(author)
+    }
+
+    /// Les changements de l'utilisateur sont regroupés : notés 3 s après le dernier.
+    private func scheduleJournal() {
+        journalToken += 1
+        let token = journalToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in
+            guard let self = self, self.journalToken == token else { return }
+            self.flushJournal()
+        }
     }
 
     // MARK: sauvegarde (auto ou manuelle)
@@ -174,6 +218,7 @@ final class Editor {
 
     /// Oublie les changements non enregistrés (relit le projet sur le disque).
     func revertToSaved() {
+        journalBase = nil
         let keepID = plan?.id
         project = Store.load()
         undoStack.removeAll(); redoStack.removeAll()
@@ -187,6 +232,7 @@ final class Editor {
     private func changed(structure: Bool = false) {
         notify(structure: structure)
         unsaved = true
+        scheduleJournal()
         guard Editor.autoSave else { return }
         if !saveScheduled {
             saveScheduled = true
@@ -198,7 +244,7 @@ final class Editor {
         }
     }
 
-    func saveNow() { Store.save(project); unsaved = false }
+    func saveNow() { flushJournal(); Store.save(project); unsaved = false }
 
     /// Change la longueur d'un mur (son bout b bouge ; les murs accrochés à ce bout suivent).
     func setWallLength(_ id: UUID, _ v: Double) {
@@ -223,7 +269,9 @@ final class Editor {
 
     /// Ouvre un autre projet (le projet en cours est enregistré avant).
     func openProject(_ dir: URL) {
+        flushJournal()
         guard resolveUnsaved() else { return }
+        journalBase = nil
         Store.currentDir = dir
         project = Store.load()
         undoStack.removeAll(); redoStack.removeAll()
@@ -258,6 +306,8 @@ final class Editor {
 
     private func restore(_ p: Project) {
         let keepID = plan?.id
+        var p = p
+        p.journal = project.journal   // annuler ne retire pas les lignes du journal
         project = p
         if let id = keepID, let i = project.plans.firstIndex(where: { $0.id == id }) {
             currentIndex = i

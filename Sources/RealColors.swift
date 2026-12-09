@@ -120,7 +120,8 @@ enum RealColors {
                 MarcUpdater.showAlert("Vraies couleurs", "Je ne trouve pas les photos du scan dans ce zip. Exporte « All Data » depuis 3D Scanner App.")
                 return
             }
-            let msg = transfer(from: s)
+            var msg = ""
+            Editor.shared.acting(as: Editor.volumAuthor) { msg = RealColors.transfer(from: s) }
             // les photos du scan : gardées si le plan n'en a pas encore, sinon effacées
             if Editor.shared.plan?.photos.isEmpty == true { Editor.shared.edit(undoable: false) { $0.photos = s.photos } }
             else { for n in s.photos { try? FileManager.default.removeItem(at: Store.photosDir.appendingPathComponent(n)) } }

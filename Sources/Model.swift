@@ -332,6 +332,16 @@ struct Plan: Codable, Equatable {
 
 struct Project: Codable {
     var plans: [Plan] = []
+    /// Journal : qui a changé quoi, et quand (Utilisateur / Volum / Assistant IA). Gardé dans le fichier .volum.
+    var journal: [JournalEntry]?
+}
+
+/// Une ligne du journal des modifications. `date` en ISO 8601 (même format sur le site).
+struct JournalEntry: Codable, Equatable {
+    var date: String
+    var author: String
+    var plan: String
+    var changes: [String]
 }
 
 /// Garde le projet sur le disque (~/Library/Application Support/Volum/projet.json).
