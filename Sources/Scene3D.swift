@@ -192,7 +192,9 @@ enum Scene3D {
             let ceiling = plan.wallHeight
             let disc = SCNCylinder(radius: m(max(i.width, 4) / 2), height: 0.01)
             let mat = material(NSColor(calibratedRed: 1, green: 0.97, blue: 0.88, alpha: 1))
-            mat.emission.contents = NSColor(calibratedRed: 1, green: 0.93, blue: 0.75, alpha: 1)
+            let off = View3D.lampsOff.contains(i.id)   // lampe éteinte (v1.34)
+            mat.emission.contents = off ? NSColor.black : NSColor(calibratedRed: 1, green: 0.93, blue: 0.75, alpha: 1)
+            if off { mat.diffuse.contents = NSColor(white: 0.88, alpha: 1) }
             disc.firstMaterial = mat
             let n = SCNNode(geometry: disc)
             n.name = "item:" + i.id.uuidString
@@ -205,7 +207,7 @@ enum Scene3D {
             let light = SCNLight()
             light.type = .spot
             light.color = NSColor(calibratedRed: 1, green: 0.9, blue: 0.72, alpha: 1)
-            light.intensity = 450
+            light.intensity = off ? 0 : 450
             light.spotInnerAngle = 30
             light.spotOuterAngle = 75
             light.attenuationStartDistance = 0.3
@@ -224,7 +226,9 @@ enum Scene3D {
         for i in plan.items where i.kind == .lamp && !i.isSpot {
             let bulb = SCNSphere(radius: m(i.width / 2))
             let mat = material(NSColor(calibratedRed: 1, green: 0.95, blue: 0.8, alpha: 1))
-            mat.emission.contents = NSColor(calibratedRed: 1, green: 0.9, blue: 0.65, alpha: 1)
+            let off = View3D.lampsOff.contains(i.id)   // lampe éteinte (v1.34)
+            mat.emission.contents = off ? NSColor.black : NSColor(calibratedRed: 1, green: 0.9, blue: 0.65, alpha: 1)
+            if off { mat.diffuse.contents = NSColor(white: 0.88, alpha: 1) }
             bulb.firstMaterial = mat
             let n = SCNNode(geometry: bulb)
             n.name = "item:" + i.id.uuidString
@@ -232,7 +236,7 @@ enum Scene3D {
             let light = SCNLight()
             light.type = .omni
             light.color = NSColor(calibratedRed: 1, green: 0.88, blue: 0.7, alpha: 1)
-            light.intensity = 900
+            light.intensity = off ? 0 : 900
             light.attenuationStartDistance = 0.5
             light.attenuationEndDistance = 8
             n.light = light

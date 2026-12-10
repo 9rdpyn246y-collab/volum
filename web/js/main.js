@@ -318,10 +318,14 @@ function build3DBar() {
   // pinceau (v1.32) : on choisit une couleur, puis on clique sur un mur, un sol, une prise, un meuble dans la 3D
   const brushPop = h('div', { id: 'brush-pop', style: 'display:none;position:absolute;right:46px;top:88px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:8px 12px;width:270px;max-height:70vh;overflow:auto' });
   const brushBtn = h('button', { id: 'btn-brush', style: RB, title: 'Pinceau : personnaliser les couleurs (murs, sols, prises, meubles)', onclick: (e) => { e.stopPropagation(); if (brush) { setBrush(null); return; } fillBrushPop(); brushPop.style.display = brushPop.style.display === 'block' ? 'none' : 'block'; } }, '🖌');
-  const bar = h('div', { id: 'bar3d', style: 'position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:8px;z-index:5' }, person, sun, brushBtn, exit, sunPop, brushPop, hint);
+  // lumières (v1.34) : allumer / éteindre chaque lampe ; un clic sur un interrupteur en 3D allume ses lampes
+  const lightPop = h('div', { id: 'light-pop', style: 'display:none;position:absolute;right:46px;top:132px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:8px 12px;width:250px;max-height:70vh;overflow:auto' });
+  const lightBtn = h('button', { id: 'btn-light', style: RB, title: 'Lumières : allumer ou éteindre les lampes (ou clique sur un interrupteur dans la 3D)', onclick: (e) => { e.stopPropagation(); fillLightPop(); lightPop.style.display = lightPop.style.display === 'block' ? 'none' : 'block'; } }, '💡');
+  const bar = h('div', { id: 'bar3d', style: 'position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:8px;z-index:5' }, person, sun, brushBtn, lightBtn, exit, sunPop, brushPop, lightPop, hint);
   $('#view3d').append(bar);
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#sun-pop,#btn-sun')) sunPop.style.display = 'none'; });
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#brush-pop,#btn-brush')) brushPop.style.display = 'none'; });
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#light-pop,#btn-light')) lightPop.style.display = 'none'; });
   // le personnage : clic = visite depuis la porte ; glisser-lâcher = visite à l'endroit lâché
   let ghost = null, start = null;
   person.addEventListener('pointerdown', (e) => { start = { x: e.clientX, y: e.clientY }; person.setPointerCapture(e.pointerId); e.preventDefault(); });
@@ -343,8 +347,8 @@ function build3DBar() {
   let brushDown = null;
   cv.addEventListener('pointerdown', (e) => { brushDown = { x: e.clientX, y: e.clientY }; });
   cv.addEventListener('click', (e) => {
-    if (!brush || !brushDown || Math.hypot(e.clientX - brushDown.x, e.clientY - brushDown.y) > 5) return;   // un glisser = tourner la vue
-    paintAt(e.clientX, e.clientY);
+    if (!brushDown || Math.hypot(e.clientX - brushDown.x, e.clientY - brushDown.y) > 5) return;   // un glisser = tourner la vue
+    if (brush) paintAt(e.clientX, e.clientY); else switchAt(e.clientX, e.clientY);
   });
   cv.addEventListener('contextmenu', (e) => { e.preventDefault(); menu3D(e.clientX, e.clientY); });
   let press = null;
@@ -390,6 +394,55 @@ function paintAt(x, y) {
     else if (hit.kind === 'item') { const i = p.items.find((o) => o.id === hit.id); if (i && (i.kind === 'outlet' || i.kind === 'lightSwitch')) { if (b.id === '#F7F7F5') delete i.color; else i.color = b.id; } }
     else if (hit.kind === 'furn') { const f = p.furniture.find((o) => o.id === hit.id); if (f) f.color = b.id; }
   });
+}
+// ---------- lumières (v1.34) ----------
+/** Les lampes du plan : { id, name } (« Lampe 2 · Chambre », « Spot 1 · Cuisine »). */
+function lampList(plan) {
+  const rooms = findRooms(plan), n = {};
+  return plan.items.filter((i) => i.kind === 'lamp').map((i) => {
+    const r = rooms.find((q) => pointInPoly(i.pos, q.pts)), room = r ? USAGES[usageOf(r, plan, rooms.length).u]?.short : '';
+    const kind = isSpot(i) ? 'Spot' : 'Lampe'; n[kind] = (n[kind] || 0) + 1;
+    return { id: i.id, name: `${kind} ${n[kind]}${room ? ' · ' + room : ''}` };
+  });
+}
+/** Les lampes qu'allume un interrupteur : celles reliées (v1.31), sinon celles de sa pièce. */
+function lampsOfSwitch(plan, s) {
+  const own = (s.controls || []).filter((id) => plan.items.some((i) => i.id === id && i.kind === 'lamp'));
+  if (own.length) return { ids: own, linked: true };
+  const rooms = findRooms(plan), w = plan.walls.find((x) => x.id === s.wallID);
+  if (!w) return { ids: [], linked: false };
+  const n = wallNormal(w), q = wallPoint(w, s.t), at = { x: q.x + n.x * (s.side || 1) * (w.thickness / 2 + 5), y: q.y + n.y * (s.side || 1) * (w.thickness / 2 + 5) };
+  const r = rooms.find((x) => pointInPoly(at, x.pts));
+  return { ids: r ? plan.items.filter((i) => i.kind === 'lamp' && pointInPoly(i.pos, r.pts)).map((i) => i.id) : [], linked: false };
+}
+function toggleLamps(ids) {
+  const on = !ids.some((id) => scene3d.isLampOn(id));
+  scene3d.setLamps(ids, on);
+  return on;
+}
+function switchAt(x, y) {
+  const hit = scene3d.pick(x, y); if (!hit || hit.kind !== 'item') return;
+  const plan = editor.plan, it = plan.items.find((i) => i.id === hit.id); if (!it) return;
+  if (it.kind === 'lamp') { const on = toggleLamps([it.id]); flash3D(on ? 'Lampe allumée.' : 'Lampe éteinte.'); }
+  else if (it.kind === 'lightSwitch') {
+    const { ids, linked } = lampsOfSwitch(plan, it);
+    if (!ids.length) { flash3D('Cet interrupteur n\'allume aucune lampe : sur le plan, choisis-le puis « Relier à des lampes sur le plan… ».'); return; }
+    const on = toggleLamps(ids);
+    flash3D(`${on ? 'Allumé' : 'Éteint'} : ${ids.length} lampe${ids.length > 1 ? 's' : ''}${linked ? '' : ' de la pièce (interrupteur relié à aucune lampe)'}. ${scene3d.hour >= 8 && scene3d.hour <= 19 ? 'Mets la nuit avec ☀︎ pour mieux voir.' : ''}`);
+  }
+  if ($('#light-pop')?.style.display === 'block') fillLightPop();
+}
+function fillLightPop() {
+  const pop = $('#light-pop'), plan = editor.plan; if (!pop || !plan) return;
+  pop.innerHTML = '';
+  const list = lampList(plan);
+  pop.append(h('b', {}, 'Lumières'), h('p', { class: 'muted small', style: 'margin:2px 0 6px' }, 'Coche pour allumer. Tu peux aussi cliquer sur un interrupteur ou une lampe dans la 3D.'));
+  if (!list.length) { pop.append(h('p', { class: 'small' }, 'Aucune lampe dans ce plan.')); return; }
+  for (const l of list) pop.append(h('label', { class: 'check', style: 'display:flex;gap:6px;align-items:center;margin:3px 0' }, h('input', { type: 'checkbox', checked: scene3d.isLampOn(l.id), onchange: (e) => scene3d.setLamps([l.id], e.target.checked) }), l.name));
+  pop.append(h('div', { class: 'btn-row', style: 'margin-top:8px' },
+    h('button', { class: 'btn small', onclick: () => { scene3d.setLamps(list.map((l) => l.id), true); fillLightPop(); } }, 'Tout allumer'),
+    h('button', { class: 'btn small', onclick: () => { scene3d.setLamps(list.map((l) => l.id), false); fillLightPop(); } }, 'Tout éteindre'),
+    h('button', { class: 'btn small', onclick: () => { scene3d.setHour(21); const s = $('#sun-pop input'); if (s) s.value = 21; const lb = $('#sun-pop b'); if (lb) lb.textContent = hourText(21); fillLightPop(); } }, 'Nuit')));
 }
 function flash3D(text, keep = false) {
   const el = $('#walk-hint'); if (!el) return;

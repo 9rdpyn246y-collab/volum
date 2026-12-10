@@ -288,3 +288,71 @@ extension MainController {
         return true
     }
 }
+
+
+// MARK: - lumières (v1.34) : allumer / éteindre les lampes dans la 3D
+
+extension MainController {
+    /// Les lampes du plan, avec un nom (« Lampe 2 · Chambre », « Spot 1 · Cuisine »).
+    func lampList(_ plan: Plan) -> [(id: UUID, name: String)] {
+        let rooms = Rooms.find(in: plan)
+        var n: [String: Int] = [:]
+        return plan.items.filter { $0.kind == .lamp }.map { i in
+            let kind = i.isSpot ? "Spot" : "Lampe"
+            n[kind, default: 0] += 1
+            let r = rooms.first { Norms.pointIn(i.pos, $0.axis) }
+            let room = r.map { " · " + Norms.usage(of: $0, in: plan, roomCount: rooms.count).0.short } ?? ""
+            return (id: i.id, name: "\(kind) \(n[kind] ?? 1)\(room)")
+        }
+    }
+    /// Les lampes d'un interrupteur : celles reliées (v1.31), sinon celles de sa pièce.
+    func lampsOf(switch s: Item, in plan: Plan) -> (ids: [UUID], linked: Bool) {
+        let own = (s.controls ?? []).filter { id in plan.items.contains { $0.id == id && $0.kind == .lamp } }
+        if !own.isEmpty { return (own, true) }
+        let at = Norms.point(of: s, in: plan)
+        guard let r = Rooms.find(in: plan).first(where: { Norms.pointIn(at, $0.axis) }) else { return ([], false) }
+        return (plan.items.filter { $0.kind == .lamp && Norms.pointIn($0.pos, r.axis) }.map(\.id), false)
+    }
+    /// Allume (si toutes sont éteintes) ou éteint ces lampes. Rend vrai si allumées.
+    @discardableResult
+    func toggleLamps(_ ids: [UUID]) -> Bool {
+        let on = ids.allSatisfy { View3D.lampsOff.contains($0) }
+        for id in ids { if on { View3D.lampsOff.remove(id) } else { View3D.lampsOff.insert(id) } }
+        rebuild3D()
+        return on
+    }
+    /// Un clic dans la 3D sur un interrupteur ou une lampe : allume / éteint. Rend vrai s'il a servi.
+    func switch3D(at v: CGPoint) -> Bool {
+        guard let plan = editor.plan, case let .item(id)? = pick3D(at: v), let it = plan.items.first(where: { $0.id == id }) else { return false }
+        if it.kind == .lamp { bar3D.flash(toggleLamps([id]) ? "Lampe allumée." : "Lampe éteinte."); return true }
+        guard it.kind == .lightSwitch else { return false }
+        let (ids, linked) = lampsOf(switch: it, in: plan)
+        guard !ids.isEmpty else { bar3D.flash("Cet interrupteur n'allume aucune lampe : sur le plan, choisis-le puis « Relier à des lampes sur le plan… »."); return true }
+        let on = toggleLamps(ids)
+        let night = View3D.hour < 8 || View3D.hour > 19 ? "" : " Mets la nuit avec le soleil pour mieux voir."
+        bar3D.flash("\(on ? "Allumé" : "Éteint") : \(ids.count) lampe\(ids.count > 1 ? "s" : "")\(linked ? "" : " de la pièce (interrupteur relié à aucune lampe)").\(night)")
+        return true
+    }
+    /// Le menu du bouton Lumières : chaque lampe (cochée = allumée), tout allumer / éteindre, la nuit.
+    func lightsMenu(from button: NSButton) {
+        guard let plan = editor.plan else { return }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        let list = lampList(plan)
+        let head = NSMenuItem(title: list.isEmpty ? "Aucune lampe dans ce plan" : "Lumières (clique pour allumer / éteindre)", action: nil, keyEquivalent: "")
+        head.isEnabled = false
+        menu.addItem(head)
+        for l in list {
+            let it = BlockMenuItem(l.name) { [weak self] in self?.toggleLamps([l.id]) }
+            it.state = View3D.lampsOff.contains(l.id) ? .off : .on
+            menu.addItem(it)
+        }
+        if !list.isEmpty {
+            menu.addItem(.separator())
+            menu.addItem(BlockMenuItem("Tout allumer") { [weak self] in for l in list { View3D.lampsOff.remove(l.id) }; self?.rebuild3D() })
+            menu.addItem(BlockMenuItem("Tout éteindre") { [weak self] in for l in list { View3D.lampsOff.insert(l.id) }; self?.rebuild3D() })
+            menu.addItem(BlockMenuItem("Voir de nuit (21 h)") { [weak self] in View3D.hour = 21; self?.bar3D.syncHour(); self?.rebuild3D() })
+        }
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+    }
+}
