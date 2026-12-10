@@ -52,6 +52,13 @@ const ICONS = {
   import: '<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>',
 };
 
+Cat.setPhotoSource(() => editor.project?.textures);
+let fullWarned = false;
+addEventListener('volum-plein', () => {
+  if (fullWarned) return; fullWarned = true;
+  dialog('Mémoire du navigateur pleine', 'Le projet est trop gros pour être gardé dans le navigateur (photos). Enregistre-le en fichier .volum (menu ⋯ → Enregistrer), ou retire une matière photo.', [], 'OK');
+});
+
 const TOOLS = [
   { id: 'select', label: 'Sélection', key: 'V' },
   { id: 'room', label: 'Pièce (rectangle)', key: 'N' },
@@ -586,9 +593,21 @@ function renderInspector() {
     el.append(h('div', { class: 'group-title' }, 'Tous les murs'));
     el.append(numField('Hauteur', hMax, 'cm', (v) => ch((p) => p.walls.forEach((w) => { w.height = Math.max(v, 10); })), { min: 10 }));
     el.append(h('div', { class: 'group-title' }, 'Sol'));
-    el.append(swatches(Cat.FLOORS, plan.floor.split('#')[0], (id) => ch((p) => { p.floor = id; })));
+    el.append(swatches([...Cat.FLOORS, ...photoSwatches()], plan.floor.split('#')[0], (id) => ch((p) => { p.floor = id; })));
+    el.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => addPhotoTexture((id) => ch((p) => { p.floor = id; })) }, 'Sol depuis une photo…')));
     el.append(h('div', { class: 'group-title' }, 'Couleur des murs'));
-    el.append(swatches(Cat.WALL_COLORS, plan.wallColor, (id) => ch((p) => { p.wallColor = id; })));
+    el.append(swatches([...Cat.WALL_COLORS, ...photoSwatches()], plan.wallColor, (id) => ch((p) => { p.wallColor = id; })));
+    el.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => addPhotoTexture((id) => ch((p) => { p.wallColor = id; })) }, 'Murs depuis une photo…')));
+    const phs = Cat.photos();
+    if (phs.length) {
+      el.append(h('div', { class: 'group-title' }, 'Matières photo du projet'));
+      for (const t of phs) {
+        el.append(h('div', { class: 'btn-row', style: 'align-items:center' },
+          h('span', { class: 'swatch', style: `background:url(${t.data}) center/cover;flex:none` }),
+          h('span', { class: 'small', style: 'flex:1' }, `${t.name} · ${String(t.size).replace('.', ',')} cm`),
+          h('button', { class: 'btn danger', 'data-tip': 'Retirer cette matière', onclick: () => removePhotoTexture(t.id) }, '×')));
+      }
+    }
     el.append(h('div', { class: 'group-title' }, 'Calques'));
     const chk = (label, on, fn) => { const c = h('input', { type: 'checkbox', checked: on, onchange: (e) => { fn(e.target.checked); plan2d.draw(); } }); return h('label', { class: 'check' }, c, label); };
     el.append(chk('Cotes des murs', editor.showDims, (v) => { editor.showDims = v; }));
@@ -616,7 +635,8 @@ function renderInspector() {
       el.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => ch(() => Struct.flipLayers(w)) }, 'Retourner les couches')));
     }
     el.append(h('div', { class: 'group-title' }, 'Couleur de ce mur'));
-    el.append(swatches([{ id: '', name: 'Comme les autres', hex: 'linear-gradient(135deg,#fff 45%,#d33 46%,#d33 54%,#fff 55%)' }, ...Cat.WALL_COLORS], w.color || '', (id) => ch(() => { if (id) w.color = id; else delete w.color; })));
+    el.append(swatches([{ id: '', name: 'Comme les autres', hex: 'linear-gradient(135deg,#fff 45%,#d33 46%,#d33 54%,#fff 55%)' }, ...Cat.WALL_COLORS, ...photoSwatches()], w.color || '', (id) => ch(() => { if (id) w.color = id; else delete w.color; })));
+    el.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => addPhotoTexture((id) => ch((p) => { const o = p.walls.find((x) => x.id === w.id); if (o) o.color = id; })) }, 'Ce mur depuis une photo…')));
     el.querySelector('.swatch').style.background = 'linear-gradient(135deg,#fff 45%,#d33 46%,#d33 54%,#fff 55%)';
     el.append(h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !w.hideDim, onchange: (e) => ch(() => { if (e.target.checked) delete w.hideDim; else w.hideDim = true; }) }), 'Afficher la cote'));
     el.append(h('div', { class: 'btn-row' },
@@ -1125,6 +1145,47 @@ async function exportDXF() {
 
 // La 3D du plan dans un fichier : OBJ (tous les logiciels), GLB (Blender, Twinmotion, web), USDZ (Apple, Réalité augmentée), STL (impression 3D).
 // Unité : le mètre.
+// Matières depuis une photo (v1.28) : une photo de parquet, de carrelage, de papier peint ou de pierre devient une matière du projet.
+const photoSwatches = () => Cat.photos().map((t) => ({ id: 'photo:' + t.id, name: t.name, hex: `url(${t.data}) center/cover` }));
+function pickImage() {
+  return new Promise((resolve) => {
+    const inp = h('input', { type: 'file', accept: 'image/*', style: 'display:none' });
+    inp.addEventListener('change', () => resolve(inp.files[0] || null)); document.body.append(inp); inp.click(); setTimeout(() => inp.remove(), 60000);
+  });
+}
+/** Carré pris au centre de la photo, 512 px, en JPEG ; et sa couleur moyenne (pour le plan 2D et les façades). */
+async function photoToTexture(file) {
+  const url = URL.createObjectURL(file);
+  try {
+    const img = await new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = url; });
+    const side = Math.min(img.naturalWidth, img.naturalHeight), S = Math.min(512, side);
+    const c = document.createElement('canvas'); c.width = c.height = S;
+    const g = c.getContext('2d'); g.drawImage(img, (img.naturalWidth - side) / 2, (img.naturalHeight - side) / 2, side, side, 0, 0, S, S);
+    const px = g.getImageData(0, 0, S, S).data; let r = 0, gg = 0, b = 0, n = 0;
+    for (let k = 0; k < px.length; k += 4 * 16) { r += px[k]; gg += px[k + 1]; b += px[k + 2]; n++; }
+    const hex = '#' + [r, gg, b].map((v) => Math.round(v / n).toString(16).padStart(2, '0')).join('').toUpperCase();
+    return { data: c.toDataURL('image/jpeg', 0.82), hex };
+  } finally { URL.revokeObjectURL(url); }
+}
+async function addPhotoTexture(apply) {
+  const file = await pickImage(); if (!file) return;
+  let tx; try { tx = await photoToTexture(file); } catch { await dialog('Photo', 'Je n\'arrive pas à lire cette image.', [], 'OK'); return; }
+  const r = await dialog('Matière depuis une photo', 'Volum garde un carré pris au centre de la photo et le répète sur la surface. Indique la largeur réelle de ce que montre la photo (par exemple 60 cm pour un carreau de 60 cm).', [
+    { id: 'name', label: 'Nom', value: (file.name || 'Photo').replace(/\.[^.]+$/, '').slice(0, 40) },
+    { id: 'size', label: 'Largeur réelle', type: 'number', value: 100, unit: 'cm' },
+  ], 'Ajouter');
+  if (!r) return;
+  const t = { id: uid(), name: (r.name || 'Photo').trim() || 'Photo', size: Math.max(parseFloat(String(r.size).replace(',', '.')) || 100, 5), hex: tx.hex, data: tx.data };
+  editor.project.textures = [...(editor.project.textures || []), t];
+  apply('photo:' + t.id);
+}
+function removePhotoTexture(id) {
+  const key = 'photo:' + id;
+  editor.change((p) => { if (p.floor === key) p.floor = 'parquet-clair'; if (p.wallColor === key) p.wallColor = 'blanc'; for (const w of p.walls) if (w.color === key) delete w.color; });
+  for (const pl of editor.project.plans) { if (pl.floor === key) pl.floor = 'parquet-clair'; if (pl.wallColor === key) pl.wallColor = 'blanc'; for (const w of pl.walls) if (w.color === key) delete w.color; }
+  editor.project.textures = (editor.project.textures || []).filter((t) => t.id !== id);
+  editor.changed(); renderInspector();
+}
 // Dessin précis (v1.27) : copie parallèle d'un mur.
 async function offsetWall(w) {
   const r = await dialog('Décaler le mur', 'Crée une copie parallèle du mur, à la distance choisie (d\'axe en axe). Un nombre négatif la met de l\'autre côté.', [

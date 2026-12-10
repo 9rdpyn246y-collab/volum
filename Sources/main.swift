@@ -1487,6 +1487,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 print("SMOKE dessin précis : arc en \(arc.count - 1) murs, accrochages OK")
             }
         }
+        step("matières depuis une photo") {
+            let img = NSImage(size: NSSize(width: 300, height: 200), flipped: false) { r in
+                NSColor(calibratedRed: 0.7, green: 0.35, blue: 0.25, alpha: 1).setFill(); r.fill()
+                NSColor.white.setStroke()
+                for y in stride(from: 0.0, to: 200.0, by: 25.0) { let l = NSBezierPath(); l.move(to: NSPoint(x: 0, y: y)); l.line(to: NSPoint(x: 300, y: y)); l.stroke() }
+                return true
+            }
+            guard let t = Materials.makePhotoTexture(img, name: "Brique test", size: 80) else { print("SMOKE ÉCHEC photo : texture"); exit(40) }
+            ed.editProject { $0.textures = ($0.textures ?? []) + [t] }
+            ed.edit { $0.floor = "photo:" + t.id; $0.wallColor = "photo:" + t.id }
+            guard Materials.floor("photo:" + t.id).pattern == .photo, Materials.photoImage("photo:" + t.id) != nil,
+                  let data = try? JSONEncoder().encode(ed.project), let back = try? JSONDecoder().decode(Project.self, from: data),
+                  back.textures?.first?.id == t.id else { print("SMOKE ÉCHEC photo : relecture"); exit(40) }
+            self.main.inspector.reload(); self.main.canvas.display()
+            self.main.set3D(true); self.main.set3D(false)
+            print("SMOKE photo : \(t.hex), \(t.data.count) caractères")
+            ed.undo(); ed.undo()
+        }
         step("métrés et quantités") {
             if let err = Quantities.selfTest(ed.project) { print("SMOKE ÉCHEC métrés : " + err); exit(36) }
             QuantitiesWindow.show()

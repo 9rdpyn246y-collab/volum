@@ -39,7 +39,7 @@ enum Scene3D {
             mat.diffuse.contents = Materials.texture(for: f)
             mat.diffuse.wrapS = .repeat
             mat.diffuse.wrapT = .repeat
-            mat.diffuse.contentsTransform = SCNMatrix4MakeScale(CGFloat(w / 100), CGFloat(d / 100), 1)
+            mat.diffuse.contentsTransform = SCNMatrix4MakeScale(CGFloat(w / f.tile), CGFloat(d / f.tile), 1)
             return mat
         }
         let rooms = Rooms.find(in: plan)
@@ -84,11 +84,22 @@ enum Scene3D {
             root.addChildNode(node)
             let L = w.length, H = w.height, T = w.thickness
             let wallMat = material(Materials.wall(w.color ?? plan.wallColor).color)
+            // matière depuis une photo (v1.28) : la photo garde sa taille réelle sur chaque morceau de mur
+            let wallPhotoID = Materials.photo(w.color ?? plan.wallColor).map { "photo:" + $0.id }
+            let wallTile = Materials.photo(w.color ?? plan.wallColor)?.size ?? 100
 
             func box(_ x0: Double, _ x1: Double, _ y0: Double, _ y1: Double, _ mat: SCNMaterial, depth: Double? = nil, z: Double = 0) {
                 guard x1 - x0 > 0.1, y1 - y0 > 0.1 else { return }
                 let g = SCNBox(width: m(x1 - x0), height: m(y1 - y0), length: m(depth ?? T), chamferRadius: 0)
                 g.firstMaterial = mat
+                if mat === wallMat, let pid = wallPhotoID, let img = Materials.photoImage(pid) {
+                    let pm = material(.white, roughness: 0.85)
+                    pm.diffuse.contents = img
+                    pm.diffuse.wrapS = .repeat
+                    pm.diffuse.wrapT = .repeat
+                    pm.diffuse.contentsTransform = SCNMatrix4MakeScale(CGFloat((x1 - x0) / wallTile), CGFloat((y1 - y0) / wallTile), 1)
+                    g.firstMaterial = pm
+                }
                 let n = SCNNode(geometry: g)
                 n.position = SCNVector3(m((x0 + x1) / 2), m((y0 + y1) / 2), m(z))
                 if mat === glassMat { n.castsShadow = false }   // le soleil passe par les vitres

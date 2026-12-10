@@ -1,5 +1,12 @@
 # Journal des versions
 
+## v1.28 — 2026-12-09
+- Nouveau : les matières depuis une photo. Une photo de ton parquet, de ton carrelage, de ton papier peint ou d'un mur en pierre devient une matière du projet, à sa taille réelle, dans la 3D (et dans les rendus, la visite, les images).
+  - Sol, murs, ou un seul mur : Mac → panneau du plan, « Sol » ou « Murs » → « Depuis une photo… » (ou mur choisi → Couleur) ; site → panneau du plan, « Sol depuis une photo… », « Murs depuis une photo… », ou « Ce mur depuis une photo… ».
+  - Volum garde un carré pris au centre de la photo (512 px) et te demande la largeur réelle qu'il montre (par exemple 60 cm pour un carreau de 60 cm).
+  - Sur le plan 2D, les façades et le PDF, la matière prend la couleur moyenne de la photo.
+  - Les matières photo sont gardées dans le projet (aussi dans le fichier .volum, entre le Mac et le site). On peut les retirer dans le panneau du plan.
+
 ## v1.27 — 2026-12-09
 - Nouveau : le dessin précis.
   - Au crayon, tape la longueur (« 350 »), la longueur et l'angle (« 350<30 » : 30° vers le haut à partir de la droite) ou un décalage (« 120;-40 » : 120 cm à droite, 40 cm vers le bas), puis Entrée.

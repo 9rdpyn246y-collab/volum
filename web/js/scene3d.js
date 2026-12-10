@@ -75,8 +75,30 @@ function mat(hex, { rough = 0.8, opacity = 1, emissive = null } = {}) {
 }
 
 const texCache = new Map();
+let texRedraw = () => {};
+/** Matière depuis une photo (v1.28) : l'image couvre `size` cm, et se répète. */
+function photoTexture(ph) {
+  const key = ph.id + ':' + ph.img.length;
+  if (texCache.has(key)) return texCache.get(key);
+  const img = new Image();
+  const tex = new THREE.Texture(img);
+  img.onload = () => { tex.needsUpdate = true; texRedraw(); };
+  img.src = ph.img;
+  tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  tex.repeat.set(100 / ph.size, 100 / ph.size);
+  texCache.set(key, tex);
+  return tex;
+}
+/** Matière photo d'un morceau de mur de w × h cm (la photo garde sa taille réelle). */
+function photoWallMat(ph, w, h) {
+  const t = photoTexture(ph).clone(); t.needsUpdate = true;
+  t.repeat.set(Math.max(w, 1) / ph.size, Math.max(h, 1) / ph.size);
+  const img = t.image; if (img && !img.complete) img.addEventListener('load', () => { t.needsUpdate = true; texRedraw(); });
+  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.85, metalness: 0 });
+}
 /** Texture de sol : 1 m × 1 m qui se répète. */
 function floorTexture(f) {
+  if (f.pattern === 'photo') return photoTexture(f);
   if (texCache.has(f.id + f.hex)) return texCache.get(f.id + f.hex);
   const s = 256, c = document.createElement('canvas'); c.width = c.height = s;
   const g = c.getContext('2d');
@@ -114,6 +136,7 @@ function floorTexture(f) {
 export class Scene3D {
   constructor(container) {
     this.el = container;
+    texRedraw = () => this.render();
     this.renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.renderer.shadowMap.enabled = true;
@@ -289,7 +312,10 @@ export class Scene3D {
       const ground = outdoor || !rooms.length ? Cat.floor(outdoor ? 'pelouse' : plan.floor) : null;
       const geo = new THREE.PlaneGeometry(m(fw), m(fd));
       const material = ground ? floorMat(ground, 0.9) : new THREE.MeshStandardMaterial({ color: '#E3E8F0', roughness: 1 });
-      if (ground) { material.map = material.map.clone(); material.map.needsUpdate = true; material.map.repeat.set(m(fw), m(fd)); }
+      if (ground) {
+        const k = ground.pattern === 'photo' ? 100 / ground.size : 1;
+        material.map = material.map.clone(); material.map.needsUpdate = true; material.map.repeat.set(m(fw) * k, m(fd) * k);
+      }
       const g = new THREE.Mesh(geo, material);
       g.rotation.x = -Math.PI / 2;
       g.position.set(m((b.min.x + b.max.x) / 2), -0.006, m((b.min.y + b.max.y) / 2));
@@ -315,6 +341,7 @@ export class Scene3D {
       tag = { wall: w.id };
       const H = w.height, T = w.thickness;
       const dir = wallDir(w), rot = -Math.atan2(dir.y, dir.x);
+      const wph = Cat.photo(w.color || plan.wallColor);
       const wm = mat(Cat.wallColor(w.color || plan.wallColor), { rough: 0.9 });
       const at = (t, h, off = 0) => { const p = wallPoint(w, t), n = wallNormal(w); return [m(p.x + n.x * off), m(h), m(p.y + n.y * off)]; };
       const openings = plan.items.filter((i) => i.wallID === w.id && ITEM_KINDS[i.kind].opening)
@@ -325,7 +352,7 @@ export class Scene3D {
       const solid = (t0, t1, y0, y1) => {
         if (t1 - t0 < 0.5 || y1 - y0 < 0.5) return;
         const [x, y, z] = at((t0 + t1) / 2, (y0 + y1) / 2);
-        box(m(t1 - t0), m(y1 - y0), m(T), wm, x, y, z, rot);
+        box(m(t1 - t0), m(y1 - y0), m(T), wph ? photoWallMat(wph, t1 - t0, y1 - y0) : wm, x, y, z, rot);
       };
       for (const o of openings) {
         solid(cur, o.t0, 0, H);

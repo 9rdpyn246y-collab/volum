@@ -115,7 +115,9 @@ struct Furniture: Codable, Equatable {
 
 struct NamedColor { let id: String; let name: String; let color: NSColor }
 struct FloorMaterial { let id: String; let name: String; let base: NSColor; let pattern: Pattern
-    enum Pattern { case planks, tiles, plain, grass, carpet }
+    /// Largeur réelle couverte par la texture (cm) : 100 pour les sols dessinés, la taille de la photo sinon.
+    var tile: Double = 100
+    enum Pattern { case planks, tiles, plain, grass, carpet, photo }
 }
 
 enum Materials {
@@ -162,6 +164,7 @@ enum Materials {
 
     static func wall(_ id: String?) -> NamedColor {
         if let id = id, let c = hex(id) { return NamedColor(id: id, name: "Couleur réelle", color: c) }
+        if let t = photo(id) { return NamedColor(id: "photo:" + t.id, name: t.name, color: hex(t.hex) ?? walls[0].color) }
         return walls.first { $0.id == id } ?? walls[0]
     }
     /// « #RRGGBB » → couleur (couleurs réelles relevées sur les photos, objets perso).
@@ -175,6 +178,7 @@ enum Materials {
     }
     /// Sol : « parquet-clair » ou, avec sa vraie couleur, « parquet-clair#9A7450 ».
     static func floor(_ id: String) -> FloorMaterial {
+        if let t = photo(id) { return FloorMaterial(id: "photo:" + t.id, name: t.name, base: hex(t.hex) ?? floors[0].base, pattern: .photo, tile: t.size) }
         let parts = id.split(separator: "#", maxSplits: 1).map(String.init)
         let base = floors.first { $0.id == parts.first } ?? floors[0]
         if parts.count == 2, let c = hex("#" + parts[1]) { return FloorMaterial(id: id, name: base.name + " (couleur réelle)", base: c, pattern: base.pattern) }
@@ -183,8 +187,52 @@ enum Materials {
 
     private static var textureCache: [String: NSImage] = [:]
 
+    // MARK: matières depuis une photo (v1.28)
+
+    /// D'où viennent les matières photo (le projet ouvert ; changé pour les tests).
+    static var photoSource: () -> [PhotoTexture] = { Editor.shared.project.textures ?? [] }
+    static var photos: [PhotoTexture] { photoSource().filter { !$0.data.isEmpty } }
+    static func photo(_ id: String?) -> PhotoTexture? {
+        guard let id = id, id.hasPrefix("photo:") else { return nil }
+        let key = String(id.dropFirst(6))
+        return photos.first { $0.id == key }
+    }
+    private static var photoCache: [String: (Int, NSImage)] = [:]
+    /// L'image d'une matière photo (« photo:<id> »).
+    static func photoImage(_ id: String) -> NSImage? {
+        guard let t = photo(id) else { return nil }
+        if let c = photoCache[t.id], c.0 == t.data.count { return c.1 }
+        let b64 = t.data.components(separatedBy: ",").last ?? ""
+        guard let d = Data(base64Encoded: b64), let img = NSImage(data: d) else { return nil }
+        photoCache[t.id] = (t.data.count, img)
+        return img
+    }
+    /// Carré pris au centre de l'image, 512 px, en JPEG (data URL) ; et sa couleur moyenne « #RRGGBB ».
+    static func makePhotoTexture(_ image: NSImage, name: String, size: Double) -> PhotoTexture? {
+        guard let cg = image.cgImage(forProposedRect: nil, context: nil, hints: nil) else { return nil }
+        let side = min(cg.width, cg.height), out = min(512, side)
+        guard side > 0, let crop = cg.cropping(to: CGRect(x: (cg.width - side) / 2, y: (cg.height - side) / 2, width: side, height: side)),
+              let ctx = CGContext(data: nil, width: out, height: out, bitsPerComponent: 8, bytesPerRow: out * 4,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return nil }
+        ctx.interpolationQuality = .high
+        ctx.draw(crop, in: CGRect(x: 0, y: 0, width: out, height: out))
+        guard let small = ctx.makeImage() else { return nil }
+        // couleur moyenne
+        var r = 0, g = 0, b = 0, n = 0
+        if let px = ctx.data?.assumingMemoryBound(to: UInt8.self) {
+            var k = 0
+            while k < out * out * 4 { r += Int(px[k]); g += Int(px[k + 1]); b += Int(px[k + 2]); n += 1; k += 4 * 16 }
+        }
+        n = max(n, 1)
+        let hexs = String(format: "#%02X%02X%02X", r / n, g / n, b / n)
+        let rep = NSBitmapImageRep(cgImage: small)
+        guard let jpg = rep.representation(using: .jpeg, properties: [.compressionFactor: 0.82]) else { return nil }
+        return PhotoTexture(name: name, size: max(size, 5), hex: hexs, data: "data:image/jpeg;base64," + jpg.base64EncodedString())
+    }
+
     /// Image qui se répète, représentant 1 m × 1 m de sol.
     static func texture(for f: FloorMaterial) -> NSImage {
+        if f.pattern == .photo, let img = photoImage(f.id) { return img }
         if let t = textureCache[f.id] { return t }
         let size = 256
         let img = NSImage(size: NSSize(width: size, height: size))
@@ -217,7 +265,7 @@ enum Materials {
                 p.move(to: NSPoint(x: 0, y: CGFloat(k) * tile)); p.line(to: NSPoint(x: CGFloat(size), y: CGFloat(k) * tile))
                 p.stroke()
             }
-        case .grass, .carpet, .plain:
+        case .grass, .carpet, .plain, .photo:
             let n = f.pattern == .plain ? 300 : 3000
             for _ in 0..<n {
                 shade(CGFloat.random(in: -0.15...0.12, using: &rng)).setFill()

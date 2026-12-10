@@ -377,6 +377,29 @@ struct Project: Codable {
     var journal: [JournalEntry]?
     /// Cartouche et page de garde des PDF : client, adresse, auteur, indice… (même champ sur le site).
     var info: ProjectInfo?
+    /// Matières depuis une photo (v1.28) : utilisées par les sols et les murs avec l'id « photo:<id> ».
+    var textures: [PhotoTexture]?
+}
+
+/// Une matière depuis une photo : carré JPEG (base64) qui couvre `size` cm, et sa couleur moyenne. Même format sur le site.
+struct PhotoTexture: Codable, Equatable {
+    var id: String
+    var name: String
+    var size: Double
+    var hex: String
+    var data: String
+    init(id: String = UUID().uuidString, name: String, size: Double, hex: String, data: String) {
+        self.id = id; self.name = name; self.size = size; self.hex = hex; self.data = data
+    }
+    enum CodingKeys: String, CodingKey { case id, name, size, hex, data }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = (try? c.decodeIfPresent(String.self, forKey: .id)) ?? UUID().uuidString
+        name = (try? c.decodeIfPresent(String.self, forKey: .name)) ?? "Photo"
+        size = max((try? c.decodeIfPresent(Double.self, forKey: .size)) ?? 100, 5)
+        hex = (try? c.decodeIfPresent(String.self, forKey: .hex)) ?? "#B0B0B0"
+        data = (try? c.decodeIfPresent(String.self, forKey: .data)) ?? ""
+    }
 }
 
 struct ProjectInfo: Codable, Equatable {
