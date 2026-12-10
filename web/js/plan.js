@@ -8,6 +8,7 @@ import * as Cat from './catalog.js';
 import { editor } from './editor.js';
 import { checkNorms, usageOf, USAGES, isSpot, itemPoint } from './norms.js';
 import * as Elec from './electric.js';
+import { elecMatch } from './electric.js';
 import { symbolOf, drawOps } from './symbols.js';
 import * as Bld from './building.js';
 import { planForVersion } from './model.js';
@@ -605,6 +606,7 @@ export class PlanCanvas {
       }
     }
     for (const i of plan.items.filter(Elec.isElectric)) {
+      if (this._filt && !elecMatch(i, plan, this._filt.f, this._filt.rooms)) continue;
       const v = this.toView(itemPoint(i, plan));
       g.beginPath(); g.arc(v.x, v.y, 11, 0, Math.PI * 2);
       g.setLineDash(i.circuit ? [] : [3, 3]); g.lineWidth = 2.5; g.strokeStyle = col(i.circuit); g.stroke();
@@ -674,6 +676,7 @@ export class PlanCanvas {
     for (const w of plan.walls) this.drawWall(w, false, L.hatch, L.couches !== false);
     if (!pr || pr.openings) for (const w of plan.walls) this.drawOpenings(w, plan);
     const showItem = (i) => (pr ? (i.kind === 'outlet' ? pr.outlets : i.kind === 'lightSwitch' ? pr.switches : i.kind === 'lamp' ? pr.lamps : true) : L.items !== false || editor.showElectric);
+    this._filt = !pr && editor.elecFilter ? { f: editor.elecFilter, rooms } : null;   // filtre de l'électricité (v1.33)
     for (const i of plan.items) if (showItem(i)) this.drawItem(i, plan);
 
     // cotes
@@ -926,8 +929,12 @@ export class PlanCanvas {
   }
 
   drawItem(i, plan) {
-    const g = this.g, sel = editor.sel?.id === i.id, col = sel ? PAL.accent : PAL.electric;
     if (ITEM_KINDS[i.kind].opening) return;
+    if (this._filt && !elecMatch(i, plan, this._filt.f, this._filt.rooms)) { this.g.save(); this.g.globalAlpha = 0.13; this.drawItem2(i, plan); this.g.restore(); return; }
+    this.drawItem2(i, plan);
+  }
+  drawItem2(i, plan) {
+    const g = this.g, sel = editor.sel?.id === i.id, col = sel ? PAL.accent : PAL.electric;
     // symboles électriques normalisés (NF EN 60617), v1.30
     const sym = symbolOf(i); if (!sym) return;
     if (i.kind === 'lamp') {

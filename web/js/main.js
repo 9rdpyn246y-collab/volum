@@ -625,6 +625,10 @@ function renderInspector() {
     // plan électrique : circuits du tableau
     el.append(h('div', { class: 'group-title' }, 'Plan électrique'));
     el.append(h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: editor.showElectric, onchange: (e) => { setElectric(e.target.checked); } }), 'Voir les circuits sur le plan'));
+    // filtre (v1.33) : ne montrer qu'un circuit, une pièce ou un type ; le reste est estompé
+    const fch = Elec.filterChoices(plan);
+    if (editor.elecFilter && !fch.some((c) => c[0] === editor.elecFilter)) editor.elecFilter = '';
+    el.append(selectField('Filtrer le plan', editor.elecFilter || '', fch, (v) => { editor.elecFilter = v; if (v && !editor.showElectric) setElectric(true); else { plan2d.draw(); renderInspector(); } }));
     for (const c of plan.circuits || []) {
       const n = Elec.countOf(c, plan), mx = Elec.maxPoints(c);
       el.append(h('div', { class: 'circuit-row' + (n > mx ? ' over' : '') },

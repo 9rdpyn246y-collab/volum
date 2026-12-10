@@ -1584,14 +1584,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                             sw.evaluate("(() => { const p = JSON.parse(JSON.stringify(plan)); p.panel.folios = 'piece'; return schemaPages(p, {}).length + '/' + lampsOf(p).length; })()") { r in
                                 print("SMOKE schéma folios : \(f) · pages par pièce / lampes = \((r as? String) ?? "?")")
                                 guard (r as? String)?.isEmpty == false else { print("SMOKE ÉCHEC schéma : folios"); exit(42) }
-                                sw.window.orderOut(nil)
-                                AppDelegate.smokeHold = false
+                                // v1.33 : longueurs de câble, tableau en modules, devis, dossier PDF avec renvois
+                                let js = "(() => { const p = JSON.parse(JSON.stringify(plan)); const e = elecProSelfTest(p); if (e) return 'ÉCHEC ' + e; const r = cableRuns(p); return r.map((x) => x.ref + ' ' + x.length + ' m').join(', ') + ' · tableau ' + panelLayout(p).rows.length + ' rangée(s) · devis ' + Math.round(totals(p).ttc) + ' € TTC · dossier ' + (printHTML(p, {}).match(/<a href/g) || []).length + ' renvois'; })()"
+                                sw.evaluate(js) { r2 in
+                                    let t = (r2 as? String) ?? "?"
+                                    print("SMOKE électricité pro : " + t)
+                                    guard !t.hasPrefix("ÉCHEC"), t != "?" else { print("SMOKE ÉCHEC électricité pro"); exit(44) }
+                                    for v in ["plan", "panel", "bom", "schema"] { sw.evaluate("document.querySelector('[data-view=\(v)]').click()") { _ in } }
+                                    sw.window.orderOut(nil)
+                                    AppDelegate.smokeHold = false
+                                }
                             }
                         }
                     }
                 }
             }
             check()
+        }
+        step("filtre de l'électricité") {
+            guard let p = ed.plan else { exit(44) }
+            let ch = Electric.filterChoices(p)
+            for (v, _) in ch { ed.elecFilter = v; self.main.canvas.display() }
+            ed.elecFilter = ""; self.main.inspector.reload()
+            print("SMOKE filtre : \(ch.count) choix")
         }
         step("personnalisation (couleurs)") {
             guard var p = ed.plan else { print("SMOKE ÉCHEC couleurs : pas de plan"); exit(43) }

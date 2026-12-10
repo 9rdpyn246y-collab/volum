@@ -77,6 +77,8 @@ final class Editor {
     var selection: Selection? {
         didSet { if oldValue != selection { notify() } }
     }
+    /// Filtre de l'électricité sur le plan (v1.33) : "c:<circuit>", "r:<x>,<y>" (une pièce), "t:outlet|lamp|lightSwitch|special" ; "" = tout.
+    var elecFilter = "" { didSet { if oldValue != elecFilter { notify() } } }
     var tool: Tool = .select {
         didSet {
             if let s = ElecSymbols.symbol(placingSymbol), tool.itemKind != s.itemKind { placingSymbol = nil }

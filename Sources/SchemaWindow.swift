@@ -4,6 +4,7 @@
 // dans un WKWebView. La page envoie le plan modifié ; Volum l'applique (annulable avec ⌘Z) et renvoie le plan à jour.
 import Cocoa
 import WebKit
+import UniformTypeIdentifiers
 
 final class SchemaWindow: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate {
     static var shared: SchemaWindow?
@@ -46,7 +47,7 @@ final class SchemaWindow: NSObject, WKScriptMessageHandler, WKNavigationDelegate
     }
 
     static func html() -> String? {
-        guard let sym = script("symbols"), let sch = script("schema") else { return nil }
+        guard let sym = script("symbols"), let sch = script("schema"), let pro = script("elecpro") else { return nil }
         let boot = """
         let plan = null, ui = null;
         const post = (m) => window.webkit.messageHandlers.volum.postMessage(m);
@@ -62,6 +63,7 @@ final class SchemaWindow: NSObject, WKScriptMessageHandler, WKNavigationDelegate
             getPlan: () => plan,
             onPropose: () => post({ propose: true }),
             onPrint: (html) => post({ print: html }),
+            onSave: (name, text) => post({ save: name, text }),
           });
           else ui.refresh(plan);
           return document.querySelectorAll('.vs-page').length;
@@ -73,6 +75,7 @@ final class SchemaWindow: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         <body><div id="root"></div><script>
         \(sym)
         \(sch)
+        \(pro)
         \(boot)
         </script></body></html>
         """
@@ -120,6 +123,7 @@ final class SchemaWindow: NSObject, WKScriptMessageHandler, WKNavigationDelegate
             Editor.shared.acting(as: Editor.volumAuthor) { Editor.shared.edit { _ = Electric.propose(&$0) } }
         }
         if let html = m["print"] as? String { printSchema(html) }
+        if let name = m["save"] as? String, let text = m["text"] as? String { save(name, text) }
     }
 
     /// Le plan modifié par la page : on reprend circuits, tableau, et pour chaque élément son circuit, son symbole et son repère.
@@ -140,6 +144,17 @@ final class SchemaWindow: NSObject, WKScriptMessageHandler, WKNavigationDelegate
         // la page a déjà ce plan : pas besoin de le lui renvoyer
         if let d = try? JSONEncoder().encode(next), let s = String(data: d, encoding: .utf8) { lastSent = s }
         Editor.shared.edit { $0 = next }
+    }
+
+    /// Nomenclature et devis en CSV (v1.33) : on demande où l'enregistrer.
+    func save(_ name: String, _ text: String) {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name
+        panel.allowedContentTypes = [.commaSeparatedText]
+        panel.beginSheetModal(for: window) { r in
+            guard r == .OK, let url = panel.url else { return }
+            do { try text.write(to: url, atomically: true, encoding: .utf8) } catch { NSSound.beep() }
+        }
     }
 
     // MARK: impression / PDF (A3 paysage)

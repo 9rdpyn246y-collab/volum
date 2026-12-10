@@ -105,3 +105,28 @@ export function removeCircuit(p, id) {
   p.circuits = (p.circuits || []).filter((c) => c.id !== id);
   for (const i of p.items) if (i.circuit === id) delete i.circuit;
 }
+
+// ---------- filtre du plan (v1.33) : un circuit, une pièce ou un type d'élément ----------
+// f : 'c:<id du circuit>' | 'r:<x>,<y>' (un point dans la pièce) | 't:outlet' | 't:lamp' | 't:lightSwitch' | 't:special'
+export function elecMatch(i, plan, f, rooms = findRooms(plan)) {
+  if (!f || !isElectric(i)) return true;
+  const [k, v] = [f.slice(0, 1), f.slice(2)];
+  if (k === 'c') return i.circuit === v;
+  if (k === 't') return v === 'special' ? symbolOf(i)?.group === 'Circuits spécialisés' : v === 'outlet' ? i.kind === 'outlet' && symbolOf(i)?.group !== 'Circuits spécialisés' : i.kind === v;
+  if (k === 'r') { const [x, y] = v.split(',').map(Number), r = rooms.find((q) => pointIn({ x, y }, q.pts)); return !!r && pointIn(itemPoint(i, plan), r.pts); }
+  return true;
+}
+/** Les choix du filtre : [[valeur, nom]…] (circuits, pièces, types). */
+export function filterChoices(plan) {
+  const rooms = findRooms(plan), out = [['', 'Tout voir']];
+  (plan.circuits || []).forEach((c, k) => out.push(['c:' + c.id, `Circuit Q${k + 1} · ${c.name}`]));
+  const seen = {};
+  rooms.forEach((r) => {
+    const u = usageOf(r, plan, rooms.length).u, name = USAGES[u]?.short || 'Pièce'; seen[name] = (seen[name] || 0) + 1;
+    const c = r.pts.reduce((a, p) => ({ x: a.x + p.x / r.pts.length, y: a.y + p.y / r.pts.length }), { x: 0, y: 0 });
+    let at = c; if (!pointIn(at, r.pts)) at = { x: (r.pts[0].x + r.pts[2 % r.pts.length].x) / 2, y: (r.pts[0].y + r.pts[2 % r.pts.length].y) / 2 };
+    out.push([`r:${Math.round(at.x)},${Math.round(at.y)}`, 'Pièce · ' + name + (seen[name] > 1 ? ' ' + seen[name] : '')]);
+  });
+  out.push(['t:outlet', 'Type · prises'], ['t:lamp', 'Type · lampes'], ['t:lightSwitch', 'Type · interrupteurs'], ['t:special', 'Type · appareils (circuits spécialisés)']);
+  return out;
+}
