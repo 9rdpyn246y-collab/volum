@@ -98,6 +98,20 @@ enum Electric {
             p.items[k].controls = mine.map(\.id)
             p.items[k].circuit = mine.first.flatMap { l in p.items.first { $0.id == l.id }?.circuit }
         }
+        // folio de chaque circuit (schéma électrique, v1.31) : la pièce où il a le plus de points
+        let names = rooms.map { Norms.usage(of: $0, in: p, roomCount: rooms.count).0.short }
+        var roomName: [String] = []
+        for (k, n) in names.enumerated() {
+            let same = names.filter { $0 == n }.count
+            roomName.append(same > 1 ? "\(n) \(names[0...k].filter { $0 == n }.count)" : n)
+        }
+        for c in p.circuits.indices {
+            var votes: [Int: Int] = [:]
+            for i in p.items where i.circuit == p.circuits[c].id {
+                if let k = roomIndex(Norms.point(of: i, in: p), rooms) { votes[k, default: 0] += 1 }
+            }
+            if let best = votes.max(by: { $0.value < $1.value || ($0.value == $1.value && $0.key > $1.key) }) { p.circuits[c].folio = roomName[best.key] }
+        }
         return p.circuits.count
     }
 

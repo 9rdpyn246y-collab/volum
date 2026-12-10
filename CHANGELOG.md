@@ -1,5 +1,10 @@
 # Journal des versions
 
+## v1.31 — 2026-12-10
+- Nouveau : relier un interrupteur à ses lampes directement sur le plan. Choisis l'interrupteur, « Relier à des lampes sur le plan… », puis clique sur chaque lampe qu'il allume (re-clique pour enlever) ; Échap pour finir. Un interrupteur peut allumer plusieurs lampes. Les liens se voient en pointillés bleus quand l'interrupteur est choisi.
+- Schéma électrique : même réglage dans l'éditeur (cases « Allume » quand tu cliques sur un interrupteur). Les lampes sont repérées L1, L2… et l'interrupteur affiche « → L1 L2 ». Le plan et le schéma restent toujours d'accord (c'est la même information).
+- Schéma électrique : les folios. Clique sur l'arrivée → « Folios » : « À la suite » (un seul folio si tout tient) ou « Un folio par pièce ». Chaque circuit a sa « Pièce (folio) », remplie par « Proposer depuis le plan » (la pièce où il a le plus de points) et modifiable.
+
 ## v1.30 — 2026-12-10
 - Nouveau : le schéma électrique complet (schéma unifilaire), aux normes NF C 15-100, avec les vrais symboles (NF EN 60617), sans la maison : seulement les symboles reliés à leurs disjoncteurs.
   - Tout y est : arrivée ENEDIS et câble de branchement, compteur Linky, câble vers le disjoncteur de branchement (AGCP 500 mA), parafoudre, barrette et prise de terre, interrupteurs différentiels 30 mA (type AC ou A), disjoncteurs (courbe C), câble de chaque circuit (U1000 R2V 3G1,5 / 2,5 / 6…), puis chaque prise, lampe, interrupteur et appareil.

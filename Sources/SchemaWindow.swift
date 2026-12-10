@@ -134,6 +134,7 @@ final class SchemaWindow: NSObject, WKScriptMessageHandler, WKNavigationDelegate
             next.items[k].circuit = n.circuit
             next.items[k].symbol = n.symbol
             next.items[k].label = n.label
+            next.items[k].controls = n.controls
         }
         guard next != cur else { return }
         // la page a déjà ce plan : pas besoin de le lui renvoyer

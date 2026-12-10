@@ -132,7 +132,9 @@ class EditorState {
     this.emit('open');
   }
   setPlan(i) { this.flushJournal(); this.planIndex = i; this._journalBase = this.plan ? JSON.stringify(this.plan) : null; this.sel = null; this.undoStack = []; this.redoStack = []; this.emit('plan'); }
-  setTool(t) { this.tool = t; if (t !== 'furniture') this.placing = null; if (this.placingSymbol?.kind !== t) this.placingSymbol = null; this.emit('tool'); }
+  setTool(t) { this.tool = t; if (t !== 'furniture') this.placing = null; if (this.placingSymbol?.kind !== t) this.placingSymbol = null; this.linking = null; this.emit('tool'); }
+  /** Relier un interrupteur à des lampes sur le plan (v1.31) : id de l'interrupteur, ou null. */
+  setLinking(id) { this.linking = id || null; if (id) this.sel = { kind: 'item', id }; this.emit('tool'); this.emit('select'); }
   select(sel) { this.sel = sel; this.emit('select'); }
 
   /** À appeler avant toute modification du plan (pour annuler). */
