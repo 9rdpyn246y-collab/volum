@@ -7,7 +7,8 @@ import {
 } from './model.js';
 import * as Cat from './catalog.js';
 import { newVersion, switchVersion, deleteCurrentVersion, straighten, wallNormal, makeWall, makeItem as makeItemFor } from './model.js';
-import { buildPrompt, aiLink, AIS, currentAI, setAI, parseActions, applyActions } from './claude.js';
+import { buildPrompt, aiLink, AIS, currentAI, setAI, parseActions, applyActions, runAction } from './claude.js';
+import * as Keys from './aikeys.js';
 import { describe as describeChanges, USER, VOLUM, aiAuthor } from './journal.js';
 import * as Elec from './electric.js';
 import * as Bld from './building.js';
@@ -123,7 +124,7 @@ function dialog(title, text, fields, okLabel = 'OK', extra = []) {
         box.append(h('label', { class: 'check' }, input, ' ', f.label)); continue;
       }
       if (f.type === 'select') input = h('select', {}, f.options.map(([v, l]) => h('option', { value: v, selected: v === f.value }, l)));
-      else input = h('input', { type: f.type || 'text', value: f.value ?? '', min: f.min, step: f.step || 'any' });
+      else input = h('input', { type: f.type || 'text', value: f.value ?? '', min: f.min, step: f.step || 'any', ...(f.placeholder ? { placeholder: f.placeholder } : {}) });
       inputs[f.id] = input;
       box.append(h('div', { class: 'field' }, h('label', {}, f.label),
         f.type === 'select' ? input : h('div', { class: 'num' }, input, f.unit ? h('span', { class: 'unit' }, f.unit) : null)));
@@ -884,13 +885,15 @@ function askClaude() {
         h('button', { type: 'button', class: 'btn', onclick: () => { editor.undo(); changesBox.innerHTML = ''; note.textContent = 'Changements annulés.'; } }, 'Annuler ces changements'));
     }
   };
+  if (Keys.getKey(ai.id)) { askWithKey(ai, back, close); return; }
   const box = h('div', { class: 'dialog', style: 'width:min(520px,92vw)' },
     h('h3', {}, 'Demander à ' + ai.name),
     h('p', { class: 'muted small' }, `Avec ton compte ${ai.name}, sans clé API : Volum ouvre ${ai.site} avec ta question et tout le plan (cotes, murs, portes, prises, meubles). Tu peux y glisser des photos de la pièce pour les couleurs et les matières.`),
     q,
     h('div', { class: 'actions', style: 'justify-content:space-between;align-items:center;margin:8px 0 14px' },
       h('button', { type: 'button', class: 'btn primary', onclick: send }, 'Ouvrir dans ' + ai.site),
-      h('button', { type: 'button', class: 'link', onclick: () => { close(); showWelcome(AI_PAGE); } }, 'Changer d\'IA')),
+      h('span', {}, h('button', { type: 'button', class: 'link', onclick: () => editKey(ai) }, 'Clé API…'), ' · ',
+        h('button', { type: 'button', class: 'link', onclick: () => { close(); showWelcome(AI_PAGE); } }, 'Changer d\'IA'))),
     reply,
     note,
     changesBox,
@@ -898,6 +901,70 @@ function askClaude() {
       h('button', { type: 'button', class: 'btn', onclick: close }, 'Fermer'),
       h('button', { type: 'button', class: 'btn primary', onclick: apply }, 'Appliquer la réponse de ' + ai.name)));
   back.onclick = (e) => { if (e.target === back) close(); };
+  back.append(box); back.hidden = false;
+  q.focus();
+}
+
+// Clé API (v1.29) : l'IA répond et modifie le plan ici, sans passer par son site.
+const keyChats = {};
+let keyChatPlan = null;
+async function editKey(ai) {
+  const has = !!Keys.getKey(ai.id);
+  const r = await dialog('Ta clé API ' + ai.name, `Facultatif : sans clé, Volum passe par ${ai.site} avec ton abonnement. Avec une clé (${Keys.CONSOLE[ai.id]}), ${ai.name} répond et modifie le plan directement ici ; l'usage est payé à la demande sur ton compte ${ai.company}. La clé reste dans ce navigateur, sur cet appareil : ne l'enregistre pas sur un ordinateur partagé.`, [
+    { id: 'k', label: 'Clé', type: 'password', value: '', placeholder: has ? '••• enregistrée' : Keys.PLACEHOLDER[ai.id] },
+    { id: 'm', label: 'Modèle', value: Keys.getModel(ai.id) },
+  ], 'Enregistrer', has ? ['Effacer la clé'] : []);
+  if (!r) return;
+  if (r === 'Effacer la clé') Keys.setKey(ai.id, '');
+  else { if (r.k?.trim()) Keys.setKey(ai.id, r.k.trim()); Keys.setModel(ai.id, r.m); }
+  delete keyChats[ai.id];
+  askClaude();
+}
+function askWithKey(ai, back, close) {
+  if (keyChatPlan !== editor.plan?.id) { for (const k in keyChats) delete keyChats[k]; keyChatPlan = editor.plan?.id; }
+  const chat = keyChats[ai.id] || (keyChats[ai.id] = new Keys.KeyChat(ai.id, (name, args) => runAction(editor.plan, name, args)));
+  chat.planProvider = () => editor.plan;
+  const log = h('div', { class: 'ai-log', style: 'max-height:42vh;overflow:auto;margin:10px 0;font-size:14px;line-height:1.45' });
+  const say = (who, text) => { log.append(h('p', { style: 'margin:0 0 8px;white-space:pre-wrap' }, h('b', { style: `color:${who === 'Toi' ? '#3B82F5' : '#D98C05'}` }, who + ' : '), text)); log.scrollTop = log.scrollHeight; };
+  for (const m of chat.shown || []) say(m[0], m[1]);
+  chat.shown = chat.shown || [];
+  const sayKeep = (who, text) => { chat.shown.push([who, text]); say(who, text); };
+  if (!chat.shown.length) say(ai.name, 'Salut ! Je vois ton plan. Demande-moi par exemple : « aménage la chambre avec un lit 140, un bureau et une armoire ».');
+  const q = h('textarea', { rows: 2, placeholder: 'Ex. : place un bureau sous la fenêtre', style: 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid #d5d9e0' });
+  const note = h('p', { class: 'muted small' }, '');
+  const changesBox = h('div', { class: 'ai-changes' });
+  const sendBtn = h('button', { type: 'button', class: 'btn primary' }, 'Envoyer');
+  const send = async () => {
+    const text = q.value.trim(); if (!text || sendBtn.disabled) return;
+    q.value = ''; sayKeep('Toi', text); sendBtn.disabled = true; note.textContent = ai.name + ' réfléchit…'; changesBox.innerHTML = '';
+    const before = JSON.parse(JSON.stringify(editor.plan));
+    editor.flushJournal(); editor.snapshot();
+    let err = null, n = 0;
+    try {
+      err = await chat.send(text, [], { onText: (t) => sayKeep(ai.name, t), onChanges: (k) => { n = k; note.textContent = `${ai.name} modifie le plan… (${k})`; editor.changed(); } });
+    } catch (e) { err = e.message || String(e); }
+    sendBtn.disabled = false; note.textContent = '';
+    if (n) { editor.flushJournal(aiAuthor(ai.name)); rebuild3D(true); } else editor.undoStack.pop();
+    if (err) sayKeep('Volum', err);
+    if (n) {
+      const d = describeChanges(before, editor.plan);
+      plan2d.highlightIds(d.changed);
+      changesBox.append(h('b', {}, `Ce que ${ai.name} a changé :`), h('ul', {}, d.lines.slice(0, 25).map((l) => h('li', {}, l))),
+        h('button', { type: 'button', class: 'btn', onclick: () => { editor.undo(); changesBox.innerHTML = ''; note.textContent = 'Changements annulés.'; } }, 'Annuler ces changements'));
+    }
+  };
+  sendBtn.onclick = send;
+  q.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } e.stopPropagation(); });
+  const box = h('div', { class: 'dialog', style: 'width:min(560px,92vw)' },
+    h('h3', {}, 'Demander à ' + ai.name),
+    h('p', { class: 'muted small' }, `Avec ta clé API ${ai.name} : ${ai.name} voit tout le plan et le modifie directement (⌘Z ou « Annuler ces changements » pour revenir en arrière).`),
+    log, q, note, changesBox,
+    h('div', { class: 'actions', style: 'justify-content:space-between;align-items:center' },
+      h('span', {}, h('button', { type: 'button', class: 'link', onclick: () => editKey(ai) }, 'Clé API…'), ' · ',
+        h('button', { type: 'button', class: 'link', onclick: () => { delete keyChats[ai.id]; askClaude(); } }, 'Nouvelle conversation'), ' · ',
+        h('button', { type: 'button', class: 'link', onclick: () => { close(); showWelcome(AI_PAGE); } }, 'Changer d\'IA')),
+      h('span', {}, h('button', { type: 'button', class: 'btn', onclick: close }, 'Fermer'), ' ', sendBtn)));
+  back.innerHTML = ''; back.onclick = (e) => { if (e.target === back) close(); };
   back.append(box); back.hidden = false;
   q.focus();
 }

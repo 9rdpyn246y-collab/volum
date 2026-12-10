@@ -37,7 +37,9 @@ final class ClaudeSession {
     /// Nom noté dans le journal pour les changements faits par `run`.
     var author = Editor.aiAuthor("Claude")
 
-    func reset() { messages = []; sentPhotos = []; planID = editor.plan?.id }
+    func reset() { messages = []; sentPhotos = []; planID = editor.plan?.id; others.values.forEach { $0.reset() } }
+    /// ChatGPT et Gemini par clé API (v1.29).
+    private var others: [AIChoice: AIKeyChat] = [:]
 
     static let system = """
     Tu es l'assistant de Volum, une app Mac de plans et de 3D. Tu parles français, simplement, et tu tutoies.
@@ -142,8 +144,20 @@ final class ClaudeSession {
 
     /// Envoie un message. `onUpdate` est appelé avec chaque texte de Claude, `onChanges` avec le nombre de modifications faites.
     func send(_ text: String, onText: @escaping (String) -> Void, onChanges: @escaping (Int) -> Void, onDone: @escaping (String?) -> Void) {
-        guard let key = APIKeyStore.key else { onDone("Ajoute d'abord ta clé API (bouton « Clé API »)."); return }
         if planID != editor.plan?.id { reset() }
+        let ai = AIChoice.current
+        if ai != .claude {
+            guard let k = AIKeys.key(ai) else { onDone("Ajoute d'abord ta clé API \(ai.name) (bouton clé)."); return }
+            let chat = others[ai] ?? AIKeyChat(ai, session: self)
+            others[ai] = chat
+            author = Editor.aiAuthor(ai.name)
+            busy = true
+            editor.snapshot()
+            chat.send(text, key: k, onText: onText, onChanges: onChanges) { [weak self] err in self?.busy = false; onDone(err) }
+            return
+        }
+        author = Editor.aiAuthor("Claude")
+        guard let key = APIKeyStore.key else { onDone("Ajoute d'abord ta clé API (bouton « Clé API »)."); return }
         var content: [[String: Any]] = []
         if let plan = editor.plan {
             for name in plan.photos where !sentPhotos.contains(name) {
@@ -212,7 +226,7 @@ final class ClaudeSession {
 
     private func request(key: String, done: @escaping (Result) -> Void) {
         let body: [String: Any] = [
-            "model": ClaudeSession.model,
+            "model": AIKeys.model(.claude),
             "max_tokens": 16000,
             "system": ClaudeSession.system,
             "tools": ClaudeSession.tools,
@@ -356,7 +370,7 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
     private var applyButton: NSButton!
     private var keyButton: NSButton!
     /// Vrai : on passe par claude.ai (abonnement, sans clé API). Faux : réponse directe ici (clé API).
-    private var webMode: Bool { APIKeyStore.key == nil || forceWeb || AIChoice.current != .claude }
+    private var webMode: Bool { AIKeys.key(AIChoice.current) == nil || forceWeb }
     private let titleLabel = NSTextField(labelWithString: "Demander à Claude")
     private var forceWeb = UserDefaults.standard.bool(forKey: "VolumClaudeWeb")
 
@@ -465,7 +479,7 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
     private func showWelcome() {
         transcript.string = ""
         applyButton.isHidden = !webMode
-        keyButton.contentTintColor = APIKeyStore.key == nil ? nil : Palette.accent
+        keyButton.contentTintColor = AIKeys.key(AIChoice.current) == nil ? nil : Palette.accent
         let ai = AIChoice.current
         titleLabel.stringValue = "Demander à " + ai.name
         applyButton.title = "Appliquer la réponse de " + ai.name
@@ -479,9 +493,9 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
 
             Encore plus simple avec l'app Claude pour Mac : bouton 🔗 en haut (« Brancher Volum à l'app Claude »), et Claude voit et modifie ton plan en direct.
             Tu as une clé API Claude ? Bouton clé en haut : je répondrai directement ici.
-            """ : "\nPour changer d'IA : menu Volum → Choisir mon IA."))
+            """ : "\nTu as une clé API \(ai.name) ? Bouton clé en haut : \(ai.name) répondra directement ici.\nPour changer d'IA : menu Volum → Choisir mon IA."))
         } else {
-            append("Claude", "Salut ! Je vois ton plan. Demande-moi par exemple : « aménage la chambre avec un lit 140, un bureau et une armoire », ou ajoute des photos de la pièce pour que je les compare au plan.")
+            append(ai.name, "Salut ! Je vois ton plan. Demande-moi par exemple : « aménage la chambre avec un lit 140, un bureau et une armoire », ou ajoute des photos de la pièce pour que je les compare au plan.")
         }
     }
 
@@ -525,20 +539,21 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
         if webMode { askOnWeb(text); return }
         input.stringValue = ""
         append("Toi", text)
-        status.stringValue = "Claude réfléchit…"
+        let who = AIChoice.current.name
+        status.stringValue = "\(who) réfléchit…"
         sendButton.isEnabled = false
         undoButton.isHidden = true
         let before = editor.plan
         session.send(text, onText: { [weak self] t in
-            self?.append("Claude", t)
+            self?.append(who, t)
         }, onChanges: { [weak self] n in
-            self?.status.stringValue = "Claude modifie le plan… (\(n))"
+            self?.status.stringValue = "\(who) modifie le plan… (\(n))"
             if n > 0 { self?.undoButton.isHidden = false }
         }, onDone: { [weak self] err in
             guard let self = self else { return }
             self.sendButton.isEnabled = true
             self.status.stringValue = ""
-            self.report("Claude", from: before)
+            self.report(who, from: before)
             if let e = err { self.append("Volum", e) }
         })
     }
@@ -610,22 +625,30 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
     func aiChanged() { if !session.busy { showWelcome() } }
 
     func askKey() {
+        let ai = AIChoice.current
         let a = NSAlert()
-        a.messageText = "Ta clé API Claude"
-        a.informativeText = "Facultatif : sans clé, Volum passe par claude.ai avec ton abonnement. Avec une clé (console.anthropic.com → API Keys), Claude répond et modifie le plan directement ici ; l'usage est payé à la demande sur ton compte Console. La clé reste sur ce Mac, dans un fichier que toi seul peux lire."
+        a.messageText = "Ta clé API \(ai.name)"
+        a.informativeText = "Facultatif : sans clé, Volum passe par \(ai.site) avec ton abonnement. Avec une clé (\(AIKeys.consoleHint(ai))), \(ai.name) répond et modifie le plan directement ici ; l'usage est payé à la demande sur ton compte \(ai.company). La clé reste sur ce Mac, dans un fichier que toi seul peux lire. Pour une autre IA : menu Volum → Choisir mon IA."
         let field = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 300, height: 24))
-        field.placeholderString = "sk-ant-…"
-        a.accessoryView = field
+        field.placeholderString = AIKeys.key(ai) == nil ? AIKeys.placeholder(ai) : "(clé enregistrée : laisse vide pour la garder)"
+        let model = NSTextField(string: AIKeys.model(ai))
+        model.placeholderString = AIKeys.defaultModel(ai)
+        let g = NSGridView(views: [[NSTextField(labelWithString: "Clé"), field], [NSTextField(labelWithString: "Modèle"), model]])
+        g.rowSpacing = 7; g.column(at: 0).xPlacement = .trailing
+        g.frame = NSRect(x: 0, y: 0, width: 360, height: 58)
+        a.accessoryView = g
         a.addButton(withTitle: "Enregistrer")
         a.addButton(withTitle: "Annuler")
-        if APIKeyStore.key != nil { a.addButton(withTitle: "Effacer la clé") }
+        if AIKeys.key(ai) != nil { a.addButton(withTitle: "Effacer la clé") }
         a.window.initialFirstResponder = field
         switch a.runModal() {
         case .alertFirstButtonReturn:
             let k = field.stringValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            if !k.isEmpty { APIKeyStore.key = k; showWelcome() }
+            if !k.isEmpty { AIKeys.setKey(ai, k) }
+            AIKeys.setModel(ai, model.stringValue)
+            session.reset(); showWelcome()
         case .alertThirdButtonReturn:
-            APIKeyStore.key = nil; showWelcome()
+            AIKeys.setKey(ai, nil); session.reset(); showWelcome()
         default: break
         }
     }

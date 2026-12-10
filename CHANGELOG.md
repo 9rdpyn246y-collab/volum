@@ -1,5 +1,11 @@
 # Journal des versions
 
+## v1.29 — 2026-12-10
+- Nouveau : les clés API ChatGPT (OpenAI) et Gemini (Google), comme la clé Claude. Choisis ton IA (Mac : menu Volum → Choisir mon IA ; site : « Changer d'IA »), puis le bouton clé (Mac) ou « Clé API… » (site) : l'IA répond directement dans Volum et modifie le plan (meubles, murs, portes, fenêtres, prises, matières), avec la liste de ce qu'elle a changé et « Annuler ».
+- Site : la clé Claude marche aussi maintenant. La clé reste dans ce navigateur, sur cet appareil.
+- On peut changer le modèle utilisé dans la fenêtre de la clé (si OpenAI, Google ou Anthropic sortent un nouveau modèle).
+- Sans clé, rien ne change : Volum ouvre le site de l'IA avec ta question et le plan.
+
 ## v1.28 — 2026-12-09
 - Nouveau : les matières depuis une photo. Une photo de ton parquet, de ton carrelage, de ton papier peint ou d'un mur en pierre devient une matière du projet, à sa taille réelle, dans la 3D (et dans les rendus, la visite, les images).
   - Sol, murs, ou un seul mur : Mac → panneau du plan, « Sol » ou « Murs » → « Depuis une photo… » (ou mur choisi → Couleur) ; site → panneau du plan, « Sol depuis une photo… », « Murs depuis une photo… », ou « Ce mur depuis une photo… ».
