@@ -162,6 +162,8 @@ export class Scene3D {
     this.walking = false;
     this.keys = new Set();
     this.lampLights = [];
+    this.lampOff = new Set();   // lampes éteintes (v1.34) : gardé quand la scène est refaite
+    this.lampParts = new Map();
     this.sun = new THREE.DirectionalLight('#fff6e8', 1.9);
     this.sun.castShadow = true;
     this.sun.shadow.mapSize.set(2048, 2048);
@@ -211,7 +213,7 @@ export class Scene3D {
   build(plan, project = null) {
     project = project || this.lastProject; this.lastProject = project;
     this.buildOne(plan, false);
-    const main = this.root, keep = { plan: this.plan, b: this.b, lamps: this.lampLights };
+    const main = this.root, keep = { plan: this.plan, b: this.b, lamps: this.lampLights, parts: this.lampParts };
     if (plan.level != null && project) {
       const base = Bld.elevation(plan, project);
       for (const other of Bld.levels(project)) {
@@ -234,7 +236,8 @@ export class Scene3D {
         main.add(g);
       }
     }
-    this.root = main; this.plan = keep.plan; this.b = keep.b; this.lampLights = keep.lamps;
+    this.root = main; this.plan = keep.plan; this.b = keep.b; this.lampLights = keep.lamps; this.lampParts = keep.parts;
+    this.applyLamps();
     this.render();
   }
 
@@ -263,6 +266,8 @@ export class Scene3D {
     const R = this.root;
     this.plan = plan;
     this.lampLights = [];
+    this.lampParts = new Map();
+    const part = (id) => { if (!this.lampParts.has(id)) this.lampParts.set(id, { lights: [], glow: [] }); return this.lampParts.get(id); };
     const outdoor = plan.type === 'exterieur';
     const b = bounds(plan) || { min: { x: 0, y: 0 }, max: { x: 400, y: 400 } };
     this.b = b;
@@ -394,17 +399,17 @@ export class Scene3D {
     tag = null;
     for (const i of plan.items) {
       if (ITEM_KINDS[i.kind].opening) continue;
-      tag = ITEM_KINDS[i.kind].onWall ? { wall: i.wallID } : { item: i.id };
+      tag = i.kind === 'lightSwitch' ? { wall: i.wallID, sw: i.id } : ITEM_KINDS[i.kind].onWall ? { wall: i.wallID } : { item: i.id };
       if (i.kind === 'lamp' && i.style === 'spot') {
         // spot encastré : petit disque lumineux au ras du plafond, lumière vers le bas
         const x = m(i.pos.x), z = m(i.pos.y), top = m(plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : 250);
-        const disc = new THREE.Mesh(new THREE.CylinderGeometry(m(Math.max(i.width, 4)) / 2, m(Math.max(i.width, 4)) / 2, 0.01, 24), mat('#FFF6DA', { emissive: '#FFE9B0' }));
-        disc.position.set(x, top - 0.008, z); disc.userData.pick = tag; R.add(disc);
+        const disc = new THREE.Mesh(new THREE.CylinderGeometry(m(Math.max(i.width, 4)) / 2, m(Math.max(i.width, 4)) / 2, 0.01, 24), mat('#FFF6DA', { emissive: '#FFE9B0' }).clone());
+        disc.position.set(x, top - 0.008, z); disc.userData.pick = tag; R.add(disc); part(i.id).glow.push(disc);
         const ring = new THREE.Mesh(new THREE.TorusGeometry(m(Math.max(i.width, 4)) / 2 + 0.006, 0.004, 8, 24), mat('#D9D9D9'));
         ring.rotation.x = Math.PI / 2; ring.position.set(x, top - 0.008, z); R.add(ring);
         if (lights++ < 10) {
           const l = new THREE.SpotLight('#FFE6B0', 2.2, 6, Math.PI / 3, 0.6, 1.6);
-          l.position.set(x, top - 0.03, z); l.target.position.set(x, 0, z); l.castShadow = lights <= 4; l.shadow.mapSize.set(512, 512); l.shadow.bias = -0.001; l.userData.base = l.intensity; this.lampLights.push(l); R.add(l); R.add(l.target);
+          l.position.set(x, top - 0.03, z); l.target.position.set(x, 0, z); l.castShadow = lights <= 4; l.shadow.mapSize.set(512, 512); l.shadow.bias = -0.001; l.userData.base = l.intensity; l.userData.lamp = i.id; part(i.id).lights.push(l); this.lampLights.push(l); R.add(l); R.add(l.target);
         }
         continue;
       }
@@ -416,9 +421,9 @@ export class Scene3D {
         const shade = new THREE.Mesh(new THREE.ConeGeometry(m(i.width) / 2, m(i.height), 24, 1, true), mat('#F2EEE6', { rough: 0.7 }));
         shade.material.side = THREE.DoubleSide;
         shade.position.set(x, y, z); shade.userData.pick = tag; R.add(shade);
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), mat('#FFF3B0', { emissive: '#FFE27A' }));
-        bulb.position.set(x, y - m(i.height) / 2 + 0.03, z); bulb.userData.pick = tag; R.add(bulb);
-        if (lights++ < 6) { const l = new THREE.PointLight('#FFE6B0', 1.6, 6, 1.6); l.position.set(x, y - 0.12, z); l.userData.base = l.intensity; this.lampLights.push(l); R.add(l); }
+        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), mat('#FFF3B0', { emissive: '#FFE27A' }).clone());
+        bulb.position.set(x, y - m(i.height) / 2 + 0.03, z); bulb.userData.pick = tag; R.add(bulb); part(i.id).glow.push(bulb);
+        if (lights++ < 6) { const l = new THREE.PointLight('#FFE6B0', 1.6, 6, 1.6); l.position.set(x, y - 0.12, z); l.userData.base = l.intensity; l.userData.lamp = i.id; part(i.id).lights.push(l); this.lampLights.push(l); R.add(l); }
         continue;
       }
       const w = plan.walls.find((x) => x.id === i.wallID); if (!w) continue;
@@ -493,7 +498,22 @@ export class Scene3D {
     const total = this.lampLights.reduce((a, l) => a + (l.userData.base || 1), 0);
     const isDay = this.sun.visible && boost <= 1;
     const k = Math.min(1, (isDay ? 3 : 8) / Math.max(total, 0.01)) * (isDay ? 0.6 : boost);
-    for (const l of this.lampLights) l.intensity = (l.userData.base || 1) * k;
+    for (const l of this.lampLights) l.intensity = (l.userData.base || 1) * k * (this.lampOff.has(l.userData.lamp) ? 0 : 1);
+  }
+
+  // ---------- allumer / éteindre les lampes (v1.34) ----------
+  isLampOn(id) { return !this.lampOff.has(id); }
+  /** Allume (on = true) ou éteint des lampes, puis redessine. */
+  setLamps(ids, on) {
+    for (const id of ids) { if (on) this.lampOff.delete(id); else this.lampOff.add(id); }
+    this.applyLamps(); this.render();
+  }
+  applyLamps() {
+    for (const [id, pr] of this.lampParts || []) {
+      const off = this.lampOff.has(id);
+      for (const g of pr.glow) { g.material.emissiveIntensity = off ? 0 : 1; g.material.color.set(off ? '#E8E6E0' : (g.geometry.type === 'SphereGeometry' ? '#FFF3B0' : '#FFF6DA')); }
+    }
+    this.applyHour();
   }
 
   // ---------- ce qu'il y a sous le pointeur (clic droit, personnage lâché) ----------
@@ -510,6 +530,7 @@ export class Scene3D {
       if (t.floor) return { kind: 'floor', p };
       if (t.ceiling) return { kind: 'ceiling', p };
       if (t.item) return { kind: 'item', id: t.item };
+      if (t.sw) return { kind: 'item', id: t.sw };
       if (t.furn) return { kind: 'furn', id: t.furn };
       const w = plan.walls.find((x) => x.id === t.wall); if (!w) continue;
       const tt = proj(w, p).t;

@@ -6,6 +6,8 @@ enum View3D {
     /// Heure du jour choisie pour la 3D (6 h à 22 h), gardée d'une ouverture à l'autre.
     /// Heure par défaut : chaque passage en 3D repart de là (le plan n'a qu'un seul éclairage par défaut).
     static let defaultHour = 15.0
+    /// Lampes éteintes dans la 3D (v1.34) : un clic sur un interrupteur, ou le bouton Lumières.
+    static var lampsOff = Set<UUID>()
     static var hour: Double = defaultHour {
         didSet { hour = min(max(hour, 6), 22) }
     }
@@ -307,6 +309,7 @@ final class View3DBar: NSView {
     let person = PersonHandle()
     let sunButton = NSButton()
     let brushButton = NSButton()
+    let lightButton = NSButton()
     let exitButton = NSButton()
     let slider = NSSlider(value: View3D.hour, minValue: 6, maxValue: 22, target: nil, action: nil)
     let hourLabel = NSTextField(labelWithString: "")
@@ -320,6 +323,7 @@ final class View3DBar: NSView {
     var onHour: ((Double) -> Void)?
     var onDrop: ((NSPoint) -> Void)?
     var onBrush: ((NSButton) -> Void)?
+    var onLights: ((NSButton) -> Void)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -335,6 +339,8 @@ final class View3DBar: NSView {
         sunButton.target = self; sunButton.action = #selector(showSun)
         round(brushButton, "paintbrush", "Pinceau : personnaliser les couleurs (murs, sols, prises, meubles)")
         brushButton.target = self; brushButton.action = #selector(brush)
+        round(lightButton, "lightbulb", "Lumières : allumer ou éteindre les lampes (ou clique sur un interrupteur dans la 3D)")
+        lightButton.target = self; lightButton.action = #selector(lights)
         round(exitButton, "xmark", "Sortir de la visite (Échap)")
         exitButton.target = self; exitButton.action = #selector(walk)
         person.onClick = { [weak self] in self?.onWalk?() }
@@ -350,7 +356,7 @@ final class View3DBar: NSView {
         NSLayoutConstraint.activate([hint.topAnchor.constraint(equalTo: hintBox.topAnchor, constant: 6), hint.bottomAnchor.constraint(equalTo: hintBox.bottomAnchor, constant: -6),
                                      hint.leadingAnchor.constraint(equalTo: hintBox.leadingAnchor, constant: 9), hint.trailingAnchor.constraint(equalTo: hintBox.trailingAnchor, constant: -9)])
 
-        let buttons = NSStackView(views: [person, sunButton, brushButton, exitButton])
+        let buttons = NSStackView(views: [person, sunButton, brushButton, lightButton, exitButton])
         buttons.orientation = .vertical; buttons.spacing = 8
         let row = NSStackView(views: [hintBox, buttons])
         row.orientation = .horizontal; row.alignment = .top; row.spacing = 8
@@ -405,6 +411,7 @@ final class View3DBar: NSView {
 
     @objc private func walk() { onWalk?() }
     @objc private func brush() { onBrush?(brushButton) }
+    @objc private func lights() { onLights?(lightButton) }
     @objc private func showSun() { popover.show(relativeTo: sunButton.bounds, of: sunButton, preferredEdge: .minX) }
     @objc private func hourChanged() {
         let h = (slider.doubleValue * 4).rounded() / 4

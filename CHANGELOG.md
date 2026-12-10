@@ -1,5 +1,11 @@
 # Journal des versions
 
+## v1.34 — 2026-12-10
+- Nouveau : allumer et éteindre la lumière dans la 3D.
+  - Clique sur un interrupteur : il allume ou éteint ses lampes (celles reliées sur le plan, sinon toutes les lampes de sa pièce). Clique sur une lampe pour l'allumer ou l'éteindre seule.
+  - Le bouton Lumières (ampoule) : la liste des lampes à cocher, « Tout allumer », « Tout éteindre » et « Nuit » (21 h) pour bien voir l'effet.
+  - Les rendus (image, 360°, vidéo) gardent les lampes comme tu les as réglées.
+
 ## v1.33 — 2026-12-10
 - Schéma électrique : quatre onglets, comme les logiciels d'électricien.
   - « Plan et câbles » : la longueur de câble de chaque circuit, calculée sur la place des prises, lampes et interrupteurs (avec leurs hauteurs, comme dans la 3D) : du tableau au point le plus proche, puis de point en point, le long des murs, par le plafond pour l'éclairage, par le sol ou la plinthe pour les prises. Mode de pose réglable (encastré sous gaine ICTA, sous tube IRL, apparent en moulure), pour tout le tableau ou circuit par circuit. « Placer le tableau » : clique sur le plan pour dire où il est. Chaque point a son repère (3.2 = circuit Q3, 2e point).

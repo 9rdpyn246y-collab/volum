@@ -509,7 +509,8 @@ final class MainController: NSObject, NSToolbarDelegate {
         scnView.onExitWalk = { [weak self] in self?.toggleWalk() }
         scnView.onContextMenu = { [weak self] v in self?.menu3D(at: v) }
         bar3D.onBrush = { [weak self] b in self?.brushMenu(from: b) }
-        scnView.onClick = { [weak self] v in self?.paint3D(at: v) ?? false }
+        bar3D.onLights = { [weak self] b in self?.lightsMenu(from: b) }
+        scnView.onClick = { [weak self] v in guard let s = self else { return false }; return s.paint3D(at: v) || s.switch3D(at: v) }
         scnView.onEscape = { [weak self] in guard let s = self, s.brush != nil else { return false }; s.setBrush(nil); return true }
         NSLayoutConstraint.activate([
             sidebar.topAnchor.constraint(equalTo: root.topAnchor),
@@ -1607,6 +1608,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             for (v, _) in ch { ed.elecFilter = v; self.main.canvas.display() }
             ed.elecFilter = ""; self.main.inspector.reload()
             print("SMOKE filtre : \(ch.count) choix")
+        }
+        step("lumières en 3D") {
+            guard var p = ed.plan else { exit(45) }
+            if !p.items.contains(where: { $0.kind == .lamp }) { _ = Pick3D.addLamp(spot: false, at: Pt(x: 100, y: 100), in: &p) }
+            guard let lamp = p.items.first(where: { $0.kind == .lamp }) else { exit(45) }
+            View3D.lampsOff = [lamp.id]
+            var lit = 0.0
+            Scene3D.build(p).rootNode.enumerateChildNodes { n, _ in if n.name == "item:" + lamp.id.uuidString { lit += Double(n.light?.intensity ?? 0) } }
+            guard lit == 0 else { print("SMOKE ÉCHEC lumières : la lampe éteinte éclaire encore"); exit(45) }
+            View3D.lampsOff = []
+            self.main.set3D(true)
+            let list = self.main.lampList(ed.plan ?? p)
+            if let l = list.first { self.main.toggleLamps([l.id]); self.main.toggleLamps([l.id]) }
+            if let s = ed.plan?.items.first(where: { $0.kind == .lightSwitch }), let pl = ed.plan { _ = self.main.lampsOf(switch: s, in: pl) }
+            self.main.set3D(false)
+            View3D.lampsOff = []
+            print("SMOKE lumières : \(list.count) lampe(s), éteinte = 0 lumière")
         }
         step("personnalisation (couleurs)") {
             guard var p = ed.plan else { print("SMOKE ÉCHEC couleurs : pas de plan"); exit(43) }
