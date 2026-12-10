@@ -139,6 +139,36 @@ final class Inspector: NSView {
 
     // MARK: terrain (v1.26)
 
+    /// Dessin précis (v1.27) : copie parallèle du mur (ou déplacement), à la distance choisie.
+    private func offsetWall(_ id: UUID) {
+        guard let w = editor.plan?.wall(id) else { return }
+        let a = NSAlert()
+        a.messageText = "Décaler le mur"
+        a.informativeText = "Crée une copie parallèle du mur, à la distance choisie (d'axe en axe). Un nombre négatif la met de l'autre côté."
+        let f = NSTextField(string: NumberField.text((w.thickness + 100).rounded())); f.alignment = .right; f.frame.size.width = 90
+        let mode = NSPopUpButton(); mode.addItems(withTitles: ["Le garder (copie)", "Le déplacer"])
+        let g = NSGridView(views: [[NSTextField(labelWithString: "Distance"), f, NSTextField(labelWithString: "cm")],
+                                   [NSTextField(labelWithString: "Le mur d'origine"), mode, NSTextField(labelWithString: "")]])
+        g.rowSpacing = 7; g.column(at: 0).xPlacement = .trailing
+        g.frame = NSRect(x: 0, y: 0, width: 360, height: 64)
+        a.accessoryView = g
+        a.addButton(withTitle: "Décaler"); a.addButton(withTitle: "Annuler")
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        let d = Double(f.stringValue.replacingOccurrences(of: ",", with: ".")) ?? 0
+        guard d != 0 else { return }
+        let move = mode.indexOfSelectedItem == 1
+        var newID: UUID?
+        editor.edit { p in
+            guard let k = p.walls.firstIndex(where: { $0.id == id }) else { return }
+            let (na, nb) = Precise.offset(p.walls[k].a, p.walls[k].b, by: d)
+            if move { p.walls[k].a = na; p.walls[k].b = nb; return }
+            var c = p.walls[k]
+            c.id = UUID(); c.a = na; c.b = nb
+            p.walls.append(c); newID = c.id
+        }
+        if let n = newID { editor.selection = .wall(n) }
+    }
+
     private func editParcel() {
         guard let plan = editor.plan else { return }
         let b = Terrains.outerBox(plan) ?? (Pt(x: 0, y: 0), Pt(x: 1000, y: 800))
@@ -309,6 +339,7 @@ final class Inspector: NSView {
                     self.editor.edit { p in if let k = p.walls.firstIndex(where: { $0.id == id }) { p.walls[k].layers?.reverse() } }
                 })
             }
+            stack.addArrangedSubview(ActionButton("Décaler…", symbol: "arrow.up.and.down.and.arrow.left.and.right") { self.offsetWall(id) })
             let deg = atan2(-(w.b.y - w.a.y), w.b.x - w.a.x) * 180 / .pi
             stack.addArrangedSubview(row("Angle", (deg + 360).truncatingRemainder(dividingBy: 360), unit: "°") { v in
                 self.editor.edit { p in
@@ -587,6 +618,20 @@ final class Inspector: NSView {
                 ]))
             }
             stack.addArrangedSubview(separator())
+
+            // lignes de construction (v1.27)
+            let ng = Precise.guides(plan).count
+            if ng > 0 {
+                stack.addArrangedSubview(subtitle("Lignes de construction"))
+                stack.addArrangedSubview(note("\(ng) ligne\(ng > 1 ? "s" : "") (outil C). Elles ne s'impriment pas."))
+                stack.addArrangedSubview(NSStackView(views: [
+                    ActionButton("Retirer la dernière", symbol: "arrow.uturn.backward") {
+                        self.editor.edit { p in p.guides?.removeLast(); if p.guides?.isEmpty == true { p.guides = nil } }
+                    },
+                    ActionButton("Tout effacer", symbol: "trash") { self.editor.edit { $0.guides = nil } },
+                ]))
+                stack.addArrangedSubview(separator())
+            }
 
             // matières
             stack.addArrangedSubview(subtitle("Matières"))

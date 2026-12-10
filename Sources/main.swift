@@ -535,7 +535,7 @@ final class MainController: NSObject, NSToolbarDelegate {
                 self.sidebarReloadScheduled = true
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { self.sidebarReloadScheduled = false; self.sidebar.reload() }
             }
-            if self.editor.tool != .room { self.canvas.cancelRoom() }
+            self.canvas.cancelRoom()
             if self.editor.plan?.id != lastPlanID {
                 lastPlanID = self.editor.plan?.id
                 if lastPlanID != nil { self.showingHome = false }
@@ -1467,6 +1467,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 let t = Terrains.selfTest(p)
                 print("SMOKE terrain : " + t.text)
                 guard t.ok else { print("SMOKE ÉCHEC terrain"); exit(38) }
+            }
+        }
+        step("dessin précis (saisie, accrochages, lignes, arc, décalage)") {
+            let errs = Precise.selfTest()
+            guard errs.isEmpty else { print("SMOKE ÉCHEC dessin précis : " + errs.joined(separator: ", ")); exit(39) }
+            if let p = ed.plan, let w = p.walls.first {
+                let arc = Precise.arc(w.a, w.b, w.a + Pt(x: 50, y: 300))
+                let (oa, ob) = Precise.offset(w.a, w.b, by: 120)
+                ed.edit { pl in
+                    pl.guides = (pl.guides ?? []) + [[w.a.x, w.a.y, w.b.x, w.b.y + 50]]
+                    for k in 0..<(arc.count - 1) { var nw = Wall(a: arc[k], b: arc[k + 1]); nw.hideDim = true; pl.walls.append(nw) }
+                    pl.walls.append(Wall(a: oa, b: ob))
+                }
+                for t in [Tool.guide, .arc, .wall, .measure] { ed.tool = t; self.main.canvas.display() }
+                ed.tool = .select
+                self.main.set3D(true); self.main.set3D(false)
+                ed.undo()
+                print("SMOKE dessin précis : arc en \(arc.count - 1) murs, accrochages OK")
             }
         }
         step("métrés et quantités") {

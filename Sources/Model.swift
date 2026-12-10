@@ -189,6 +189,8 @@ struct Plan: Codable, Equatable {
     var slab: Double?
     /// Terrain (v1.26) : la parcelle, son implantation et la pente. Réglé sur le rez-de-chaussée.
     var terrain: Terrain?
+    /// Lignes de construction (v1.27) : droites infinies passant par deux points, [x1, y1, x2, y2] en cm. Jamais imprimées.
+    var guides: [[Double]]?
 
     init(name: String, type: PlanType) {
         self.name = name
@@ -196,7 +198,7 @@ struct Plan: Codable, Equatable {
         self.floor = type == .exterieur ? "pelouse" : "parquet-clair"
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor, photos, rooms, versionName, versions, circuits, level, roof, roofPitch, underlay, slab, terrain }
+    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor, photos, rooms, versionName, versions, circuits, level, roof, roofPitch, underlay, slab, terrain, guides }
 
     // Les anciens fichiers (v1.0) n'ont pas les nouveaux champs : on met des valeurs par défaut.
     init(from decoder: Decoder) throws {
@@ -220,6 +222,7 @@ struct Plan: Codable, Equatable {
         underlay = try c.decodeIfPresent([[Double]].self, forKey: .underlay)
         slab = try c.decodeIfPresent(Double.self, forKey: .slab)
         terrain = try? c.decodeIfPresent(Terrain.self, forKey: .terrain)
+        guides = (try? c.decodeIfPresent([[Double]].self, forKey: .guides))?.filter { $0.count == 4 }
     }
 
     // MARK: versions (avant / après travaux…)
