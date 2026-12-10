@@ -1,5 +1,16 @@
 # Journal des versions
 
+## v1.35 — 2026-12-10
+- Volum suit maintenant les règles de design d'Apple (site et app Mac).
+  - Mode sombre : si ton Mac ou ton iPhone est en sombre, Volum passe en sombre tout seul (plan, panneaux, menus, schéma électrique). Le PDF, les façades et les images exportées restent toujours clairs.
+  - Textes plus lisibles : le gris et le bleu sont plus foncés (contraste suffisant partout), l'alerte de la norme aussi.
+  - Lecteurs d'écran (VoiceOver) : chaque bouton en icône a maintenant un nom.
+  - Clavier : sur le site, la touche Tab montre bien où tu es (anneau bleu), et la bulle d'aide s'affiche.
+  - Le site suit la taille de texte de ton navigateur, et « Réduire les animations » / « Augmenter le contraste » du système.
+  - Une couleur = un sens : l'outil choisi est en bleu clair (plus en bleu plein), Auto devient un petit interrupteur vert, le nom des pièces sur le plan n'est plus en bleu, le bouton du personnage n'est plus orange (l'orange reste pour l'électricité).
+  - Les boutons de la 3D du site ont des icônes au trait (plus d'emoji), les titres de section ne sont plus en MAJUSCULES, et les outils sont rangés en groupes.
+  - Sur iPhone et iPad : boutons plus grands (44 points), la rangée d'outils montre qu'elle défile, les noms des meubles ne débordent plus des meubles.
+
 ## v1.34 — 2026-12-10
 - Nouveau : allumer et éteindre la lumière dans la 3D.
   - Clique sur un interrupteur : il allume ou éteint ses lampes (celles reliées sur le plan, sinon toutes les lampes de sa pièce). Clique sur une lampe pour l'allumer ou l'éteindre seule.

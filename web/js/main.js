@@ -29,8 +29,17 @@ const h = (tag, attrs = {}, ...kids) => {
     else if (v !== false && v != null) e.setAttribute(k, v);
   }
   for (const c of kids.flat()) if (c != null && c !== false) e.append(c instanceof Node ? c : document.createTextNode(c));
+  // v1.35 : un bouton sans texte a quand même un nom pour VoiceOver (celui de sa bulle d'aide)
+  if (!e.hasAttribute('aria-label') && (attrs['data-tip'] || attrs.title) && !e.textContent.trim()) { e.setAttribute('aria-label', attrs['data-tip'] || attrs.title); if (attrs['data-tip']) e.dataset.ariaAuto = '1'; }
   return e;
 };
+// boutons écrits dans index.html : même règle ; et le nom suit la bulle quand elle change
+function labelTips(root = document) {
+  for (const el of root.querySelectorAll('[data-tip]')) if (!el.textContent.trim() || el.dataset.ariaAuto) { el.setAttribute('aria-label', el.dataset.tip); el.dataset.ariaAuto = '1'; }
+}
+labelTips();
+new MutationObserver((ms) => { for (const m of ms) if (m.attributeName === 'data-tip' && m.target.dataset.ariaAuto) m.target.setAttribute('aria-label', m.target.dataset.tip); })
+  .observe(document.body, { subtree: true, attributes: true, attributeFilter: ['data-tip'] });
 const svg = (inner) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 24 24'); s.innerHTML = inner; return s; };
 
 // ---------- icônes ----------
@@ -109,6 +118,14 @@ document.addEventListener('pointerover', (e) => {
   tip.style.top = r.bottom + 6 + 'px';
 });
 document.addEventListener('pointerdown', () => { tip.hidden = true; });
+document.addEventListener('focusin', (e) => {
+  const t = e.target.closest?.('[data-tip]');
+  if (!t || !t.matches(':focus-visible')) { tip.hidden = true; return; }
+  tip.innerHTML = ''; tip.append(t.dataset.tip); if (t.dataset.key) tip.append(h('kbd', {}, t.dataset.key)); tip.hidden = false;
+  const r = t.getBoundingClientRect(), tw = tip.offsetWidth;
+  tip.style.left = Math.max(6, Math.min(innerWidth - tw - 6, r.left + r.width / 2 - tw / 2)) + 'px'; tip.style.top = r.bottom + 6 + 'px';
+});
+document.addEventListener('focusout', () => { tip.hidden = true; });
 
 // ---------- boîte de dialogue ----------
 function dialog(title, text, fields, okLabel = 'OK', extra = []) {
@@ -207,7 +224,9 @@ async function startNew(type) {
 // ---------- éditeur ----------
 function buildTools() {
   const nav = $('#tools'); nav.innerHTML = '';
+  const GROUP_START = new Set(['room', 'outlet', 'arc', 'furniture']); // dessin | électricité | précision | meubles
   for (const t of TOOLS) {
+    if (GROUP_START.has(t.id)) nav.append(h('span', { class: 'tool-gap', 'aria-hidden': 'true' }));
     nav.append(h('button', { class: 'icon-btn', 'data-tool': t.id, 'data-tip': t.label, 'data-key': t.key, onclick: (e) => pickTool(t.id, e.currentTarget) }, svg(ICONS[t.id])));
   }
 }
@@ -302,25 +321,32 @@ function ensure3D() {
 // commandes de la 3D, discrètes dans le coin : personnage (visite façon Street View), soleil (heure), sortir
 function hourText(h) { const hh = Math.floor(h), mm = Math.round((h - hh) * 60); return mm ? `${hh} h ${String(mm).padStart(2, '0')}` : `${hh} h`; }
 const PERSON_SVG = '<svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor"><circle cx="12" cy="4.2" r="2.4"/><path d="M9.2 8h5.6c.9 0 1.6.7 1.6 1.6v5.2h-1.8V22h-2.1v-6h-1v6H9.4v-7.2H7.6V9.6C7.6 8.7 8.3 8 9.2 8z"/></svg>';
-const RB = 'width:36px;height:36px;border-radius:50%;border:1px solid var(--line);background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.12);display:grid;place-items:center;cursor:pointer;padding:0;font-size:17px;color:var(--ink)';
+// v1.35 : icônes au trait comme le reste de l'interface (plus d'emoji), boutons « fab » qui suivent le mode sombre
+const ICON3D = {
+  sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  brush: '<path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L12 14.8 9.2 12z"/><path d="M9 12.5c-2.3 0-4 1.7-4 4 0 1.6-1 2.9-2.5 3.5 1 .6 2.4 1 3.9 1 3 0 5.1-2.2 5.1-5"/>',
+  light: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.8 10.6c.6.5 1 1.3 1 2.1V16h5.6v-.3c0-.8.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+};
+const icon3d = (k) => svg(ICON3D[k]);
 let hintTimer = null, note3d = null;
 function build3DBar() {
   const label = h('b', { style: 'font-variant-numeric:tabular-nums;min-width:44px;display:inline-block' }, hourText(scene3d.hour));
   const slider = h('input', { type: 'range', min: 6, max: 22, step: 0.25, value: scene3d.hour, style: 'width:150px',
     oninput: (e) => { const v = parseFloat(e.target.value); label.textContent = hourText(v); scene3d.setHour(v); } });
-  const sunPop = h('div', { id: 'sun-pop', style: 'display:none;position:absolute;right:46px;top:44px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:8px 12px;gap:8px;align-items:center;white-space:nowrap' },
-    h('span', {}, '🌅'), slider, h('span', {}, '🌙'), label);
-  const person = h('button', { id: 'btn-person', style: RB + ';background:#D98C05;color:#fff;border-color:#D98C05;cursor:grab;touch-action:none', title: 'Attrape le personnage et lâche-le dans la pièce pour la visiter' });
+  const sunPop = h('div', { id: 'sun-pop', style: 'display:none;top:44px;gap:8px;align-items:center;white-space:nowrap', class: 'float-pop' },
+    h('span', { class: 'small muted' }, '6 h'), slider, h('span', { class: 'small muted' }, '22 h'), label);
+  const person = h('button', { id: 'btn-person', class: 'fab', style: 'cursor:grab;touch-action:none', 'aria-label': 'Visiter la pièce', title: 'Attrape le personnage et lâche-le dans la pièce pour la visiter' });
   person.innerHTML = PERSON_SVG;
-  const sun = h('button', { id: 'btn-sun', style: RB, title: 'Heure du jour (lumière du soleil)', onclick: (e) => { e.stopPropagation(); sunPop.style.display = sunPop.style.display === 'flex' ? 'none' : 'flex'; } }, '☀︎');
-  const exit = h('button', { id: 'btn-walk-exit', style: RB, title: 'Sortir de la visite (Échap)', onclick: () => toggleWalk() }, '✕');
-  const hint = h('div', { id: 'walk-hint', style: 'position:absolute;right:48px;top:0;width:max-content;max-width:260px;background:rgba(255,255,255,.95);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.08)' });
+  const sun = h('button', { id: 'btn-sun', class: 'fab', title: 'Heure du jour (lumière du soleil)', onclick: (e) => { e.stopPropagation(); sunPop.style.display = sunPop.style.display === 'flex' ? 'none' : 'flex'; } }, icon3d('sun'));
+  const exit = h('button', { id: 'btn-walk-exit', class: 'fab', title: 'Sortir de la visite (Échap)', onclick: () => toggleWalk() }, icon3d('close'));
+  const hint = h('div', { id: 'walk-hint', class: 'float-pop', style: 'right:48px;top:0;width:max-content;max-width:260px;border-radius:8px;padding:6px 9px;font-size:12px' });
   // pinceau (v1.32) : on choisit une couleur, puis on clique sur un mur, un sol, une prise, un meuble dans la 3D
-  const brushPop = h('div', { id: 'brush-pop', style: 'display:none;position:absolute;right:46px;top:88px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:8px 12px;width:270px;max-height:70vh;overflow:auto' });
-  const brushBtn = h('button', { id: 'btn-brush', style: RB, title: 'Pinceau : personnaliser les couleurs (murs, sols, prises, meubles)', onclick: (e) => { e.stopPropagation(); if (brush) { setBrush(null); return; } fillBrushPop(); brushPop.style.display = brushPop.style.display === 'block' ? 'none' : 'block'; } }, '🖌');
+  const brushPop = h('div', { id: 'brush-pop', class: 'float-pop', style: 'display:none;top:88px;width:270px;max-height:70vh;overflow:auto' });
+  const brushBtn = h('button', { id: 'btn-brush', class: 'fab', title: 'Pinceau : personnaliser les couleurs (murs, sols, prises, meubles)', onclick: (e) => { e.stopPropagation(); if (brush) { setBrush(null); return; } fillBrushPop(); brushPop.style.display = brushPop.style.display === 'block' ? 'none' : 'block'; } }, icon3d('brush'));
   // lumières (v1.34) : allumer / éteindre chaque lampe ; un clic sur un interrupteur en 3D allume ses lampes
-  const lightPop = h('div', { id: 'light-pop', style: 'display:none;position:absolute;right:46px;top:132px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:8px 12px;width:250px;max-height:70vh;overflow:auto' });
-  const lightBtn = h('button', { id: 'btn-light', style: RB, title: 'Lumières : allumer ou éteindre les lampes (ou clique sur un interrupteur dans la 3D)', onclick: (e) => { e.stopPropagation(); fillLightPop(); lightPop.style.display = lightPop.style.display === 'block' ? 'none' : 'block'; } }, '💡');
+  const lightPop = h('div', { id: 'light-pop', class: 'float-pop', style: 'display:none;top:132px;width:250px;max-height:70vh;overflow:auto' });
+  const lightBtn = h('button', { id: 'btn-light', class: 'fab', title: 'Lumières : allumer ou éteindre les lampes (ou clique sur un interrupteur dans la 3D)', onclick: (e) => { e.stopPropagation(); fillLightPop(); lightPop.style.display = lightPop.style.display === 'block' ? 'none' : 'block'; } }, icon3d('light'));
   const bar = h('div', { id: 'bar3d', style: 'position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:8px;z-index:5' }, person, sun, brushBtn, lightBtn, exit, sunPop, brushPop, lightPop, hint);
   $('#view3d').append(bar);
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#sun-pop,#btn-sun')) sunPop.style.display = 'none'; });
@@ -332,7 +358,7 @@ function build3DBar() {
   person.addEventListener('pointermove', (e) => {
     if (!start) return;
     if (!ghost && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) {
-      ghost = h('div', { style: 'position:fixed;z-index:50;pointer-events:none;color:#D98C05;filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))' });
+      ghost = h('div', { style: 'position:fixed;z-index:50;pointer-events:none;color:var(--accent);filter:drop-shadow(0 3px 4px rgba(0,0,0,.35))' });
       ghost.innerHTML = PERSON_SVG.replace('width="20" height="20"', 'width="40" height="40"');
       document.body.append(ghost);
     }
@@ -379,7 +405,7 @@ function fillBrushPop() {
 function setBrush(b) {
   brush = b;
   $('#brush-pop').style.display = 'none';
-  const btn = $('#btn-brush'); if (btn) { btn.style.background = b ? 'var(--accent, #3B82F5)' : '#fff'; btn.style.color = b ? '#fff' : ''; }
+  const btn = $('#btn-brush'); if (btn) { btn.classList.toggle('on', !!b); btn.setAttribute('aria-pressed', String(!!b)); }
   scene3d.renderer.domElement.style.cursor = b ? 'crosshair' : '';
   if (b) flash3D(`Pinceau « ${b.name} » : clique sur ${b.target === 'wall' ? 'un mur (le côté que tu vois)' : b.target === 'floor' ? 'le sol d\'une pièce' : b.target === 'item' ? 'une prise ou un interrupteur' : 'un meuble'}.`, true);
   else { const el = $('#walk-hint'); if (el) el.hidden = true; }
@@ -446,7 +472,7 @@ function fillLightPop() {
 }
 function flash3D(text, keep = false) {
   const el = $('#walk-hint'); if (!el) return;
-  el.textContent = text; el.hidden = false; el.style.color = keep ? 'var(--accent, #3B82F5)' : '';
+  el.textContent = text; el.hidden = false; el.style.color = keep ? 'var(--accent-text)' : '';
   clearTimeout(hintTimer);
   if (!keep) hintTimer = setTimeout(() => { el.hidden = true; }, 5000);
 }
@@ -671,7 +697,7 @@ function renderInspector() {
     const issues = checkNorms(plan).filter((n) => n.level > 0);
     if (!issues.length) el.append(h('p', { class: 'muted small' }, plan.walls.length ? 'Le plan respecte les minimums : prises, points lumineux, interrupteurs, hauteurs.' : 'Dessine une pièce pour vérifier prises, lampes et interrupteurs.'));
     else {
-      for (const n of issues.slice(0, 4)) el.append(h('p', { class: 'small', style: 'margin:4px 0;color:' + (n.level === 2 ? '#C62828' : '#9A6700') }, (n.level === 2 ? '⛔ ' : '⚠ ') + n.text));
+      for (const n of issues.slice(0, 4)) el.append(h('p', { class: 'small ' + (n.level === 2 ? 'danger-text' : 'warn-text'), style: 'margin:4px 0' }, (n.level === 2 ? '⛔ ' : '⚠ ') + n.text));
       if (issues.length > 4) el.append(h('p', { class: 'muted small' }, '… et ' + (issues.length - 4) + ' autre' + (issues.length > 5 ? 's' : '') + '.'));
       el.append(h('button', { class: 'btn', onclick: () => editor.acting(VOLUM, () => ch((p) => { completeNorms(p); })) }, 'Compléter selon la norme'));
     }
@@ -691,7 +717,7 @@ function renderInspector() {
         h('span', { class: 'small' }, `${n}/${mx}`),
         h('button', { class: 'icon-x', title: 'Supprimer le circuit', onclick: () => ch((p) => Elec.removeCircuit(p, c.id)) }, '×')));
     }
-    for (const t of Elec.check(plan).slice(0, 4)) el.append(h('p', { class: 'small', style: 'margin:4px 0;color:#9A6700' }, '⚠ ' + t));
+    for (const t of Elec.check(plan).slice(0, 4)) el.append(h('p', { class: 'small warn-text', style: 'margin:4px 0' }, '⚠ ' + t));
     el.append(h('div', { class: 'btn-row' },
       h('button', { class: 'btn', onclick: () => { editor.acting(VOLUM, () => ch((p) => { Elec.propose(p); })); setElectric(true); } }, (plan.circuits || []).length ? 'Refaire les circuits' : 'Proposer les circuits'),
       h('select', { class: 'btn', onchange: (e) => { const k = e.target.value; e.target.value = ''; if (k) ch((p) => { (p.circuits ||= []).push(Elec.newCircuit(k, p)); }); } },
@@ -1025,10 +1051,10 @@ function askClaude() {
   const plan = editor.plan; if (!plan) return;
   const back = $('#dialog'); back.innerHTML = '';
   const close = () => { back.hidden = true; back.innerHTML = ''; };
-  const q = h('textarea', { rows: 3, placeholder: 'Ex. : aménage la chambre avec un lit 140, un bureau et une armoire', style: 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid #d5d9e0' });
+  const q = h('textarea', { rows: 3, placeholder: 'Ex. : aménage la chambre avec un lit 140, un bureau et une armoire', style: 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--surface)' });
   q.value = claudeText;
   const ai = currentAI();
-  const reply = h('textarea', { rows: 4, placeholder: `Colle ici la réponse de ${ai.name} (bouton « Copier » sous sa réponse)`, style: 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid #d5d9e0' });
+  const reply = h('textarea', { rows: 4, placeholder: `Colle ici la réponse de ${ai.name} (bouton « Copier » sous sa réponse)`, style: 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--surface)' });
   const note = h('p', { class: 'muted small', id: 'claude-note' }, '');
   const changesBox = h('div', { class: 'ai-changes', id: 'ai-changes' });
   const send = async () => {
@@ -1103,12 +1129,12 @@ function askWithKey(ai, back, close) {
   const chat = keyChats[ai.id] || (keyChats[ai.id] = new Keys.KeyChat(ai.id, (name, args) => runAction(editor.plan, name, args)));
   chat.planProvider = () => editor.plan;
   const log = h('div', { class: 'ai-log', style: 'max-height:42vh;overflow:auto;margin:10px 0;font-size:14px;line-height:1.45' });
-  const say = (who, text) => { log.append(h('p', { style: 'margin:0 0 8px;white-space:pre-wrap' }, h('b', { style: `color:${who === 'Toi' ? '#3B82F5' : '#D98C05'}` }, who + ' : '), text)); log.scrollTop = log.scrollHeight; };
+  const say = (who, text) => { log.append(h('p', { style: 'margin:0 0 8px;white-space:pre-wrap' }, h('b', { style: `color:${who === 'Toi' ? 'var(--accent-text)' : 'var(--warn-text)'}` }, who + ' : '), text)); log.scrollTop = log.scrollHeight; };
   for (const m of chat.shown || []) say(m[0], m[1]);
   chat.shown = chat.shown || [];
   const sayKeep = (who, text) => { chat.shown.push([who, text]); say(who, text); };
   if (!chat.shown.length) say(ai.name, 'Salut ! Je vois ton plan. Demande-moi par exemple : « aménage la chambre avec un lit 140, un bureau et une armoire ».');
-  const q = h('textarea', { rows: 2, placeholder: 'Ex. : place un bureau sous la fenêtre', style: 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid #d5d9e0' });
+  const q = h('textarea', { rows: 2, placeholder: 'Ex. : place un bureau sous la fenêtre', style: 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--surface)' });
   const note = h('p', { class: 'muted small' }, '');
   const changesBox = h('div', { class: 'ai-changes' });
   const sendBtn = h('button', { type: 'button', class: 'btn primary' }, 'Envoyer');
@@ -1181,7 +1207,7 @@ function showWelcome(start = 0) {
   const skip = h('button', { type: 'button', class: 'link' }, 'Passer le générique');
   const close = () => { clearTimeout(timer); localStorage.setItem('volum.bienvenue', '1'); back.hidden = true; back.innerHTML = ''; buildMenu(); };
   const go = (p) => { body.style.opacity = 0; setTimeout(() => { render(p); body.style.opacity = 1; }, 180); };
-  const big = (path) => { const s = svg(path.split(' M').map((d, i) => `<path d="${i ? 'M' + d : d}"/>`).join('')); s.setAttribute('style', 'width:64px;height:64px;stroke:#3B82F5;fill:none;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round'); return s; };
+  const big = (path) => { const s = svg(path.split(' M').map((d, i) => `<path d="${i ? 'M' + d : d}"/>`).join('')); s.setAttribute('style', 'width:64px;height:64px;stroke:var(--accent-text);fill:none;stroke-width:1.3;stroke-linecap:round;stroke-linejoin:round'); return s; };
   function render(p) {
     page = p; clearTimeout(timer); body.innerHTML = '';
     if (p < SLIDES.length) {
@@ -1200,7 +1226,7 @@ function showWelcome(start = 0) {
       const cur = currentAI().id;
       body.append(h('h2', { style: 'margin:0;color:var(--ink);font-size:22px' }, 'Choisis ton IA'),
         h('p', { style: 'max-width:460px;font-size:13.5px' }, 'Elle voit ton plan (pièces, cotes, portes, prises, meubles) et les photos que tu lui donnes. Elle conseille l\'aménagement, propose des meubles aux bonnes dimensions, vérifie les passages, trouve les vraies couleurs… et modifie le plan pour toi (ça s\'annule en un clic). Avec ton propre compte, sans clé API.'),
-        ...AIS.map((ai) => h('label', { style: 'display:flex;gap:10px;align-items:flex-start;text-align:left;max-width:460px;width:100%;padding:8px 10px;border:1px solid #e3e6eb;border-radius:10px;cursor:pointer' },
+        ...AIS.map((ai) => h('label', { style: 'display:flex;gap:10px;align-items:flex-start;text-align:left;max-width:460px;width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:10px;cursor:pointer' },
           h('input', { type: 'radio', name: 'ia', checked: ai.id === cur, onchange: () => { setAI(ai.id); buildMenu(); } }),
           h('span', {}, h('b', {}, ai.name + ' '), h('span', { class: 'muted small' }, '(' + ai.company + ') ' + ai.how)))));
     } else {
@@ -1208,7 +1234,7 @@ function showWelcome(start = 0) {
         h('p', { style: 'max-width:440px' }, `Crée ton premier plan depuis l'accueil. Demander à ${currentAI().name} : bouton étoile en haut ou touche K. Pour revoir cette présentation : menu ⋯.`));
     }
     dots.innerHTML = '';
-    for (let k = 0; k <= END_PAGE; k++) dots.append(h('span', { style: `display:block;height:7px;border-radius:4px;width:${k === page ? 18 : 7}px;background:${k === page ? '#3B82F5' : '#cfd5de'}` }));
+    for (let k = 0; k <= END_PAGE; k++) dots.append(h('span', { style: `display:block;height:7px;border-radius:4px;width:${k === page ? 18 : 7}px;background:${k === page ? 'var(--accent)' : 'var(--fill)'}` }));
     prev.style.visibility = page === 0 ? 'hidden' : 'visible';
     skip.style.visibility = page < SLIDES.length ? 'visible' : 'hidden';
     next.textContent = page === END_PAGE ? 'Commencer' : 'Suivant';
@@ -1230,7 +1256,7 @@ function showNorms() {
   const close = () => { back.hidden = true; back.innerHTML = ''; };
   const list = h('ul', { style: 'margin:8px 0 12px;padding-left:18px;max-height:50vh;overflow:auto' },
     (all.length ? all : [{ level: 0, text: 'Prises, points lumineux, interrupteurs et hauteurs : tout y est.' }])
-      .map((n) => h('li', { style: 'margin:6px 0;color:' + (n.level === 2 ? '#C62828' : n.level === 1 ? '#9A6700' : 'inherit') }, n.text)));
+      .map((n) => h('li', { class: n.level === 2 ? 'danger-text' : n.level === 1 ? 'warn-text' : '', style: 'margin:6px 0' }, n.text)));
   const box = h('div', { class: 'dialog' },
     h('h3', {}, todo ? `Norme NF C 15-100 : ${todo} point${todo > 1 ? 's' : ''} à revoir` : 'Le plan respecte la norme NF C 15-100'),
     list,
@@ -1698,7 +1724,7 @@ function refreshSave() {
   const sb = $('#btn-save'), ab = $('#btn-auto');
   sb.classList.toggle('dirty', dirty);
   sb.dataset.tip = dirty ? 'Enregistrer (Ctrl/⌘ S) : modifications non enregistrées' : 'Enregistrer (Ctrl/⌘ S) : tout est enregistré';
-  ab.classList.toggle('on', auto);
+  ab.classList.toggle('on', auto); ab.setAttribute('role', 'switch'); ab.setAttribute('aria-checked', String(auto));
   ab.dataset.tip = auto ? 'Sauvegarde auto activée : chaque changement est enregistré. Clique pour passer en manuel.' : 'Sauvegarde auto désactivée : Ctrl/⌘ S pour enregistrer. Clique pour la réactiver.';
   document.title = (dirty ? '• ' : '') + 'Volum';
 }

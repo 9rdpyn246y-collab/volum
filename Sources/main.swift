@@ -33,11 +33,11 @@ final class PlansSidebar: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.backgroundColor = Palette.panel.cgColor
+        layer?.backgroundColor = cg(Palette.panel)
 
-        let header = NSTextField(labelWithString: "PLANS ET PIÈCES")
-        header.font = .systemFont(ofSize: 11, weight: .bold)
-        header.textColor = Palette.dim
+        let header = NSTextField(labelWithString: "Plans et pièces")
+        header.font = .systemFont(ofSize: 13, weight: .semibold)
+        header.textColor = Palette.ink
 
         let col = NSTableColumn(identifier: .init("nom"))
         col.resizingMask = .autoresizingMask
@@ -82,6 +82,7 @@ final class PlansSidebar: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate
         reload()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) non utilisé") }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); layer?.backgroundColor = cg(Palette.panel) }
 
     private func pointIn(_ p: Pt, _ poly: [Pt]) -> Bool {
         var inside = false
@@ -359,9 +360,10 @@ final class ChoiceCard: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) non utilisé") }
 
     private func updateLook() {
-        layer?.backgroundColor = (hovering ? Palette.accent.withAlphaComponent(0.10) : Palette.sheet).cgColor
-        layer?.borderColor = Palette.accent.withAlphaComponent(hovering ? 1 : 0.25).cgColor
+        layer?.backgroundColor = cg(hovering ? Palette.accent.withAlphaComponent(0.10) : Palette.sheet)
+        layer?.borderColor = cg(Palette.accent.withAlphaComponent(hovering ? 1 : 0.25))
     }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); updateLook() }
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
     override func mouseDown(with event: NSEvent) { layer?.opacity = 0.8 }
@@ -621,13 +623,14 @@ final class MainController: NSObject, NSToolbarDelegate {
         redoButton.isEnabled = editor.canRedo
         let unsaved = editor.unsaved && !Editor.autoSave
         autoButton.state = Editor.autoSave ? .on : .off
-        autoButton.contentTintColor = Editor.autoSave ? Palette.accent : nil
+        autoButton.contentTintColor = Editor.autoSave ? Palette.accentText : nil
+        autoButton.setAccessibilityLabel("Sauvegarde auto"); autoButton.setAccessibilityValue(Editor.autoSave ? "activée" : "désactivée")
         autoButton.toolTip = Editor.autoSave
             ? "Sauvegarde auto activée : chaque changement est enregistré tout de suite. Clique pour passer en manuel."
             : "Sauvegarde auto désactivée : enregistre avec ⌘S. Clique pour la réactiver."
         saveButton.image = NSImage(systemSymbolName: unsaved ? "square.and.arrow.down.fill" : "square.and.arrow.down",
                                    accessibilityDescription: "Enregistrer")
-        saveButton.contentTintColor = unsaved ? Palette.accent : nil
+        saveButton.contentTintColor = unsaved ? Palette.accentText : nil
         saveButton.toolTip = unsaved ? "Enregistrer le projet (⌘S) : modifications non enregistrées" : "Enregistrer le projet (⌘S) : tout est enregistré"
         root.window?.isDocumentEdited = unsaved
     }
@@ -1150,7 +1153,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
         window.backgroundColor = Palette.panel
-        window.appearance = NSAppearance(named: .aqua)
+        // v1.35 : plus d'apparence forcée : Volum suit le mode clair / sombre du Mac
         window.minSize = NSSize(width: 1180, height: 640)
         // barre d'outils vide : permet de déplacer la fenêtre en la tirant par le haut
         let toolbar = NSToolbar(identifier: "VolumToolbar")
@@ -1746,6 +1749,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             guard !self.main.showingHome else { print("SMOKE ÉCHEC ouvrir depuis l'accueil"); exit(13) }
         }
         step("arbo off") { self.main.toggleSidebar() }
+        // v1.35 : mode sombre (couleurs qui suivent le Mac) + captures clair / sombre de la fenêtre
+        step("mode sombre") {
+            var dl: CGFloat = 0, dd: CGFloat = 1
+            NSAppearance(named: .aqua)?.performAsCurrentDrawingAppearance { dl = Palette.sheet.usingColorSpace(.sRGB)?.redComponent ?? 0 }
+            NSAppearance(named: .darkAqua)?.performAsCurrentDrawingAppearance { dd = Palette.sheet.usingColorSpace(.sRGB)?.redComponent ?? 1 }
+            guard dl > 0.9, dd < 0.2 else { print("SMOKE ÉCHEC mode sombre \(dl) \(dd)"); exit(46) }
+            func snap(_ name: String) {
+                guard let v = self.window.contentView?.superview ?? self.window.contentView else { return }
+                v.layoutSubtreeIfNeeded(); v.display()
+                guard let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
+                v.cacheDisplay(in: v.bounds, to: rep)
+                let url = URL(fileURLWithPath: FileManager.default.currentDirectoryPath).appendingPathComponent("volum-3d-ui-\(name).png")
+                try? rep.representation(using: .png, properties: [:])?.write(to: url)
+            }
+            snap("clair")
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+            AppDelegate.smokeHold = true
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                snap("sombre")
+                NSApp.appearance = nil
+                AppDelegate.smokeHold = false
+            }
+        }
         var k = 0
         func next() {
             if AppDelegate.smokeHold { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { next() }; return }
@@ -2125,6 +2151,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             png = main.scnView.snapshot().tiffRepresentation.flatMap { NSBitmapImageRep(data: $0)?.representation(using: .png, properties: [:]) }
         } else {
             let v = main.canvas
+            v.appearance = NSAppearance(named: .aqua)   // v1.35 : l'image exportée reste claire, même en mode sombre
+            defer { v.appearance = nil; v.needsDisplay = true }
             let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds)
             if let rep = rep { v.cacheDisplay(in: v.bounds, to: rep) }
             png = rep?.representation(using: .png, properties: [:])

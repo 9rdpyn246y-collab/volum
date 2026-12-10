@@ -267,6 +267,7 @@ final class PersonHandle: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         toolTip = "Attrape le personnage et lâche-le dans la pièce pour la visiter"
+        setAccessibilityElement(true); setAccessibilityRole(.button); setAccessibilityLabel("Visiter la pièce")
         translatesAutoresizingMaskIntoConstraints = false
         widthAnchor.constraint(equalToConstant: 38).isActive = true
         heightAnchor.constraint(equalToConstant: 38).isActive = true
@@ -275,9 +276,10 @@ final class PersonHandle: NSView {
     override var mouseDownCanMoveWindow: Bool { false }
 
     override func draw(_ r: NSRect) {
-        let c = NSBezierPath(ovalIn: bounds.insetBy(dx: 1, dy: 1))
-        Palette.electric.setFill(); c.fill()
-        let cfg = NSImage.SymbolConfiguration(pointSize: 18, weight: .bold).applying(.init(paletteColors: [.white]))
+        // v1.35 : bouton rond neutre comme les autres boutons de la 3D (l'orange reste pour l'électricité)
+        let c = NSBezierPath(ovalIn: bounds.insetBy(dx: 1.5, dy: 1.5))
+        Palette.sheet.setFill(); c.fill(); NSColor.separatorColor.setStroke(); c.lineWidth = 1; c.stroke()
+        let cfg = NSImage.SymbolConfiguration(pointSize: 17, weight: .semibold).applying(.init(paletteColors: [Palette.ink]))
         let img = image.withSymbolConfiguration(cfg) ?? image
         let s = img.size
         img.draw(in: NSRect(x: bounds.midX - s.width / 2, y: bounds.midY - s.height / 2, width: s.width, height: s.height))
@@ -288,7 +290,7 @@ final class PersonHandle: NSView {
     override func mouseDragged(with e: NSEvent) {
         guard let content = window?.contentView else { return }
         if ghost == nil {
-            let g = NSImageView(image: image.withSymbolConfiguration(.init(pointSize: 34, weight: .bold).applying(.init(paletteColors: [Palette.electric]))) ?? image)
+            let g = NSImageView(image: image.withSymbolConfiguration(.init(pointSize: 34, weight: .bold).applying(.init(paletteColors: [Palette.accent]))) ?? image)
             g.frame = NSRect(x: 0, y: 0, width: 44, height: 50)
             content.addSubview(g)
             ghost = g

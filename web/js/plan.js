@@ -17,9 +17,27 @@ import * as Ter from './terrain.js';
 import * as Pre from './precise.js';
 
 export const PAL = {
-  accent: '#3B82F5', accentLight: '#94C4FC', electric: '#D98C05', sheet: '#FFFFFF',
-  ink: '#1F242B', text: '#333B45', dim: '#7A828F',
+  accent: '#0071E3', accentLight: '#94C4FC', electric: '#C77700', sheet: '#FFFFFF',
+  ink: '#1F242B', text: '#333B45', dim: '#6E6E73',
 };
+// v1.35 : mode sombre (suit le réglage du Mac / de l'iPhone). L'impression et le PDF restent toujours clairs.
+const DARK = {
+  accent: '#0A84FF', accentLight: '#409CFF', electric: '#FF9F0A', sheet: '#1C1C1E',
+  ink: '#E5E5EA', text: '#D1D1D6', dim: '#98989D',
+};
+const darkMQ = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
+export const isDark = () => !!darkMQ?.matches;
+// texte avec un liseré couleur feuille : reste lisible quand il passe sur un meuble ou un autre texte
+function haloText(g, t, x, y, maxW) {
+  g.save(); g.lineJoin = 'round'; g.lineWidth = 3; g.strokeStyle = rgba(PAL.sheet, 0.85); g.strokeText(t, x, y, maxW); g.restore();
+  g.fillText(t, x, y, maxW);
+}
+// raccourcit un texte avec « … » pour qu'il tienne dans maxW
+function fitText(g, t, maxW) {
+  if (g.measureText(t).width <= maxW) return t;
+  while (t.length > 1 && g.measureText(t + '…').width > maxW) t = t.slice(0, -1);
+  return t.length > 1 ? t + '…' : '';
+}
 const rgba = (hex, a) => {
   const v = parseInt(hex.slice(1), 16);
   return `rgba(${(v >> 16) & 255},${(v >> 8) & 255},${v & 255},${a})`;
@@ -40,6 +58,7 @@ export class PlanCanvas {
     this.fitted = false;
     this.bind();
     new ResizeObserver(() => this.resize()).observe(canvas);
+    darkMQ?.addEventListener?.('change', () => this.draw());
     editor.on((w) => { if (w === 'open' || w === 'plan') { this.chain = null; this.fit(); } this.draw(); });
   }
 
@@ -481,7 +500,7 @@ export class PlanCanvas {
     g.stroke();
     g.font = '600 10px ui-sans-serif, -apple-system, "Segoe UI", sans-serif'; g.textAlign = 'left'; g.textBaseline = 'middle';
     const t = Pre.KINDS[k.kind], tw = g.measureText(t).width;
-    g.fillStyle = 'rgba(255,255,255,0.92)'; g.fillRect(v.x + 9, v.y - 17, tw + 8, 14);
+    g.fillStyle = rgba(PAL.sheet, 0.92); g.fillRect(v.x + 9, v.y - 17, tw + 8, 14);
     g.fillStyle = c; g.fillText(t, v.x + 13, v.y - 10);
   }
   /** Parcelle (tirets verts, longueur des côtés), reculs de la maison, pente du terrain et nord (v1.26). */
@@ -508,7 +527,7 @@ export class PlanCanvas {
       g.strokeStyle = rgba(green, 0.8); g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.setLineDash([]);
       for (const q of [a, b]) { g.beginPath(); g.arc(q.x, q.y, 2.2, 0, Math.PI * 2); g.fillStyle = green; g.fill(); }
       const txt = 'recul ' + (s.d / 100).toFixed(2).replace('.', ',') + ' m', tw = g.measureText(txt).width, m = P((a.x + b.x) / 2, (a.y + b.y) / 2);
-      g.fillStyle = 'rgba(255,255,255,0.9)'; roundRect(g, m.x - tw / 2 - 3, m.y - 8, tw + 6, 16, 3); g.fill();
+      g.fillStyle = rgba(PAL.sheet, 0.9); roundRect(g, m.x - tw / 2 - 3, m.y - 8, tw + 6, 16, 3); g.fill();
       g.fillStyle = green; g.fillText(txt, m.x, m.y + 0.5);
     }
     // nom de la parcelle et surface
@@ -548,7 +567,7 @@ export class PlanCanvas {
     for (const f of lb.furniture.filter((x) => x.shape === 'stairs')) {
       const pts = furnCorners(f).map((p) => this.toView(p));
       g.beginPath(); pts.forEach((p, k) => (k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y))); g.closePath();
-      g.strokeStyle = 'rgba(59,130,245,.6)'; g.lineWidth = 1.5; g.stroke();
+      g.strokeStyle = rgba(PAL.accent, .6); g.lineWidth = 1.5; g.stroke();
     }
     g.setLineDash([]); g.font = '500 11px ui-sans-serif, -apple-system, sans-serif'; g.fillStyle = PAL.dim; g.textBaseline = 'bottom'; g.textAlign = 'left';
     g.fillText('Étage du dessous : ' + lb.name, 14, this.cv.clientHeight - 30);
@@ -617,14 +636,14 @@ export class PlanCanvas {
       const lines = circuits.map((c) => [c, `${c.name} · ${c.amps} A · ${Elec.countOf(c, plan)}/${Elec.maxPoints(c)}`]);
       const w = Math.max(...lines.map((l) => g.measureText(l[1]).width), 110) + 36, hgt = lines.length * 18 + 32;
       const x0 = 12, y0 = 44;
-      g.fillStyle = 'rgba(255,255,255,.94)'; g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 1;
+      g.fillStyle = rgba(PAL.sheet, .94); g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 1;
       g.beginPath(); g.roundRect(x0, y0, w, hgt, 8); g.fill(); g.stroke();
-      g.fillStyle = PAL.ink || '#1F242B'; g.font = '700 11px ui-sans-serif, -apple-system, sans-serif'; g.fillText('Tableau électrique', x0 + 10, y0 + 8);
+      g.fillStyle = PAL.ink; g.font = '700 11px ui-sans-serif, -apple-system, sans-serif'; g.fillText('Tableau électrique', x0 + 10, y0 + 8);
       g.font = '500 11px ui-sans-serif, -apple-system, sans-serif';
       lines.forEach(([c, t], k) => {
         const y = y0 + 27 + k * 18;
         g.fillStyle = c.color; g.beginPath(); g.arc(x0 + 15, y + 6, 5, 0, Math.PI * 2); g.fill();
-        g.fillStyle = Elec.countOf(c, plan) > Elec.maxPoints(c) ? '#C62828' : (PAL.ink || '#1F242B'); g.fillText(t, x0 + 26, y);
+        g.fillStyle = Elec.countOf(c, plan) > Elec.maxPoints(c) ? '#C62828' : (PAL.ink); g.fillText(t, x0 + 26, y);
       });
     }
     g.restore();
@@ -641,7 +660,7 @@ export class PlanCanvas {
     for (const [p, r] of spots) {
       const v = this.toView(p), rr = r * this.scale;
       g.beginPath(); g.arc(v.x, v.y, rr, 0, Math.PI * 2);
-      g.fillStyle = 'rgba(59,130,245,.12)'; g.fill();
+      g.fillStyle = rgba(PAL.accent, .12); g.fill();
       g.setLineDash([6, 4]); g.lineWidth = 2.5; g.strokeStyle = PAL.accent; g.stroke();
     }
     g.restore();
@@ -652,6 +671,12 @@ export class PlanCanvas {
   }
 
   render() {
+    if (this.printing || !isDark()) return this.renderSheet();
+    const light = { ...PAL }; Object.assign(PAL, DARK);
+    try { this.renderSheet(); } finally { Object.assign(PAL, light); }
+  }
+
+  renderSheet() {
     const g = this.g, plan = this.planOverride || editor.plan, pr = this.printing;
     if (!plan || !this.w) return;
     g.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
@@ -709,13 +734,13 @@ export class PlanCanvas {
         g.font = '600 13px ui-sans-serif, -apple-system, "Segoe UI", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
         const us = usageOf(r, plan, rooms.length);
         if (!(us.guessed && us.u === 'autre')) {
-          g.font = '600 11px ui-sans-serif, -apple-system, "Segoe UI", sans-serif'; g.fillStyle = PAL.accent;
-          g.fillText(USAGES[us.u].label.toUpperCase(), c.x, c.y + 25);
+          g.font = '600 12px ui-sans-serif, -apple-system, "Segoe UI", sans-serif'; g.fillStyle = PAL.ink;
+          haloText(g, USAGES[us.u].label, c.x, c.y + 25);
           g.font = '600 13px ui-sans-serif, -apple-system, "Segoe UI", sans-serif';
         }
-        g.fillStyle = PAL.text; g.fillText(fmtArea(r.area), c.x, c.y - 7);
+        g.fillStyle = PAL.text; haloText(g, fmtArea(r.area), c.x, c.y - 7);
         g.font = '11px ui-sans-serif, -apple-system, "Segoe UI", sans-serif'; g.fillStyle = PAL.dim;
-        g.fillText('périmètre ' + (r.perimeter / 100).toFixed(2).replace('.', ',') + ' m', c.x, c.y + 9);
+        haloText(g, 'périmètre ' + (r.perimeter / 100).toFixed(2).replace('.', ',') + ' m', c.x, c.y + 9);
       }
     }
 
@@ -737,7 +762,7 @@ export class PlanCanvas {
       const t = `Comparaison avec « ${ghost.versionName} » : en rouge ce qui n'est plus là, en vert ce qui est nouveau`;
       g.font = '500 12px ui-sans-serif, -apple-system, sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top';
       const tw = g.measureText(t).width;
-      g.fillStyle = 'rgba(255,255,255,.92)'; g.fillRect(12, 10, tw + 16, 22);
+      g.fillStyle = rgba(PAL.sheet, .92); g.fillRect(12, 10, tw + 16, 22);
       g.fillStyle = '#D93025'; g.fillText(t, 20, 15);
     }
 
@@ -830,7 +855,7 @@ export class PlanCanvas {
     if (couches && w.layers?.length && !preview && !sel) {
       // mur en couches (v1.23) : une bande de couleur par matière, de l'extérieur vers l'intérieur
       const pts = this.wallPoly(w, 0, wallLength(w), true);
-      g.fillStyle = '#fff'; g.fill();
+      g.fillStyle = PAL.sheet; g.fill();
       g.save(); g.clip();
       const d = wallDir(w), n = wallNormal(w), ext = w.thickness * 2, k = w.thickness / (layerTotal(w.layers) || w.thickness);
       const a = sub(w.a, mul(d, ext)), b = add(w.b, mul(d, ext));
@@ -847,7 +872,7 @@ export class PlanCanvas {
     }
     if (hatch && !preview && !sel) {
       // murs hachurés (convention des plans de pro) : fond blanc, traits à 45°, contour
-      g.fillStyle = '#fff'; g.fill();
+      g.fillStyle = PAL.sheet; g.fill();
       g.save(); g.clip();
       const pts = this.wallPoly(w, 0, wallLength(w), true), xs = pts.map((q) => q.x), ys = pts.map((q) => q.y);
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
@@ -859,7 +884,7 @@ export class PlanCanvas {
     g.fillStyle = preview ? rgba(PAL.accent, 0.5) : sel ? PAL.accent : PAL.ink; g.fill();
     if (sel) {
       g.strokeStyle = PAL.accentLight; g.lineWidth = 2; g.stroke();
-      for (const e of [w.a, w.b]) { const v = this.toView(e); g.fillStyle = '#fff'; g.beginPath(); g.arc(v.x, v.y, 6, 0, Math.PI * 2); g.fill(); g.strokeStyle = PAL.accent; g.lineWidth = 2; g.stroke(); }
+      for (const e of [w.a, w.b]) { const v = this.toView(e); g.fillStyle = PAL.sheet; g.beginPath(); g.arc(v.x, v.y, 6, 0, Math.PI * 2); g.fill(); g.strokeStyle = PAL.accent; g.lineWidth = 2; g.stroke(); }
     }
   }
 
@@ -916,7 +941,7 @@ export class PlanCanvas {
     const g = this.g, { a, b } = this.measure; const L = dist(a, b); if (L < 0.5) return;
     const va = this.toView(a), vb = this.toView(b);
     g.strokeStyle = PAL.accent; g.lineWidth = 2; g.beginPath(); g.moveTo(va.x, va.y); g.lineTo(vb.x, vb.y); g.stroke();
-    for (const v of [va, vb]) { g.beginPath(); g.arc(v.x, v.y, 4, 0, Math.PI * 2); g.fillStyle = '#fff'; g.fill(); g.stroke(); }
+    for (const v of [va, vb]) { g.beginPath(); g.arc(v.x, v.y, 4, 0, Math.PI * 2); g.fillStyle = PAL.sheet; g.fill(); g.stroke(); }
     let t = fmtCm(L);
     const ang = Math.atan2(b.y - a.y, b.x - a.x) * 180 / Math.PI, r90 = Math.round(ang / 90) * 90;
     if (Math.abs(ang - r90) > 0.3) t += ' · ' + Math.abs(ang).toFixed(1).replace('.', ',') + '°';
@@ -970,7 +995,7 @@ export class PlanCanvas {
       if (sel) { const cs = furnCorners(f); this.drawDimension(cs[0], cs[1], 1, 0, PAL.electric); this.drawDimension(cs[1], cs[2], 1, 0, PAL.electric); }
       return;
     }
-    g.fillStyle = rgba(Cat.color(f.color), f.shape === 'rug' ? 0.35 : 0.55); g.fill();
+    g.fillStyle = rgba(Cat.color(f.color), (f.shape === 'rug' ? 0.35 : 0.55) * (PAL.sheet === DARK.sheet ? 0.6 : 1)); g.fill();
     g.strokeStyle = sel ? PAL.accent : rgba(PAL.ink, 0.7); g.lineWidth = sel ? 2 : 1; g.stroke();
     // petit détail selon la forme (oreiller, dossier…)
     const W = (lx, ly) => this.toView(furnWorldLocal(f, lx, ly));
@@ -995,9 +1020,9 @@ export class PlanCanvas {
     }
     if (f.width * this.scale > 60 && f.depth * this.scale > 22) {
       const c = this.toView(f.pos);
-      g.font = '11px ui-sans-serif, -apple-system, "Segoe UI", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = PAL.text;
-      const name = (f.name || '').replace(/ \d+ × \d+$/, '');
-      g.fillText(name, c.x, c.y);
+      g.font = '11px ui-sans-serif, -apple-system, "Segoe UI", sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillStyle = PAL.sheet === DARK.sheet ? PAL.ink : PAL.text;
+      const name = fitText(g, (f.name || '').replace(/ \d+ × \d+$/, ''), (() => { const xs = furnCorners(f).map((q) => q.x); return (Math.max(...xs) - Math.min(...xs)) * this.scale - 8; })());
+      if (name) g.fillText(name, c.x, c.y);
     }
     if (sel) {
       const cs = furnCorners(f);
@@ -1020,7 +1045,7 @@ export class PlanCanvas {
     g.font = '600 11px ui-sans-serif, -apple-system, "Segoe UI", sans-serif';
     const tw = g.measureText(text).width;
     const mid = P((p1.x + p2.x) / 2 + n.x * 10, (p1.y + p2.y) / 2 + n.y * 10);
-    g.fillStyle = 'rgba(255,255,255,0.88)'; roundRect(g, mid.x - tw / 2 - 3, mid.y - 8, tw + 6, 16, 3); g.fill();
+    g.fillStyle = rgba(PAL.sheet, 0.88); roundRect(g, mid.x - tw / 2 - 3, mid.y - 8, tw + 6, 16, 3); g.fill();
     g.fillStyle = color; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(text, mid.x, mid.y + 0.5);
   }
 

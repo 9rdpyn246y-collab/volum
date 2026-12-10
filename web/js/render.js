@@ -14,7 +14,9 @@ function realistic(s, fn) {
   const shadows = [];
   sc.traverse((o) => { if (o.isLight && o.castShadow && o.shadow) { shadows.push([o, o.shadow.mapSize.x]); o.shadow.mapSize.set(4096, 4096); o.shadow.map?.dispose(); o.shadow.map = null; } });
   sc.environment = envTex; sc.environmentIntensity = 0.35;
+  s.forceLight = true; s.applyHour?.(); // v1.35 : les rendus gardent le ciel clair, même en mode sombre
   try { return fn(); } finally {
+    s.forceLight = false; s.applyHour?.();
     sc.environment = prev.env; sc.environmentIntensity = prev.ei ?? 1;
     for (const [o, sz] of shadows) { o.shadow.mapSize.set(sz, sz); o.shadow.map?.dispose(); o.shadow.map = null; }
     r.setPixelRatio(prev.pr); s.camera.aspect = prev.aspect; s.camera.updateProjectionMatrix(); s.resize();
@@ -104,7 +106,11 @@ export function addPanoXMP(jpeg, w, h) {
 }
 
 /** Vidéo du tour : la caméra fait un tour complet autour du bâtiment (10 s, 1920 × 1080). Rend { blob, ext }. */
-export async function orbitVideo(s, { seconds = 10, w = 1920, h = 1080, onProgress } = {}) {
+export async function orbitVideo(s, opts = {}) {
+  s.forceLight = true; s.applyHour?.();
+  try { return await orbitVideoRaw(s, opts); } finally { s.forceLight = false; s.applyHour?.(); }
+}
+async function orbitVideoRaw(s, { seconds = 10, w = 1920, h = 1080, onProgress } = {}) {
   const r = s.renderer, cv = r.domElement;
   if (!cv.captureStream || typeof MediaRecorder === 'undefined') throw new Error('Ce navigateur ne sait pas enregistrer de vidéo.');
   const types = ['video/mp4;codecs=avc1', 'video/mp4', 'video/webm;codecs=vp9', 'video/webm'];

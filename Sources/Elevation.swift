@@ -237,6 +237,8 @@ enum Elevation {
 final class ElevationView: NSView {
     var view: String = UserDefaults.standard.string(forKey: "VolumFacade") ?? "sud" { didSet { UserDefaults.standard.set(view, forKey: "VolumFacade"); needsDisplay = true } }
     override var isFlipped: Bool { true }
+    // v1.35 : une façade est une feuille de dessin : toujours claire, même en mode sombre
+    override func viewWillMove(toWindow w: NSWindow?) { super.viewWillMove(toWindow: w); appearance = NSAppearance(named: .aqua) }
     override func draw(_ dirtyRect: NSRect) {
         NSColor.white.setFill(); bounds.fill()
         let ed = Editor.shared

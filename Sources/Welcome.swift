@@ -42,7 +42,7 @@ final class WelcomeFlow: NSObject {
         super.init()
         let root = NSView()
         root.wantsLayer = true
-        root.layer?.backgroundColor = NSColor.white.cgColor
+        root.layer?.backgroundColor = root.cg(Palette.sheet)
         dots.spacing = 6
         for b in [back, next, skip] { b.target = self; b.bezelStyle = .rounded }
         back.action = #selector(goBack); next.action = #selector(goNext); skip.action = #selector(skipIntro)

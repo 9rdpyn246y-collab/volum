@@ -187,6 +187,7 @@ enum PdfExport {
         for (k, kind) in list.enumerated() {
             let page = DossierPage(frame: NSRect(origin: .zero, size: pageSize(s)), kind: kind, plans: plans, settings: s,
                                    number: k + 1, total: list.count, projectName: projectName, pageList: list)
+            page.appearance = NSAppearance(named: .aqua)   // v1.35 : le PDF reste clair, même en mode sombre
             let data = page.dataWithPDF(inside: page.bounds)
             if let one = PDFDocument(data: data), let p = one.page(at: 0) { doc.insert(p, at: doc.pageCount) }
         }

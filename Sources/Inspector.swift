@@ -42,6 +42,8 @@ final class ActionButton: NSButton {
         target = self
         action = #selector(fire)
     }
+    // v1.35 : un bouton-icône a le nom de sa bulle d'aide pour VoiceOver
+    override var toolTip: String? { didSet { if title.isEmpty { setAccessibilityLabel(toolTip) } } }
     @objc func fire() { handler?() }
 }
 
@@ -105,7 +107,7 @@ final class Inspector: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.backgroundColor = Palette.panel.cgColor
+        layer?.backgroundColor = cg(Palette.panel)
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 10
@@ -120,6 +122,7 @@ final class Inspector: NSView {
         reload()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) non utilisé") }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); layer?.backgroundColor = cg(Palette.panel); reload() }
 
     private func title(_ s: String) -> NSTextField {
         let l = NSTextField(labelWithString: s)
@@ -360,6 +363,7 @@ final class Inspector: NSView {
     }
 
     func reload() {
+        defer { DispatchQueue.main.async { [weak self] in self?.labelIconButtons() } }
         stack.arrangedSubviews.forEach { $0.removeFromSuperview() }
         guard let plan = editor.plan else {
             stack.addArrangedSubview(title("Bienvenue"))

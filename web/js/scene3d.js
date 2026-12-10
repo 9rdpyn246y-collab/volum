@@ -149,7 +149,9 @@ export class Scene3D {
     container.appendChild(this.renderer.domElement);
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color('#EDF2FA');
+    this.scene.background = new THREE.Color(this.darkUI() ? '#2C3340' : '#EDF2FA');
+    // v1.35 : ciel plus sombre en mode sombre (l'écran n'éblouit pas) ; les rendus image / vidéo gardent ce ciel
+    matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { this.applyHour?.(); this.render?.(); });
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.05, 500);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
     this.controls.enableDamping = true;
@@ -467,12 +469,14 @@ export class Scene3D {
   // ---------- lumière selon l'heure (même calcul que l'app Mac : View3D.sun) ----------
   setHour(h) { this.hour = h; this.applyHour(); this.render(); }
 
+  darkUI() { return !this.forceLight && typeof matchMedia === 'function' && matchMedia('(prefers-color-scheme: dark)').matches; }
+
   applyHour() {
     const b = this.b || { min: { x: 0, y: 0 }, max: { x: 400, y: 400 } };
     const cx = m((b.min.x + b.max.x) / 2), cz = m((b.min.y + b.max.y) / 2);
     const size = Math.max(m(b.max.x - b.min.x), m(b.max.y - b.min.y), 3) + 2;
     const t = (this.hour - 7) / 13;
-    const day = new THREE.Color('#EDF2FA'), dusk = new THREE.Color('#FACC9E'), night = new THREE.Color('#1A2138');
+    const day = new THREE.Color(this.darkUI() ? '#2C3340' : '#EDF2FA'), dusk = new THREE.Color('#FACC9E'), night = new THREE.Color('#1A2138');
     let boost = 1;
     if (t <= 0 || t >= 1) {
       this.sun.visible = false;

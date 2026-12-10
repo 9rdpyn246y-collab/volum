@@ -140,9 +140,10 @@ final class ProjectTile: NSView {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) non utilisé") }
 
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); updateLook() }
     private func updateLook() {
-        box.layer?.backgroundColor = (hovering ? Palette.accent.withAlphaComponent(0.06) : Palette.sheet).cgColor
-        box.layer?.borderColor = Palette.accent.withAlphaComponent(hovering ? 1 : 0.25).cgColor
+        box.layer?.backgroundColor = cg(hovering ? Palette.accent.withAlphaComponent(0.06) : Palette.sheet)
+        box.layer?.borderColor = cg(Palette.accent.withAlphaComponent(hovering ? 1 : 0.25))
     }
     override func mouseEntered(with event: NSEvent) { hovering = true }
     override func mouseExited(with event: NSEvent) { hovering = false }
@@ -174,7 +175,7 @@ final class HomeView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.backgroundColor = Palette.sheet.cgColor
+        layer?.backgroundColor = cg(Palette.sheet)
 
         let title = NSTextField(labelWithString: "Qu'est-ce que tu veux dessiner ?")
         title.font = .systemFont(ofSize: 26, weight: .bold)
@@ -237,6 +238,7 @@ final class HomeView: NSView {
         reload()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) non utilisé") }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); layer?.backgroundColor = cg(Palette.sheet) }
 
     /// Relit les projets du disque et refait la grille des projets récents.
     func reload() {

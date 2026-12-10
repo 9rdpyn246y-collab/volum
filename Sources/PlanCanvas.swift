@@ -3,14 +3,40 @@ import Cocoa
 
 enum Palette {
     // Thème clair minimaliste (façon SketchUp) : blanc, traits encre, accent bleu de la charte.
-    static let accent = NSColor(calibratedRed: 0.23, green: 0.51, blue: 0.96, alpha: 1)      // bleu plan (charte)
-    static let accentLight = NSColor(calibratedRed: 0.58, green: 0.77, blue: 0.99, alpha: 1)
-    static let electric = NSColor(calibratedRed: 0.85, green: 0.55, blue: 0.02, alpha: 1)     // ambre (lisible sur blanc)
-    static let sheet = NSColor.white
-    static let panel = NSColor(calibratedRed: 0.965, green: 0.969, blue: 0.976, alpha: 1)
-    static let ink = NSColor(calibratedRed: 0.12, green: 0.14, blue: 0.17, alpha: 1)         // murs, titres
-    static let text = NSColor(calibratedRed: 0.20, green: 0.23, blue: 0.27, alpha: 1)
-    static let dim = NSColor(calibratedRed: 0.48, green: 0.51, blue: 0.56, alpha: 1)
+    // v1.35 (règles d'Apple) : chaque couleur a sa version sombre (suit le réglage du Mac) et un contraste ≥ 4,5:1.
+    // Le PDF, les façades et les exports d'image restent toujours clairs (vues en apparence « aqua »).
+    static func dyn(_ light: NSColor, _ dark: NSColor) -> NSColor {
+        NSColor(name: nil) { a in a.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light }
+    }
+    static func rgb(_ h: Int) -> NSColor {
+        NSColor(srgbRed: CGFloat((h >> 16) & 255) / 255, green: CGFloat((h >> 8) & 255) / 255, blue: CGFloat(h & 255) / 255, alpha: 1)
+    }
+    static let accent = dyn(rgb(0x0071E3), rgb(0x0A84FF))          // bleu plan (charte) ; blanc dessus 4,7:1
+    static let accentText = dyn(rgb(0x0066CC), rgb(0x409CFF))      // texte bleu sur fond clair / sombre
+    static let accentLight = dyn(rgb(0x94C4FC), rgb(0x409CFF))
+    static let electric = dyn(rgb(0xC77700), rgb(0xFF9F0A))        // ambre
+    static let warnText = dyn(rgb(0x9A6700), rgb(0xFFB340))        // texte d'alerte (norme)
+    static let sheet = dyn(.white, rgb(0x1C1C1E))
+    static let panel = dyn(rgb(0xF6F7F9), rgb(0x232325))
+    static let ink = dyn(rgb(0x1F242B), rgb(0xE5E5EA))             // murs, titres
+    static let text = dyn(rgb(0x333B45), rgb(0xD1D1D6))
+    static let dim = dyn(rgb(0x6E6E73), rgb(0x98989D))             // gris secondaire 5,1:1 sur blanc
+}
+
+extension NSView {
+    /// Couleur de calque (CALayer) résolue pour l'apparence de la vue (clair ou sombre).
+    func cg(_ c: NSColor) -> CGColor {
+        var r = c.cgColor
+        effectiveAppearance.performAsCurrentDrawingAppearance { r = c.cgColor }
+        return r
+    }
+    /// Donne un nom VoiceOver aux boutons-icônes (celui de leur bulle d'aide).
+    func labelIconButtons() {
+        for v in subviews {
+            if let b = v as? NSButton, b.title.isEmpty, (b.accessibilityLabel() ?? "").isEmpty, let t = b.toolTip, !t.isEmpty { b.setAccessibilityLabel(t) }
+            v.labelIconButtons()
+        }
+    }
 }
 
 final class PlanCanvas: NSView {
@@ -452,7 +478,7 @@ final class PlanCanvas: NSView {
         if !typed.isEmpty || !chain.isEmpty {
             let txt = Precise.label(typed)
             let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 12, weight: typed.isEmpty ? .regular : .bold),
-                                                        .foregroundColor: typed.isEmpty ? Palette.dim : NSColor.black]
+                                                        .foregroundColor: typed.isEmpty ? Palette.dim : Palette.ink]
             let sz = (txt as NSString).size(withAttributes: attrs)
             let r = CGRect(x: v.x + 14, y: v.y + 14, width: sz.width + 12, height: sz.height + 6)
             (typed.isEmpty ? Palette.panel.withAlphaComponent(0.9) : Palette.electric).setFill()
@@ -513,7 +539,7 @@ final class PlanCanvas: NSView {
         let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .medium), .foregroundColor: Palette.text]
         let size = (text as NSString).size(withAttributes: attrs)
         let r = CGRect(x: bounds.midX - size.width / 2 - 14, y: 12, width: size.width + 28, height: size.height + 12)
-        NSColor.white.withAlphaComponent(0.96).setFill()
+        Palette.sheet.withAlphaComponent(0.96).setFill()
         NSBezierPath(roundedRect: r, xRadius: r.height / 2, yRadius: r.height / 2).fill()
         Palette.accent.withAlphaComponent(0.6).setStroke()
         let border = NSBezierPath(roundedRect: r.insetBy(dx: 0.5, dy: 0.5), xRadius: r.height / 2, yRadius: r.height / 2)
@@ -606,7 +632,7 @@ final class PlanCanvas: NSView {
         let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 10, weight: .semibold), .foregroundColor: red]
         let txt = kind.label as NSString
         let sz = txt.size(withAttributes: attrs)
-        NSColor.white.withAlphaComponent(0.92).setFill()
+        Palette.sheet.withAlphaComponent(0.92).setFill()
         CGRect(x: v.x + 9, y: v.y - 18, width: sz.width + 8, height: sz.height + 2).fill()
         txt.draw(at: CGPoint(x: v.x + 13, y: v.y - 17), withAttributes: attrs)
     }
@@ -625,7 +651,7 @@ final class PlanCanvas: NSView {
         func text(_ s: String, at v: CGPoint, color: NSColor = green, box: Bool = false) {
             let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color]
             let sz = (s as NSString).size(withAttributes: attrs)
-            if box { NSColor(white: 1, alpha: 0.9).setFill(); NSBezierPath(roundedRect: CGRect(x: v.x - sz.width / 2 - 3, y: v.y - sz.height / 2 - 1, width: sz.width + 6, height: sz.height + 2), xRadius: 3, yRadius: 3).fill() }
+            if box { Palette.sheet.withAlphaComponent(0.9).setFill(); NSBezierPath(roundedRect: CGRect(x: v.x - sz.width / 2 - 3, y: v.y - sz.height / 2 - 1, width: sz.width + 6, height: sz.height + 2), xRadius: 3, yRadius: 3).fill() }
             (s as NSString).draw(at: CGPoint(x: v.x - sz.width / 2, y: v.y - sz.height / 2), withAttributes: attrs)
         }
         func fr(_ v: Double) -> String { String(format: "%.2f", v).replacingOccurrences(of: ".", with: ",") }
@@ -793,9 +819,11 @@ final class PlanCanvas: NSView {
     private func drawRoomLabel(_ r: Room, usage: String? = nil) {
         let c = toView(r.center)
         if let u = usage {
-            let ua: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: Palette.accent]
-            let us = (u.uppercased() as NSString).size(withAttributes: ua)
-            (u.uppercased() as NSString).draw(at: CGPoint(x: c.x - us.width / 2, y: c.y - 15 - us.height - 2), withAttributes: ua)
+            // v1.35 : nom de la pièce en casse normale, couleur encre (le bleu reste pour la sélection et les actions)
+            let ua: [NSAttributedString.Key: Any] = [.font: NSFont.systemFont(ofSize: 12, weight: .semibold), .foregroundColor: Palette.ink,
+                                                     .strokeColor: Palette.sheet, .strokeWidth: NSNumber(value: -3)]
+            let us = (u as NSString).size(withAttributes: ua)
+            (u as NSString).draw(at: CGPoint(x: c.x - us.width / 2, y: c.y - 15 - us.height - 2), withAttributes: ua)
         }
         let a = String(format: "%.2f m²", r.area).replacingOccurrences(of: ".", with: ",")
         let p = String(format: "%.2f m", r.perimeter).replacingOccurrences(of: ".", with: ",")
@@ -1138,7 +1166,7 @@ final class PlanCanvas: NSView {
         }
         let w = (lines.map { ($0.1 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 100) + 34
         let box = CGRect(x: 12, y: 12, width: w, height: CGFloat(lines.count) * 18 + 30)
-        NSColor.white.withAlphaComponent(0.94).setFill()
+        Palette.sheet.withAlphaComponent(0.94).setFill()
         let bg = NSBezierPath(roundedRect: box, xRadius: 8, yRadius: 8); bg.fill()
         Palette.dim.withAlphaComponent(0.3).setStroke(); bg.lineWidth = 1; bg.stroke()
         ("Tableau électrique" as NSString).draw(at: CGPoint(x: box.minX + 10, y: box.minY + 7),

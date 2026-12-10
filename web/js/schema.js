@@ -302,22 +302,32 @@ export function printHTML(plan, info = {}) {
 
 const CSS = `.vsch{display:grid;grid-template-columns:210px 1fr 260px;height:100%;font:13px -apple-system,"Segoe UI",Helvetica,Arial,sans-serif;color:#1F242B;background:#F6F7F9}
 .vsch *{box-sizing:border-box}.vsch-lib,.vsch-side{overflow:auto;padding:10px;background:#fff;border-right:1px solid #E3E6EB}.vsch-side{border-right:0;border-left:1px solid #E3E6EB}
-.vsch h4{margin:12px 0 6px;font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:#7A828F}.vsch h3{margin:0 0 8px;font-size:15px}
+.vsch h4{margin:14px 0 6px;font-size:13px;font-weight:600;color:#1F242B}.vsch h3{margin:0 0 8px;font-size:15px}
 .vsch-sym{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;padding:3px 4px;border-radius:6px;cursor:pointer;text-align:left;font:inherit;font-size:12px;color:#1F242B}
 .vsch-sym:hover{background:#EEF4FF}.vsch-sym svg{flex:none;color:#1F242B}
 .vsch-main{display:flex;flex-direction:column;min-width:0}.vsch-bar{display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px;background:#fff;border-bottom:1px solid #E3E6EB}
 .vsch button.b{border:1px solid #D5D9E0;background:#fff;border-radius:7px;padding:5px 10px;font:inherit;font-size:12.5px;cursor:pointer;color:#1F242B}.vsch button.b:hover{background:#F0F2F5}
-.vsch button.p{background:#3B82F5;border-color:#3B82F5;color:#fff}.vsch button.d{color:#C62828}
+.vsch button.p{background:#0071E3;border-color:#0071E3;color:#fff}.vsch button.d{color:#C62828}
 .vsch-warn{padding:6px 12px;font-size:12px;color:#A15C00;background:#FFF8E6;border-bottom:1px solid #F3E2B5}.vsch-warn.ok{color:#2E7D32;background:#EEF8EF;border-color:#CFE8D1}
 .vsch-pages{flex:1;overflow:auto;padding:14px}.vsch-pages svg{display:block;width:100%;min-width:1250px;height:auto;max-width:1500px;margin:0 auto 14px;box-shadow:0 2px 10px rgba(0,0,0,.12);background:#fff}
 .vsch-pages svg *{pointer-events:none}.vsch-pages svg .vs-hit{pointer-events:all;fill:transparent;stroke:none;cursor:pointer}.vs-hit:hover{fill:rgba(59,130,245,.07)}.vs-hit.on{fill:rgba(59,130,245,.13);stroke:#3B82F5;stroke-width:1}
-.vsch label{display:block;font-size:11.5px;color:#7A828F;margin:8px 0 3px}.vsch input,.vsch select{width:100%;padding:5px 7px;border:1px solid #D5D9E0;border-radius:6px;font:inherit;font-size:13px;background:#fff}
-.vsch .row{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}.vsch .muted{color:#7A828F;font-size:12px}.vsch ul{margin:6px 0;padding-left:16px;font-size:12px}
-.vsch-tabs{display:flex;gap:2px;padding:6px 10px 0;background:#fff;border-bottom:1px solid #E3E6EB}.vsch-tabs button{border:0;background:none;padding:7px 12px;font:inherit;font-size:12.5px;cursor:pointer;color:#5A6270;border-bottom:2px solid transparent}.vsch-tabs button.on{color:#1F242B;font-weight:600;border-bottom-color:#3B82F5}
+.vsch label{display:block;font-size:11.5px;color:#6E6E73;margin:8px 0 3px}.vsch input,.vsch select{width:100%;padding:5px 7px;border:1px solid #D5D9E0;border-radius:6px;font:inherit;font-size:13px;background:#fff}
+.vsch .row{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}.vsch .muted{color:#6E6E73;font-size:12px}.vsch ul{margin:6px 0;padding-left:16px;font-size:12px}
+.vsch-tabs{display:flex;gap:2px;padding:6px 10px 0;background:#fff;border-bottom:1px solid #E3E6EB}.vsch-tabs button{border:0;background:none;padding:7px 12px;font:inherit;font-size:12.5px;cursor:pointer;color:#5A6270;border-bottom:2px solid transparent}.vsch-tabs button.on{color:#1F242B;font-weight:600;border-bottom-color:#0071E3}
 .vsch-card{background:#fff;border-radius:10px;box-shadow:0 2px 10px rgba(0,0,0,.08);padding:14px;max-width:1200px;margin:0 auto 14px}.vsch-card svg{min-width:0!important;box-shadow:none!important;margin:0!important;max-width:none!important}
-.vsch-t{width:100%;border-collapse:collapse;margin:10px 0;font-size:12.5px}.vsch-t th{text-align:left;font-size:11px;color:#7A828F;font-weight:600;border-bottom:1px solid #E3E6EB;padding:5px 6px}.vsch-t td{padding:4px 6px;border-bottom:1px solid #F0F2F5}.vsch-t tr[data-sel]{cursor:pointer}.vsch-t tr[data-sel]:hover,.vsch-t tr.on{background:#EEF4FF}
+.vsch-t{width:100%;border-collapse:collapse;margin:10px 0;font-size:12.5px}.vsch-t th{text-align:left;font-size:12px;color:#6E6E73;font-weight:600;border-bottom:1px solid #E3E6EB;padding:5px 6px}.vsch-t td{padding:4px 6px;border-bottom:1px solid #F0F2F5}.vsch-t tr[data-sel]{cursor:pointer}.vsch-t tr[data-sel]:hover,.vsch-t tr.on{background:#EEF4FF}
 .vsch-t tr.cat td{font-weight:700;background:#F6F7F9;font-size:11.5px}.vsch-t tr.tot td{font-weight:700;border:0}.vsch-t tr.big td{font-size:14px}.vsch-t input{padding:3px 5px}.vsch .dot{display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:5px}.vs-planview.placing{cursor:crosshair}.vs-planview.placing *{pointer-events:none}
-.vsch .pt{display:flex;align-items:center;gap:6px;font-size:12px;margin:2px 0}.vsch .pt span{flex:1}.vsch .pt button{border:0;background:none;color:#C62828;cursor:pointer;font-size:14px}`;
+.vsch .pt{display:flex;align-items:center;gap:6px;font-size:12px;margin:2px 0}.vsch .pt span{flex:1}.vsch .pt button{border:0;background:none;color:#C62828;cursor:pointer;font-size:14px}
+.vsch :focus-visible{outline:3px solid #94C4FC;outline-offset:1px}
+@media (prefers-color-scheme:dark){
+.vsch{color:#F5F5F7;background:#1C1C1E}.vsch-lib,.vsch-side,.vsch-bar,.vsch-tabs{background:#2C2C2E;border-color:#38383A}.vsch-side{border-left-color:#38383A}.vsch-lib{border-right-color:#38383A}
+.vsch h4,.vsch-sym,.vsch-sym svg,.vsch-tabs button.on{color:#F5F5F7}.vsch label,.vsch .muted,.vsch-t th,.vsch-tabs button{color:#98989D}
+.vsch-sym:hover,.vsch-t tr[data-sel]:hover,.vsch-t tr.on{background:rgba(10,132,255,.2)}
+.vsch button.b{background:#3A3A3C;border-color:#48484A;color:#F5F5F7}.vsch button.b:hover{background:#48484A}.vsch button.d{color:#FF6961}
+.vsch input,.vsch select{background:#1C1C1E;border-color:#48484A;color:#F5F5F7}
+.vsch-card{background:#F5F5F7;color:#1F242B}.vsch-card .vsch-t th,.vsch-card label,.vsch-card .muted{color:#6E6E73}.vsch-card .vsch-t tr.cat td{background:#EBEBF0}.vsch-card input,.vsch-card select,.vsch-card button.b{background:#fff;border-color:#D5D9E0;color:#1F242B}
+.vsch-warn{color:#FFB340;background:#3A2E12;border-color:#5A4518}.vsch-warn.ok{color:#30D158;background:#123A1E;border-color:#1E5A2E}
+.vsch-pages svg,.vsch-card{filter:brightness(.94)}}`;
 
 /**
  * Monte l'éditeur dans `el`. opts : { plan, info, edit(fn) ou onChange(plan), onPropose(), getPlan(), onPrint(html) }.

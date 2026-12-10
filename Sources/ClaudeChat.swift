@@ -377,7 +377,7 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.backgroundColor = Palette.panel.cgColor
+        layer?.backgroundColor = cg(Palette.panel)
 
         let title = titleLabel
         title.font = .systemFont(ofSize: 15, weight: .bold); title.textColor = Palette.ink
@@ -475,6 +475,7 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
         showWelcome()
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) non utilisé") }
+    override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); layer?.backgroundColor = cg(Palette.panel) }
 
     private func showWelcome() {
         transcript.string = ""
