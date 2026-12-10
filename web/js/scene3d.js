@@ -2,7 +2,7 @@
 // prises, interrupteurs, lampes, meubles. Plan en cm (x, y) → scène en mètres (x, hauteur, z = y).
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/OrbitControls.js';
-import { wallLength, wallDir, wallNormal, wallPoint, bounds, findRooms, ITEM_KINDS, P } from './model.js';
+import { wallLength, wallDir, wallNormal, wallPoint, bounds, findRooms, ITEM_KINDS, P, roomFloorId } from './model.js';
 import * as Cat from './catalog.js';
 import * as Bld from './building.js';
 import { slabOf, baseOf } from './structure.js';
@@ -64,10 +64,10 @@ export function canWalk(plan, a, b) {
 }
 
 const matCache = new Map();
-function mat(hex, { rough = 0.8, opacity = 1, emissive = null } = {}) {
-  const key = [hex, rough, opacity, emissive].join('|');
+function mat(hex, { rough = 0.8, opacity = 1, emissive = null, metal = 0 } = {}) {
+  const key = [hex, rough, opacity, emissive, metal].join('|');
   if (matCache.has(key)) return matCache.get(key);
-  const mm = new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness: rough, metalness: 0 });
+  const mm = new THREE.MeshStandardMaterial({ color: new THREE.Color(hex), roughness: rough, metalness: metal });
   if (opacity < 1) { mm.transparent = true; mm.opacity = opacity; mm.depthWrite = false; mm.side = THREE.DoubleSide; }
   if (emissive) { mm.emissive = new THREE.Color(emissive); mm.emissiveIntensity = 1; }
   matCache.set(key, mm);
@@ -89,6 +89,8 @@ function photoTexture(ph) {
   texCache.set(key, tex);
   return tex;
 }
+/** Une teinte un peu plus claire (ou plus foncée pour le blanc) : la touche d'un interrupteur sur sa plaque. */
+const shadeHex = (hex) => { const c = new THREE.Color(hex); const l = c.getHSL({}).l; c.offsetHSL(0, 0, l > 0.8 ? -0.07 : 0.1); return '#' + c.getHexString(); };
 /** Matière photo d'un morceau de mur de w × h cm (la photo garde sa taille réelle). */
 function photoWallMat(ph, w, h) {
   const t = photoTexture(ph).clone(); t.needsUpdate = true;
@@ -326,7 +328,8 @@ export class Scene3D {
         const shape = new THREE.Shape(r.pts.map((p) => new THREE.Vector2(m(p.x), -m(p.y))));
         const geo = new THREE.ShapeGeometry(shape);
         geo.rotateX(-Math.PI / 2);
-        const mesh = new THREE.Mesh(geo, floorMat(fl, fl.pattern === 'tiles' ? 0.35 : 0.75));
+        const rf = Cat.floor(roomFloorId(plan, r.pts));   // sol de cette pièce (v1.32)
+        const mesh = new THREE.Mesh(geo, floorMat(rf, rf.pattern === 'tiles' ? 0.35 : 0.75));
         mesh.receiveShadow = true; mesh.position.y = 0.001; mesh.userData.pick = { floor: true }; R.add(mesh);
       }
     }
@@ -343,6 +346,9 @@ export class Scene3D {
       const dir = wallDir(w), rot = -Math.atan2(dir.y, dir.x);
       const wph = Cat.photo(w.color || plan.wallColor);
       const wm = mat(Cat.wallColor(w.color || plan.wallColor), { rough: 0.9 });
+      // chaque côté du mur peut avoir sa couleur (v1.32) : côté 1 = face -z de la boîte, côté -1 = face +z
+      const sided = !!(w.colorA || w.colorB);
+      const faceMat = (id, ww, hh) => { const ph = Cat.photo(id); return ph ? photoWallMat(ph, ww, hh) : mat(Cat.wallColor(id), { rough: 0.9 }); };
       const at = (t, h, off = 0) => { const p = wallPoint(w, t), n = wallNormal(w); return [m(p.x + n.x * off), m(h), m(p.y + n.y * off)]; };
       const openings = plan.items.filter((i) => i.wallID === w.id && ITEM_KINDS[i.kind].opening)
         .map((i) => ({ i, t0: Math.max(i.t - i.width / 2, 0), t1: Math.min(i.t + i.width / 2, L) }))
@@ -352,7 +358,9 @@ export class Scene3D {
       const solid = (t0, t1, y0, y1) => {
         if (t1 - t0 < 0.5 || y1 - y0 < 0.5) return;
         const [x, y, z] = at((t0 + t1) / 2, (y0 + y1) / 2);
-        box(m(t1 - t0), m(y1 - y0), m(T), wph ? photoWallMat(wph, t1 - t0, y1 - y0) : wm, x, y, z, rot);
+        const base = wph ? photoWallMat(wph, t1 - t0, y1 - y0) : wm;
+        const material = sided ? [base, base, base, base, faceMat(w.colorB || w.color || plan.wallColor, t1 - t0, y1 - y0), faceMat(w.colorA || w.color || plan.wallColor, t1 - t0, y1 - y0)] : base;
+        box(m(t1 - t0), m(y1 - y0), m(T), material, x, y, z, rot);
       };
       for (const o of openings) {
         solid(cur, o.t0, 0, H);
@@ -417,14 +425,14 @@ export class Scene3D {
       const p = wallPoint(w, i.t), n = wallNormal(w), dir = wallDir(w);
       const off = (w.thickness / 2 + 0.6) * i.side;
       const s = i.kind === 'outlet' ? 0.08 : 0.085;
-      box(s, s, 0.012, plastic, m(p.x + n.x * off), m(i.elevation), m(p.y + n.y * off), -Math.atan2(dir.y, dir.x), R, false);
+      box(s, s, 0.012, i.color ? mat(i.color, { rough: 0.3, metal: /^#(B9BCC0|C0C2C5|B89B5E)$/i.test(i.color) ? 0.6 : 0 }) : plastic, m(p.x + n.x * off), m(i.elevation), m(p.y + n.y * off), -Math.atan2(dir.y, dir.x), R, false);
       const off2 = (w.thickness / 2 + 1.3) * i.side;
       if (i.kind === 'outlet') {
         const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.004, 20), mat('#E3E3E3'));
         hole.rotation.z = Math.PI / 2; hole.rotation.y = -Math.atan2(dir.y, dir.x) + Math.PI / 2;
         hole.position.set(m(p.x + n.x * off2), m(i.elevation), m(p.y + n.y * off2)); R.add(hole);
       } else {
-        box(0.03, 0.045, 0.01, mat('#EDEDED', { rough: 0.3 }), m(p.x + n.x * off2), m(i.elevation), m(p.y + n.y * off2), -Math.atan2(dir.y, dir.x), R, false);
+        box(0.03, 0.045, 0.01, mat(i.color ? shadeHex(i.color) : '#EDEDED', { rough: 0.3 }), m(p.x + n.x * off2), m(i.elevation), m(p.y + n.y * off2), -Math.atan2(dir.y, dir.x), R, false);
       }
     }
 

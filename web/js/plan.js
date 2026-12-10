@@ -2,7 +2,7 @@
 // Souris, trackpad et écran tactile.
 import {
   P, add, sub, mul, dist, wallLength, wallDir, wallNormal, wallPoint, wallProject, makeWall, makeItem,
-  ITEM_KINDS, furnCorners, furnContains, bounds, findRooms, centroid, fmtCm, fmtArea, splitWall, deleteWall, addRectangle, uid,
+  ITEM_KINDS, furnCorners, furnContains, bounds, findRooms, centroid, fmtCm, fmtArea, splitWall, deleteWall, addRectangle, uid, roomFloorId,
 } from './model.js';
 import * as Cat from './catalog.js';
 import { editor } from './editor.js';
@@ -661,8 +661,8 @@ export class PlanCanvas {
     if (!pr && L.guides !== false) this.drawGuides(plan);
 
     const rooms = findRooms(plan);
-    const fl = Cat.floor(plan.floor);
     for (const r of rooms) {
+      const fl = Cat.floor(roomFloorId(plan, r.pts));   // sol de chaque pièce (v1.32)
       g.beginPath(); r.pts.forEach((p, k) => { const v = this.toView(p); k ? g.lineTo(v.x, v.y) : g.moveTo(v.x, v.y); }); g.closePath();
       if (!pr || pr.floorColor) { g.fillStyle = rgba(fl.hex, 0.22); g.fill(); }
     }
@@ -719,6 +719,13 @@ export class PlanCanvas {
     if (pr) { if (pr.electric) this.drawElectric(plan); this.drawScaleBar(); return; }
     if (editor.project) { const lb = Bld.below(plan, editor.project); if (lb) this.drawLevelBelow(lb); }
     this.drawRoof(plan);
+    // côté du mur choisi pour la couleur (v1.32) : un trait bleu de ce côté
+    const sm = this.sideMark, smw = sm && editor.sel?.id === sm.wall && plan.walls.find((x) => x.id === sm.wall);
+    if (smw) {
+      const n = wallNormal(smw), off = sm.side * (smw.thickness / 2 + this.cm(6));
+      const a = this.toView(add(smw.a, mul(n, off))), b = this.toView(add(smw.b, mul(n, off)));
+      g.save(); g.strokeStyle = '#F08C00'; g.lineWidth = 4; g.lineCap = 'round'; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.restore();
+    }
     if (editor.showElectric) this.drawElectric(plan);
     else { const s = editor.selected?.(); if (s?.kind === 'lightSwitch' || editor.linking) this.drawLinks(plan, plan.items.find((x) => x.id === (editor.linking || s.id))); }
     if (this.highlight?.size) this.drawHighlights(plan);
@@ -1046,8 +1053,8 @@ export function drawThumb(canvas, plan) {
   const s = Math.min((W - 30) / Math.max(b.max.x - b.min.x, 50), (H - 30) / Math.max(b.max.y - b.min.y, 50));
   const ox = W / 2 - (b.min.x + b.max.x) / 2 * s, oy = H / 2 - (b.min.y + b.max.y) / 2 * s;
   const V = (p) => P(ox + p.x * s, oy + p.y * s);
-  const fl = Cat.floor(plan.floor);
   for (const r of findRooms(plan)) {
+    const fl = Cat.floor(roomFloorId(plan, r.pts));
     g.beginPath(); r.pts.forEach((p, k) => { const v = V(p); k ? g.lineTo(v.x, v.y) : g.moveTo(v.x, v.y); }); g.closePath();
     g.fillStyle = rgba(fl.hex, 0.3); g.fill();
   }

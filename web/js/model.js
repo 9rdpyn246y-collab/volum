@@ -4,6 +4,24 @@
 export const uid = () =>
   (globalThis.crypto?.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); })).toUpperCase();
 
+// ---- personnalisation (v1.32) : sol pièce par pièce, les deux côtés d'un mur ----
+const inPoly = (p, poly) => { let c = false; for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) { const a = poly[i], b = poly[j]; if ((a.y > p.y) !== (b.y > p.y) && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c; } return c; };
+/** Le sol d'une pièce (contour pts) : celui posé dans la pièce (plan.floors), sinon le sol du plan. */
+export function roomFloorId(plan, pts) {
+  const t = [...(plan.floors || [])].reverse().find((f) => f && f.pos && inPoly(f.pos, pts));
+  return t ? t.floor : plan.floor;
+}
+/** Change le sol de la pièce qui contient le point p (ou de tout le plan si p n'est dans aucune pièce). */
+export function setRoomFloor(plan, rooms, p, floorId) {
+  const r = rooms.find((x) => inPoly(p, x.pts));
+  if (!r) { plan.floor = floorId; return false; }
+  plan.floors = (plan.floors || []).filter((f) => !inPoly(f.pos, r.pts));
+  plan.floors.push({ pos: { x: Math.round(p.x), y: Math.round(p.y) }, floor: floorId });
+  return true;
+}
+/** Couleur d'un côté d'un mur (1 ou -1) : celle du côté, sinon du mur, sinon des murs du plan. */
+export const wallSideColor = (plan, w, side) => (side === 1 ? w.colorA : w.colorB) || w.color || plan.wallColor;
+
 // ---- petits calculs de points ----
 export const P = (x, y) => ({ x, y });
 export const add = (a, b) => P(a.x + b.x, a.y + b.y);
@@ -62,13 +80,14 @@ export function normalizePlan(p) {
   const type = PLAN_TYPES[p.type] ? p.type : 'piece';
   return {
     id: p.id || uid(), name: p.name || 'Plan', type,
-    walls: (p.walls || []).map((w) => ({ id: w.id || uid(), a: P(+w.a.x, +w.a.y), b: P(+w.b.x, +w.b.y), thickness: w.thickness ?? 10, height: w.height ?? 250, ...(w.color ? { color: w.color } : {}), ...(w.hideDim ? { hideDim: true } : {}), ...(Array.isArray(w.layers) && w.layers.length ? { layers: w.layers.map((l) => ({ kind: l.kind || 'beton', name: l.name || 'Couche', thickness: +l.thickness || 1 })), ...(w.composition ? { composition: w.composition } : {}) } : {}) })),
+    walls: (p.walls || []).map((w) => ({ id: w.id || uid(), a: P(+w.a.x, +w.a.y), b: P(+w.b.x, +w.b.y), thickness: w.thickness ?? 10, height: w.height ?? 250, ...(w.color ? { color: w.color } : {}), ...(w.colorA ? { colorA: w.colorA } : {}), ...(w.colorB ? { colorB: w.colorB } : {}), ...(w.hideDim ? { hideDim: true } : {}), ...(Array.isArray(w.layers) && w.layers.length ? { layers: w.layers.map((l) => ({ kind: l.kind || 'beton', name: l.name || 'Couche', thickness: +l.thickness || 1 })), ...(w.composition ? { composition: w.composition } : {}) } : {}) })),
     items: (p.items || []).filter((i) => ITEM_KINDS[i.kind]).map((i) => ({ ...makeItem(i.kind), ...i, pos: i.pos ? P(+i.pos.x, +i.pos.y) : P(0, 0) })),
     furniture: (p.furniture || []).map((f) => ({ rotation: 0, ...f, id: f.id || uid(), pos: P(+f.pos.x, +f.pos.y) })),
     floor: p.floor || (type === 'exterieur' ? 'pelouse' : 'parquet-clair'),
     wallColor: p.wallColor || 'blanc',
     photos: p.photos || [],
     rooms: (p.rooms || []).filter((t) => t && t.pos && t.usage).map((t) => ({ pos: P(+t.pos.x, +t.pos.y), usage: t.usage })),
+    ...(Array.isArray(p.floors) && p.floors.length ? { floors: p.floors.filter((t) => t && t.pos && t.floor).map((t) => ({ pos: P(+t.pos.x, +t.pos.y), floor: String(t.floor) })) } : {}),
     circuits: (p.circuits || []).filter((c) => c && c.id).map((c) => ({ id: c.id, name: c.name || 'Circuit', kind: c.kind || 'prises', amps: +c.amps || 16, color: c.color || '#E0A100', ...(c.rcd ? { rcd: c.rcd } : {}), ...(+c.section ? { section: +c.section } : {}), ...(Array.isArray(c.extras) && c.extras.length ? { extras: c.extras.filter((e) => e && e.id && e.symbol).map((e) => ({ id: e.id, symbol: e.symbol, ...(e.label ? { label: String(e.label) } : {}), ...(+e.count > 1 ? { count: Math.round(+e.count) } : {}), ...(Array.isArray(e.controls) && e.controls.length ? { controls: e.controls.map(String) } : {}) })) } : {}), ...(c.folio ? { folio: String(c.folio) } : {}) })),
     ...(p.panel && typeof p.panel === 'object' ? { panel: { ...p.panel, rcds: (p.panel.rcds || []).filter((r) => r && r.id).map((r) => ({ id: r.id, name: r.name || 'ID', amps: +r.amps || 40, type: r.type || 'AC', sens: +r.sens || 30 })) } } : {}),
     ...(p.level != null ? { level: +p.level } : {}), ...(p.roof ? { roof: p.roof } : {}), ...(p.roofPitch ? { roofPitch: +p.roofPitch } : {}), ...(p.slab != null ? { slab: +p.slab } : {}), ...(p.terrain?.parcel?.length ? { terrain: p.terrain } : {}),

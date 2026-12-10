@@ -184,3 +184,107 @@ extension MainController {
         return menu
     }
 }
+
+
+// MARK: - pinceau (v1.32) : personnaliser les couleurs en cliquant dans la 3D (pour montrer au client)
+
+/// La couleur choisie au pinceau et ce qu'elle peint.
+struct Brush {
+    enum Target { case wall, floor, item, furniture }
+    let target: Target
+    let id: String
+    let name: String
+}
+
+enum Finishes {
+    /// Finitions des prises et interrupteurs (comme le site : catalog.js FINISHES). "" = blanc de base.
+    static let all: [(id: String, name: String)] = [("", "Blanc (de base)"), ("#F1EEE6", "Crème"), ("#B9BCC0", "Alu"), ("#B89B5E", "Laiton"),
+                                                    ("#8E9196", "Gris"), ("#3A3D42", "Anthracite"), ("#1E1F22", "Noir"), ("#B88B5E", "Bois")]
+}
+
+extension MainController {
+    static var currentBrush: Brush?
+    var brush: Brush? { MainController.currentBrush }
+
+    static func swatch(_ c: NSColor?) -> NSImage {
+        NSImage(size: NSSize(width: 16, height: 16), flipped: false) { r in
+            let p = NSBezierPath(roundedRect: r.insetBy(dx: 1, dy: 1), xRadius: 4, yRadius: 4)
+            (c ?? .white).setFill(); p.fill(); NSColor(white: 0, alpha: 0.25).setStroke(); p.lineWidth = 1; p.stroke()
+            return true
+        }
+    }
+
+    func setBrush(_ b: Brush?) {
+        MainController.currentBrush = b
+        bar3D.brushButton.contentTintColor = b == nil ? nil : Palette.accent
+        bar3D.brushButton.state = b == nil ? .off : .on
+        if let b = b {
+            let what: String
+            switch b.target {
+            case .wall: what = "un mur (le côté que tu vois)"
+            case .floor: what = "le sol d'une pièce"
+            case .item: what = "une prise ou un interrupteur"
+            case .furniture: what = "un meuble"
+            }
+            bar3D.setNote("Pinceau « \(b.name) » : clique sur \(what). Échap ou le pinceau pour finir.")
+            NSCursor.crosshair.set()
+        } else {
+            bar3D.setNote(nil)
+            NSCursor.arrow.set()
+        }
+    }
+
+    /// Le menu des couleurs du pinceau.
+    func brushMenu(from button: NSButton) {
+        if brush != nil { setBrush(nil); return }
+        let menu = NSMenu()
+        menu.autoenablesItems = false
+        func section(_ title: String, _ target: Brush.Target, _ list: [(id: String, name: String, color: NSColor?)]) {
+            let head = NSMenuItem(title: title, action: nil, keyEquivalent: ""); head.isEnabled = false
+            menu.addItem(head)
+            for c in list {
+                let it = BlockMenuItem("  " + c.name) { [weak self] in self?.setBrush(Brush(target: target, id: c.id, name: c.name)) }
+                it.image = MainController.swatch(c.color)
+                menu.addItem(it)
+            }
+            menu.addItem(.separator())
+        }
+        let photos = Materials.photos.map { (id: "photo:" + $0.id, name: "Photo : " + $0.name, color: Materials.hex($0.hex)) }
+        section("Murs (clique sur un côté de mur)", .wall, Materials.walls.map { (id: $0.id, name: $0.name, color: Optional($0.color)) } + photos)
+        section("Sols (clique dans une pièce)", .floor, Materials.floors.filter { $0.id != "pelouse" }.map { (id: $0.id, name: $0.name, color: Optional($0.base)) } + photos)
+        section("Prises et interrupteurs", .item, Finishes.all.map { (id: $0.id, name: $0.name, color: $0.id.isEmpty ? Optional(NSColor(white: 0.97, alpha: 1)) : Materials.hex($0.id)) })
+        section("Meubles", .furniture, Materials.colors.map { (id: $0.id, name: $0.name, color: Optional($0.color)) })
+        menu.popUp(positioning: nil, at: NSPoint(x: 0, y: button.bounds.height + 4), in: button)
+    }
+
+    /// Un clic dans la 3D avec le pinceau : on peint ce qui est sous la souris. Rend vrai si le pinceau était actif.
+    func paint3D(at v: CGPoint) -> Bool {
+        guard let b = brush else { return false }
+        guard let pick = pick3D(at: v) else { return true }
+        switch (pick, b.target) {
+        case let (.wall(id, _, _, side), .wall):
+            editor.edit { p in
+                guard let k = p.walls.firstIndex(where: { $0.id == id }) else { return }
+                if p.walls[k].colorA == nil, p.walls[k].colorB == nil, let c = p.walls[k].color { p.walls[k].colorA = c; p.walls[k].colorB = c }
+                if side > 0 { p.walls[k].colorA = b.id } else { p.walls[k].colorB = b.id }
+            }
+        case let (.floor(pt), .floor):
+            editor.edit { $0.setRoomFloor(at: pt, b.id) }
+        case let (.item(id), .item):
+            guard let i = editor.plan?.items.first(where: { $0.id == id }), i.kind == .outlet || i.kind == .lightSwitch else { bar3D.flash("Ce pinceau est pour les prises et interrupteurs."); return true }
+            editor.edit { p in if let k = p.items.firstIndex(where: { $0.id == id }) { p.items[k].color = b.id.isEmpty ? nil : b.id } }
+        case let (.furniture(id), .furniture):
+            editor.edit { p in if let k = p.furniture.firstIndex(where: { $0.id == id }) { p.furniture[k].color = b.id } }
+        default:
+            let what: String
+            switch b.target {
+            case .wall: what = "les murs"
+            case .floor: what = "les sols"
+            case .item: what = "les prises et interrupteurs"
+            case .furniture: what = "les meubles"
+            }
+            bar3D.flash("Ce pinceau est pour \(what). Change de couleur avec le pinceau.")
+        }
+        return true
+    }
+}

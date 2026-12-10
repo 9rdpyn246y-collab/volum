@@ -75,6 +75,18 @@ export const COLORS = [
   { id: 'noir', name: 'Noir', hex: '#1E1F22' },
 ];
 
+/** Finitions des prises, interrupteurs et lampes (v1.32) : la couleur (hex) est gardée dans item.color. */
+export const FINISHES = [
+  { id: '', name: 'Blanc (de base)', hex: '#F7F7F5' },
+  { id: '#F1EEE6', name: 'Crème', hex: '#F1EEE6' },
+  { id: '#B9BCC0', name: 'Alu', hex: '#B9BCC0' },
+  { id: '#B89B5E', name: 'Laiton', hex: '#B89B5E' },
+  { id: '#8E9196', name: 'Gris', hex: '#8E9196' },
+  { id: '#3A3D42', name: 'Anthracite', hex: '#3A3D42' },
+  { id: '#1E1F22', name: 'Noir', hex: '#1E1F22' },
+  { id: '#B88B5E', name: 'Bois', hex: '#B88B5E' },
+];
+
 export const FLOORS = [
   { id: 'parquet-clair', name: 'Parquet clair', hex: '#C79F72', pattern: 'planks' },
   { id: 'parquet-fonce', name: 'Parquet foncé', hex: '#7A5236', pattern: 'planks' },

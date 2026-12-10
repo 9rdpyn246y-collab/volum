@@ -508,6 +508,9 @@ final class MainController: NSObject, NSToolbarDelegate {
         bar3D.onDrop = { [weak self] p in self?.dropPerson(atWindow: p) }
         scnView.onExitWalk = { [weak self] in self?.toggleWalk() }
         scnView.onContextMenu = { [weak self] v in self?.menu3D(at: v) }
+        bar3D.onBrush = { [weak self] b in self?.brushMenu(from: b) }
+        scnView.onClick = { [weak self] v in self?.paint3D(at: v) ?? false }
+        scnView.onEscape = { [weak self] in guard let s = self, s.brush != nil else { return false }; s.setBrush(nil); return true }
         NSLayoutConstraint.activate([
             sidebar.topAnchor.constraint(equalTo: root.topAnchor),
             sidebar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
@@ -1589,6 +1592,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 }
             }
             check()
+        }
+        step("personnalisation (couleurs)") {
+            guard var p = ed.plan else { print("SMOKE ÉCHEC couleurs : pas de plan"); exit(43) }
+            if Rooms.find(in: p).isEmpty {   // une pièce fermée de 4 × 3 m pour le test
+                let c = [Pt(x: 0, y: 0), Pt(x: 400, y: 0), Pt(x: 400, y: 300), Pt(x: 0, y: 300)]
+                for k in 0..<4 { p.walls.append(Wall(a: c[k], b: c[(k + 1) % 4])) }
+            }
+            guard let w = p.walls.first else { print("SMOKE ÉCHEC couleurs : pas de mur"); exit(43) }
+            let rooms = Rooms.find(in: p)
+            guard let r = rooms.first else { print("SMOKE ÉCHEC couleurs : pas de pièce"); exit(43) }
+            let at = Rooms.centroid(r.inner)
+            p.setRoomFloor(at: at, "carrelage-gris")
+            if let k = p.walls.firstIndex(where: { $0.id == w.id }) { p.walls[k].colorA = "bleu-nuit"; p.walls[k].colorB = "#C4553A" }
+            if let k = p.items.firstIndex(where: { $0.kind == .outlet || $0.kind == .lightSwitch }) { p.items[k].color = "#1E1F22" }
+            guard p.roomFloor(r.axis) == "carrelage-gris",
+                  let data = try? JSONEncoder().encode(p), let back = try? JSONDecoder().decode(Plan.self, from: data),
+                  back.floors?.count == 1, back.walls.first?.colorA == "bleu-nuit", back.walls.first?.sideColor(-1, plan: back) == "#C4553A",
+                  back.items.contains(where: { $0.color == "#1E1F22" }) || !p.items.contains(where: { $0.kind == .outlet || $0.kind == .lightSwitch })
+            else { print("SMOKE ÉCHEC couleurs : relecture"); exit(43) }
+            let scene = Scene3D.build(p)
+            var sided = 0
+            scene.rootNode.enumerateChildNodes { n, _ in if let g = n.geometry as? SCNBox, g.materials.count == 6 { sided += 1 } }
+            guard sided > 0 else { print("SMOKE ÉCHEC couleurs : murs à 2 côtés absents de la 3D"); exit(43) }
+            ed.edit { $0 = p }
+            Inspector.wallSide = 1; ed.selection = .wall(w.id); self.main.inspector.reload()
+            Inspector.wallSide = 0; ed.selection = nil; self.main.inspector.reload()
+            self.main.set3D(true)
+            self.main.setBrush(Brush(target: .floor, id: "parquet-fonce", name: "test"))
+            _ = self.main.paint3D(at: CGPoint(x: self.main.scnView.bounds.midX, y: self.main.scnView.bounds.midY))
+            self.main.setBrush(nil)
+            self.main.set3D(false)
+            print("SMOKE couleurs : \(rooms.count) pièce(s), \(sided) morceaux de mur à 2 côtés, sol \(p.roomFloor(r.axis))")
+            ed.undo()
         }
         step("métrés et quantités") {
             if let err = Quantities.selfTest(ed.project) { print("SMOKE ÉCHEC métrés : " + err); exit(36) }

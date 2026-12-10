@@ -73,6 +73,31 @@ final class ChoicePopup: NSPopUpButton {
     @objc func picked() { if indexOfSelectedItem >= 0 { onPick?(ids[indexOfSelectedItem]) } }
 }
 
+/// « Autre couleur… » (v1.32) : le nuancier du Mac ; chaque changement rend « #RRGGBB ».
+final class FreeColor: NSObject {
+    static let shared = FreeColor()
+    private var apply: ((String) -> Void)?
+    private var first = true
+    func pick(_ start: String?, _ apply: @escaping (String) -> Void) {
+        self.apply = apply; first = true
+        let p = NSColorPanel.shared
+        p.setTarget(self); p.setAction(#selector(changed(_:))); p.isContinuous = false
+        if let s = start, let c = Materials.hex("#" + (s.split(separator: "#").last.map(String.init) ?? "")) { p.color = c }
+        p.makeKeyAndOrderFront(nil)
+    }
+    @objc private func changed(_ p: NSColorPanel) {
+        guard let c = p.color.usingColorSpace(.sRGB) else { return }
+        let hex = String(format: "#%02X%02X%02X", Int(round(c.redComponent * 255)), Int(round(c.greenComponent * 255)), Int(round(c.blueComponent * 255)))
+        apply?(hex)
+    }
+    /// L'entrée « Autre couleur… » d'une liste, et son nom si la couleur actuelle en est une.
+    static let entry: (id: String, name: String, color: NSColor?) = (id: "*", name: "Autre couleur…", color: nil)
+    static func current(_ id: String?) -> (id: String, name: String, color: NSColor?)? {
+        guard let id = id, id.hasPrefix("#"), let c = Materials.hex(id) else { return nil }
+        return (id: id, name: "Couleur choisie", color: c)
+    }
+}
+
 final class Inspector: NSView {
     private let editor = Editor.shared
     private let stack = NSStackView()
@@ -140,6 +165,18 @@ final class Inspector: NSView {
     // MARK: terrain (v1.26)
 
     // MARK: matières depuis une photo (v1.28)
+
+    /// Côté du mur choisi dans le panneau (v1.32) : 0 = les deux, 1 = côté de la normale, -1 = l'autre.
+    static var wallSide = 0.0
+    /// Nom d'un côté du mur, d'après la pièce qui est de ce côté : « Côté chambre », « Côté extérieur »…
+    static func wallSideName(_ plan: Plan, _ w: Wall, _ s: Double) -> String {
+        let rooms = Rooms.find(in: plan), mid = w.point(at: w.length / 2)
+        func roomAt(_ k: Double) -> Room? { rooms.first { Norms.pointIn(mid + w.normal * (k * (w.thickness / 2 + 15)), $0.axis) } }
+        func name(_ r: Room) -> String { Norms.usage(of: r, in: plan, roomCount: rooms.count).0.short.lowercased() }
+        guard let r = roomAt(s) else { return roomAt(-s) != nil ? "Côté extérieur" : (s > 0 ? "Côté 1" : "Côté 2") }
+        let same = roomAt(-s).map { name($0) == name(r) } ?? false
+        return "Côté " + name(r) + (same ? (s > 0 ? " 1" : " 2") : "")
+    }
 
     static var photoChoices: [(id: String, name: String, color: NSColor?)] {
         Materials.photos.map { (id: "photo:" + $0.id, name: "Photo : " + $0.name, color: Materials.hex($0.hex)) }
@@ -396,12 +433,28 @@ final class Inspector: NSView {
                     p.walls[k].b = p.walls[k].a + Pt(x: cos(r) * L, y: -sin(r) * L)
                 }
             })
-            let wallChoices = [(id: "", name: "Comme les autres", color: Optional<NSColor>.none)] + Materials.walls.map { (id: $0.id, name: $0.name, color: Optional($0.color)) }
-                + Inspector.photoChoices
-            stack.addArrangedSubview(popupRow("Couleur", ChoicePopup(wallChoices, selected: w.color ?? "") { c in
-                if c == "+" { self.addPhotoTexture { pid in self.editor.edit { p in if let k = p.walls.firstIndex(where: { $0.id == id }) { p.walls[k].color = pid } } }; self.reload(); return }
-                self.editor.edit { p in if let k = p.walls.firstIndex(where: { $0.id == id }) { p.walls[k].color = c.isEmpty ? nil : c } }
+            // couleur : les deux côtés, ou un seul (ex. faïence côté salle de bain, peinture côté chambre) (v1.32)
+            let sideNames = [(0.0, "Les deux côtés"), (1.0, Inspector.wallSideName(plan, w, 1)), (-1.0, Inspector.wallSideName(plan, w, -1))]
+            stack.addArrangedSubview(popupRow("Côté", ChoicePopup(sideNames.map { (id: "\($0.0)", name: $0.1, color: NSColor?.none) }, selected: "\(Inspector.wallSide)") { v in
+                Inspector.wallSide = Double(v) ?? 0; self.editor.notify()
             }))
+            let side = Inspector.wallSide
+            let cur = side == 0 ? w.color : (side > 0 ? w.colorA : w.colorB)
+            func paint(_ c: String?) {
+                self.editor.edit { p in
+                    guard let k = p.walls.firstIndex(where: { $0.id == id }) else { return }
+                    if side == 0 { p.walls[k].color = c; p.walls[k].colorA = nil; p.walls[k].colorB = nil }
+                    else if side > 0 { p.walls[k].colorA = c } else { p.walls[k].colorB = c }
+                }
+            }
+            let wallChoices = [(id: "", name: side == 0 ? "Comme les autres" : "Comme le mur", color: Optional<NSColor>.none)] + Materials.walls.map { (id: $0.id, name: $0.name, color: Optional($0.color)) }
+                + (FreeColor.current(cur).map { [$0] } ?? []) + [FreeColor.entry] + Inspector.photoChoices
+            stack.addArrangedSubview(popupRow("Couleur", ChoicePopup(wallChoices, selected: cur ?? "") { c in
+                if c == "+" { self.addPhotoTexture { pid in paint(pid) }; self.reload(); return }
+                if c == "*" { FreeColor.shared.pick(cur) { hex in paint(hex) }; return }
+                paint(c.isEmpty ? nil : c)
+            }))
+            stack.addArrangedSubview(note("Une partie du mur seulement : double-clic sur le mur pour y mettre un coin (ou clic droit → Ajouter un coin), puis colore chaque morceau."))
             stack.addArrangedSubview(ActionButton("Hauteur pour tous les murs", symbol: "arrow.up.and.down") {
                 self.editor.edit { p in for k in p.walls.indices { p.walls[k].height = w.height } }
             })
@@ -432,6 +485,16 @@ final class Inspector: NSView {
                 }
             case .outlet, .lightSwitch:
                 stack.addArrangedSubview(row("Hauteur du sol", it.elevation) { v in apply { $0.elevation = max(v, 0) } })
+                // finition en 3D (v1.32) : blanc, alu, laiton, noir…
+                let fin = Finishes.all.map { (id: $0.id, name: $0.name, color: $0.id.isEmpty ? Optional(NSColor(white: 0.97, alpha: 1)) : Materials.hex($0.id)) }
+                    + (it.color.flatMap { c in Finishes.all.contains { $0.id == c } ? nil : FreeColor.current(c) }.map { [$0] } ?? []) + [FreeColor.entry]
+                stack.addArrangedSubview(popupRow("Finition", ChoicePopup(fin, selected: it.color ?? "") { c in
+                    if c == "*" { FreeColor.shared.pick(it.color) { hex in apply { $0.color = hex } }; return }
+                    apply { $0.color = c.isEmpty ? nil : c }
+                }))
+                stack.addArrangedSubview(ActionButton("La même pour toutes les prises et interrupteurs", symbol: "square.on.square") {
+                    self.editor.edit { p in for k in p.items.indices where p.items[k].kind == .outlet || p.items[k].kind == .lightSwitch { p.items[k].color = it.color } }
+                })
             case .lamp:
                 let kinds: [(id: String, name: String, color: NSColor?)] = [("", "Point de centre", nil), ("spot", "Spot encastré", nil)]
                 stack.addArrangedSubview(popupRow("Type", ChoicePopup(kinds, selected: it.style ?? "") { v in
@@ -543,7 +606,10 @@ final class Inspector: NSView {
             stack.addArrangedSubview(row("Hauteur du bas", Structure.base(of: f, in: plan)) { v in apply { $0.elevation = max(v, 0) } })
             stack.addArrangedSubview(row("Rotation", f.rotation, unit: "°") { v in apply { $0.rotation = v.truncatingRemainder(dividingBy: 360) } })
             let colorChoices = Materials.colors.map { (id: $0.id, name: $0.name, color: Optional($0.color)) }
-            stack.addArrangedSubview(popupRow("Couleur", ChoicePopup(colorChoices, selected: f.color) { c in apply { $0.color = c } }))
+            stack.addArrangedSubview(popupRow("Couleur", ChoicePopup(colorChoices + (FreeColor.current(f.color).map { [$0] } ?? []) + [FreeColor.entry], selected: f.color) { c in
+                if c == "*" { FreeColor.shared.pick(f.color) { hex in apply { $0.color = hex } }; return }
+                apply { $0.color = c }
+            }))
             let buttons = NSStackView(views: [
                 ActionButton("Tourner", symbol: "rotate.right") { self.editor.rotateSelection() },
                 ActionButton("Dupliquer", symbol: "plus.square.on.square") { self.editor.duplicateSelection() },
@@ -717,10 +783,28 @@ final class Inspector: NSView {
             // matières
             stack.addArrangedSubview(subtitle("Matières"))
             let floors = Materials.floors.map { (id: $0.id, name: $0.name, color: Optional($0.base)) } + Inspector.photoChoices
-            stack.addArrangedSubview(popupRow("Sol", ChoicePopup(floors, selected: plan.floor) { c in
-                if c == "+" { self.addPhotoTexture { pid in self.editor.edit { $0.floor = pid } }; self.reload(); return }
-                self.editor.edit { $0.floor = c }
+            stack.addArrangedSubview(popupRow("Sol", ChoicePopup(floors + [FreeColor.entry], selected: plan.floor) { c in
+                if c == "+" { self.addPhotoTexture { pid in self.editor.edit { $0.floor = pid; $0.floors = nil } }; self.reload(); return }
+                if c == "*" { let base = plan.floor.split(separator: "#").first.map(String.init) ?? "beton"; FreeColor.shared.pick(plan.floor) { hex in self.editor.edit { $0.floor = (base.hasPrefix("photo:") ? "beton" : base) + hex; $0.floors = nil } }; return }
+                self.editor.edit { $0.floor = c; $0.floors = nil }
             }))
+            // sol pièce par pièce (v1.32)
+            let roomsF = Rooms.find(in: plan)
+            if roomsF.count > 1 {
+                for r in roomsF {
+                    let u = Norms.usage(of: r, in: plan, roomCount: roomsF.count).0
+                    let at = Rooms.centroid(r.inner)
+                    let cur = plan.roomFloor(r.axis)
+                    var list: [(id: String, name: String, color: NSColor?)] = floors.filter { $0.id != "+" }
+                    if cur.contains("#") { list.append((id: cur, name: "Couleur choisie", color: Materials.floor(cur).base)) }
+                    list.append(FreeColor.entry)
+                    let label = "Sol · " + u.short + String(format: " %.0f m²", r.area)
+                    stack.addArrangedSubview(popupRow(label, ChoicePopup(list, selected: cur) { c in
+                        if c == "*" { let base = cur.split(separator: "#").first.map(String.init) ?? "beton"; FreeColor.shared.pick(cur) { hex in self.editor.edit { $0.setRoomFloor(at: at, (base.hasPrefix("photo:") ? "beton" : base) + hex) } }; return }
+                        self.editor.edit { $0.setRoomFloor(at: at, c) }
+                    }))
+                }
+            }
             let walls = Materials.walls.map { (id: $0.id, name: $0.name, color: Optional($0.color)) } + Inspector.photoChoices
             stack.addArrangedSubview(popupRow("Murs", ChoicePopup(walls, selected: plan.wallColor) { c in
                 if c == "+" { self.addPhotoTexture { pid in self.editor.edit { $0.wallColor = pid } }; self.reload(); return }

@@ -339,8 +339,8 @@ final class PlanCanvas: NSView {
 
         // sol des pièces fermées, avec leur surface
         let rooms = Rooms.find(in: plan)
-        let floorColor = Materials.floor(plan.floor).base
         for r in rooms {
+            let floorColor = Materials.floor(plan.roomFloor(r.axis)).base   // sol de cette pièce (v1.32)
             let path = NSBezierPath()
             for (k, p) in r.inner.enumerated() { if k == 0 { path.move(to: toView(p)) } else { path.line(to: toView(p)) } }
             path.close()
@@ -955,6 +955,12 @@ final class PlanCanvas: NSView {
                 let v = toView(e)
                 let r = NSBezierPath(ovalIn: CGRect(x: v.x - 5, y: v.y - 5, width: 10, height: 10))
                 Palette.accent.setFill(); r.fill()
+            }
+            // le côté choisi dans le panneau pour la couleur (v1.32) : une bande orange de ce côté
+            if Inspector.wallSide != 0 {
+                let n = w.normal * (Inspector.wallSide * (w.thickness / 2 + 6))
+                let band = NSBezierPath(); band.move(to: toView(w.a + n)); band.line(to: toView(w.b + n))
+                NSColor(calibratedRed: 0.94, green: 0.55, blue: 0, alpha: 1).setStroke(); band.lineWidth = 4; band.lineCapStyle = .round; band.stroke()
             }
         }
     }

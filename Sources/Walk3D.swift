@@ -115,6 +115,10 @@ final class VolumSCNView: SCNView {
     var onExitWalk: (() -> Void)?
     /// Clic droit : le menu pour ajouter ou enlever des éléments à cet endroit.
     var onContextMenu: ((CGPoint) -> NSMenu?)?
+    /// Clic simple (sans tourner la vue) : le pinceau (v1.32). Rend vrai s'il a servi.
+    var onClick: ((CGPoint) -> Bool)?
+    var onEscape: (() -> Bool)?
+    private var downAt: NSPoint?
 
     override func menu(for event: NSEvent) -> NSMenu? {
         onContextMenu?(convert(event.locationInWindow, from: nil)) ?? super.menu(for: event)
@@ -193,6 +197,7 @@ final class VolumSCNView: SCNView {
     }
 
     override func keyDown(with e: NSEvent) {
+        if !walking, e.keyCode == 53, onEscape?() == true { return }
         guard walking else { super.keyDown(with: e); return }
         if e.keyCode == 53 { onExitWalk?(); return }   // Échap
         if let k = key(e) { keys.insert(k) }
@@ -201,7 +206,15 @@ final class VolumSCNView: SCNView {
         guard walking else { super.keyUp(with: e); return }
         if let k = key(e) { keys.remove(k) }
     }
+    override func mouseUp(with e: NSEvent) {
+        super.mouseUp(with: e)
+        guard let d = downAt else { return }
+        downAt = nil
+        let v = convert(e.locationInWindow, from: nil)
+        if hypot(e.locationInWindow.x - d.x, e.locationInWindow.y - d.y) < 4 { _ = onClick?(v) }
+    }
     override func mouseDown(with e: NSEvent) {
+        downAt = e.locationInWindow
         guard walking else { super.mouseDown(with: e); return }
         window?.makeFirstResponder(self)
         lastDrag = e.locationInWindow
@@ -293,6 +306,7 @@ final class PersonHandle: NSView {
 final class View3DBar: NSView {
     let person = PersonHandle()
     let sunButton = NSButton()
+    let brushButton = NSButton()
     let exitButton = NSButton()
     let slider = NSSlider(value: View3D.hour, minValue: 6, maxValue: 22, target: nil, action: nil)
     let hourLabel = NSTextField(labelWithString: "")
@@ -305,6 +319,7 @@ final class View3DBar: NSView {
     var onWalk: (() -> Void)?
     var onHour: ((Double) -> Void)?
     var onDrop: ((NSPoint) -> Void)?
+    var onBrush: ((NSButton) -> Void)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -318,6 +333,8 @@ final class View3DBar: NSView {
         }
         round(sunButton, "sun.max", "Heure du jour (lumière du soleil)")
         sunButton.target = self; sunButton.action = #selector(showSun)
+        round(brushButton, "paintbrush", "Pinceau : personnaliser les couleurs (murs, sols, prises, meubles)")
+        brushButton.target = self; brushButton.action = #selector(brush)
         round(exitButton, "xmark", "Sortir de la visite (Échap)")
         exitButton.target = self; exitButton.action = #selector(walk)
         person.onClick = { [weak self] in self?.onWalk?() }
@@ -333,7 +350,7 @@ final class View3DBar: NSView {
         NSLayoutConstraint.activate([hint.topAnchor.constraint(equalTo: hintBox.topAnchor, constant: 6), hint.bottomAnchor.constraint(equalTo: hintBox.bottomAnchor, constant: -6),
                                      hint.leadingAnchor.constraint(equalTo: hintBox.leadingAnchor, constant: 9), hint.trailingAnchor.constraint(equalTo: hintBox.trailingAnchor, constant: -9)])
 
-        let buttons = NSStackView(views: [person, sunButton, exitButton])
+        let buttons = NSStackView(views: [person, sunButton, brushButton, exitButton])
         buttons.orientation = .vertical; buttons.spacing = 8
         let row = NSStackView(views: [hintBox, buttons])
         row.orientation = .horizontal; row.alignment = .top; row.spacing = 8
@@ -387,6 +404,7 @@ final class View3DBar: NSView {
     }
 
     @objc private func walk() { onWalk?() }
+    @objc private func brush() { onBrush?(brushButton) }
     @objc private func showSun() { popover.show(relativeTo: sunButton.bounds, of: sunButton, preferredEdge: .minX) }
     @objc private func hourChanged() {
         let h = (slider.doubleValue * 4).rounded() / 4
