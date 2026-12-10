@@ -8,6 +8,7 @@ import * as Cat from './catalog.js';
 import { editor } from './editor.js';
 import { checkNorms, usageOf, USAGES, isSpot, itemPoint } from './norms.js';
 import * as Elec from './electric.js';
+import { symbolOf, drawOps } from './symbols.js';
 import * as Bld from './building.js';
 import { planForVersion } from './model.js';
 import { isStructure, layerColor, layerTotal } from './structure.js';
@@ -294,6 +295,7 @@ export class PlanCanvas {
         i.t = Math.min(Math.max(pr.t, i.width / 2), wallLength(w) - i.width / 2);
         const n = wallNormal(w);
         i.side = ((p.x - wallPoint(w, pr.t).x) * n.x + (p.y - wallPoint(w, pr.t).y) * n.y) >= 0 ? 1 : -1;
+        const ps = editor.placingSymbol; if (ps && ps.kind === tool) i.symbol = ps.id;
         plan.items.push(i);
         editor.sel = { kind: 'item', id: i.id };
       });
@@ -301,7 +303,15 @@ export class PlanCanvas {
     }
 
     if (tool === 'lamp') {
-      editor.change((plan) => { const i = makeItem('lamp'); i.pos = this.snap(p); plan.items.push(i); editor.sel = { kind: 'item', id: i.id }; });
+      editor.change((plan) => {
+        const i = makeItem('lamp'); i.pos = this.snap(p);
+        const ps = editor.placingSymbol;
+        if (ps && ps.kind === 'lamp') {
+          i.symbol = ps.id;
+          if (ps.id === 'spot') { const top = plan.walls.length ? Math.max(...plan.walls.map((x) => x.height)) : 250; Object.assign(i, { style: 'spot', width: 8, height: 2, elevation: top }); }
+        }
+        plan.items.push(i); editor.sel = { kind: 'item', id: i.id };
+      });
       return;
     }
 
@@ -572,7 +582,7 @@ export class PlanCanvas {
     g.setLineDash([]);
     if (circuits.length) {
       g.font = '500 11px ui-sans-serif, -apple-system, sans-serif'; g.textBaseline = 'top'; g.textAlign = 'left';
-      const lines = circuits.map((c) => [c, `${c.name} · ${c.amps} A · ${Elec.pointsOf(c, plan).length}/${Elec.maxPoints(c)}`]);
+      const lines = circuits.map((c) => [c, `${c.name} · ${c.amps} A · ${Elec.countOf(c, plan)}/${Elec.maxPoints(c)}`]);
       const w = Math.max(...lines.map((l) => g.measureText(l[1]).width), 110) + 36, hgt = lines.length * 18 + 32;
       const x0 = 12, y0 = 44;
       g.fillStyle = 'rgba(255,255,255,.94)'; g.strokeStyle = 'rgba(0,0,0,.12)'; g.lineWidth = 1;
@@ -582,7 +592,7 @@ export class PlanCanvas {
       lines.forEach(([c, t], k) => {
         const y = y0 + 27 + k * 18;
         g.fillStyle = c.color; g.beginPath(); g.arc(x0 + 15, y + 6, 5, 0, Math.PI * 2); g.fill();
-        g.fillStyle = Elec.pointsOf(c, plan).length > Elec.maxPoints(c) ? '#C62828' : (PAL.ink || '#1F242B'); g.fillText(t, x0 + 26, y);
+        g.fillStyle = Elec.countOf(c, plan) > Elec.maxPoints(c) ? '#C62828' : (PAL.ink || '#1F242B'); g.fillText(t, x0 + 26, y);
       });
     }
     g.restore();
@@ -880,35 +890,21 @@ export class PlanCanvas {
   drawItem(i, plan) {
     const g = this.g, sel = editor.sel?.id === i.id, col = sel ? PAL.accent : PAL.electric;
     if (ITEM_KINDS[i.kind].opening) return;
-    if (isSpot(i)) {
-      const v = this.toView(i.pos);
-      g.beginPath(); g.arc(v.x, v.y, 5, 0, Math.PI * 2); g.fillStyle = rgba(PAL.electric, 0.25); g.fill();
-      g.strokeStyle = col; g.lineWidth = 1.5; g.stroke();
-      g.beginPath(); g.arc(v.x, v.y, 1.8, 0, Math.PI * 2); g.fillStyle = col; g.fill();
-      return;
-    }
+    // symboles électriques normalisés (NF EN 60617), v1.30
+    const sym = symbolOf(i); if (!sym) return;
     if (i.kind === 'lamp') {
-      const v = this.toView(i.pos), r = 9;
-      g.beginPath(); g.arc(v.x, v.y, r, 0, Math.PI * 2); g.fillStyle = rgba(PAL.electric, 0.18); g.fill();
-      g.strokeStyle = col; g.lineWidth = 1.8; g.stroke();
-      const k = r * 0.7; g.lineWidth = 1.5; g.beginPath();
-      g.moveTo(v.x - k, v.y - k); g.lineTo(v.x + k, v.y + k); g.moveTo(v.x - k, v.y + k); g.lineTo(v.x + k, v.y - k); g.stroke();
+      const v = this.toView(i.pos), k = isSpot(i) && sym.id === 'spot' ? 0.75 : 0.95;
+      g.beginPath(); g.arc(v.x, v.y, (sym.id === 'spot' ? 6 : 9) * k, 0, Math.PI * 2); g.fillStyle = rgba(PAL.electric, 0.16); g.fill();
+      drawOps(g, sym.ops, v.x, v.y, k, 0, col, sel ? 2 : 1.6);
       return;
     }
     const w = plan.walls.find((x) => x.id === i.wallID); if (!w) return;
     const n = wallNormal(w);
     const base = add(wallPoint(w, i.t), mul(n, i.side * w.thickness / 2));
     const v = this.toView(base);
-    const nx = n.x * i.side, ny = n.y * i.side;
-    const c = P(v.x + nx * 9, v.y + ny * 9);
-    g.strokeStyle = col; g.lineWidth = 1.5; g.beginPath(); g.moveTo(v.x, v.y); g.lineTo(c.x, c.y); g.stroke();
-    if (i.kind === 'outlet') {
-      const r = 6, a = Math.atan2(ny, nx);
-      g.lineWidth = 1.8; g.beginPath(); g.arc(c.x + nx * r, c.y + ny * r, r, a + Math.PI / 2, a - Math.PI / 2, true); g.stroke();
-    } else {
-      g.fillStyle = col; g.beginPath(); g.arc(c.x, c.y, 5, 0, Math.PI * 2); g.fill();
-      g.beginPath(); g.moveTo(c.x, c.y); g.lineTo(c.x + nx * 8 - ny * 8, c.y + ny * 8 + nx * 8); g.stroke();
-    }
+    const nx = n.x * i.side, ny = n.y * i.side, k = 0.8;
+    // le raccordement du symbole (en bas, y = 12) touche la face du mur
+    drawOps(g, sym.ops, v.x + nx * 12 * k, v.y + ny * 12 * k, k, Math.atan2(nx, -ny), col, sel ? 2 : 1.6);
   }
 
   drawFurniture(f) {

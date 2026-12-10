@@ -30,6 +30,11 @@ enum Electric {
         p.items.filter { $0.circuit == c.id && $0.kind != .lightSwitch }
     }
 
+    /// Nombre de points : posés sur le plan + ajoutés dans le schéma électrique (v1.30).
+    static func count(of c: Circuit, in p: Plan) -> Int {
+        points(of: c, in: p).count + (c.extras ?? []).reduce(0) { $0 + max($1.count ?? 1, 1) }
+    }
+
     /// Nouveau circuit, avec un nom et une couleur libres.
     static func newCircuit(kind: String, in p: Plan) -> Circuit {
         let n = p.circuits.filter { $0.kind == kind }.count + 1
@@ -47,7 +52,10 @@ enum Electric {
     /// et chaque interrupteur commande les lampes de sa pièce. Rend le nombre de circuits.
     @discardableResult
     static func propose(_ p: inout Plan) -> Int {
-        p.circuits = []
+        // les circuits faits dans le schéma électrique (sans rien posé sur le plan) sont gardés
+        let onPlan = Set(p.items.compactMap(\.circuit))
+        p.circuits = p.circuits.filter { !($0.extras ?? []).isEmpty && !onPlan.contains($0.id) }
+        for k in p.circuits.indices { p.circuits[k].rcd = nil }
         for k in p.items.indices { p.items[k].circuit = nil }
         let rooms = Rooms.find(in: p)
         // ordre : pièce par pièce, puis de gauche à droite, pour garder des circuits « logiques »
@@ -57,8 +65,18 @@ enum Electric {
             if ra != rb { return ra < rb }
             return pa.x + pa.y < pb.x + pb.y
         }
+        // un appareil (lave-linge, four, plaque…) = un circuit spécialisé à lui ; RJ45 / TV = courant faible, hors tableau
+        let special = p.items.filter { $0.kind == .outlet && ElecSymbols.of($0)?.group == "Circuits spécialisés" }.sorted(by: order)
+        for it in special {
+            guard let s = ElecSymbols.of(it) else { continue }
+            var c = newCircuit(kind: "specialise", in: p)
+            c.name = s.name; c.amps = s.amps > 0 ? s.amps : 20
+            p.circuits.append(c)
+            if let k = p.items.firstIndex(where: { $0.id == it.id }) { p.items[k].circuit = c.id }
+        }
+        let skip = Set(special.map(\.id))
         for (kind, itemKind) in [("eclairage", ItemKind.lamp), ("prises", ItemKind.outlet)] {
-            let list = p.items.filter { $0.kind == itemKind }.sorted(by: order)
+            let list = p.items.filter { $0.kind == itemKind && !skip.contains($0.id) && ElecSymbols.of($0)?.weak != true }.sorted(by: order)
             var current: Circuit?
             var count = 0
             for it in list {
@@ -100,13 +118,13 @@ enum Electric {
         guard !elec.isEmpty else { return [] }
         if p.circuits.isEmpty { return ["Aucun circuit : « Proposer les circuits » les crée pour toi."] }
         for c in p.circuits {
-            let n = points(of: c, in: p).count
+            let n = count(of: c, in: p)
             let mx = maxPoints(c)
             if n > mx { out.append("\(c.name) : \(n) points, \(mx) au plus en \(c.amps) A.") }
         }
         let ids = Set(p.circuits.map(\.id))
         let loose = elec.filter { (i: Item) -> Bool in
-            guard i.kind != .lightSwitch else { return false }
+            guard i.kind != .lightSwitch, ElecSymbols.of(i)?.weak != true else { return false }
             guard let c = i.circuit else { return true }
             return !ids.contains(c)
         }.count

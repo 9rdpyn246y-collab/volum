@@ -37,6 +37,8 @@ lipo -create "${BUILT[@]}" -output "$APP/Contents/MacOS/$EXE"
 rm -f "$OUT/$EXE-arm64" "$OUT/$EXE-x86_64" "$OUT"/swiftc-*.log
 
 cp "$ROOT/Info.plist" "$APP/Contents/Info.plist"
+# Schéma électrique (v1.30) : le même code que le site, affiché dans une fenêtre de l'app
+cp "$ROOT/web/js/symbols.js" "$ROOT/web/js/schema.js" "$APP/Contents/Resources/"
 [ -n "$VERSION" ] && /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $VERSION" -c "Set :CFBundleVersion $VERSION" "$APP/Contents/Info.plist"
 [ -n "$REPO" ] && /usr/libexec/PlistBuddy -c "Set :NAUpdateRepo $REPO" "$APP/Contents/Info.plist"
 # Empreinte du commit : fournie par GitHub (BUILD_SHA), sinon celle du dépôt git local s'il y en a un.

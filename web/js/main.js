@@ -11,6 +11,7 @@ import { buildPrompt, aiLink, AIS, currentAI, setAI, parseActions, applyActions,
 import * as Keys from './aikeys.js';
 import { describe as describeChanges, USER, VOLUM, aiAuthor } from './journal.js';
 import * as Elec from './electric.js';
+import * as Sym from './symbols.js';
 import * as Bld from './building.js';
 import * as Lib from './library.js';
 import * as Struct from './structure.js';
@@ -213,6 +214,7 @@ function buildTools() {
 function pickTool(id, anchor) {
   if (id === 'furniture') { openFurniture(anchor || $('[data-tool=furniture]')); return; }
   closeFurniture();
+  editor.placingSymbol = null;
   if (id !== 'select') editor.select(null);
   if (plan2d) { plan2d.guideA = null; plan2d.arcPts = null; }
   editor.setTool(id);
@@ -230,12 +232,23 @@ function openFurniture(anchor) {
         m.name, h('span', {}, `${m.width} × ${m.depth} × ${m.height}`)));
     }
   }
+  // symboles électriques normalisés (v1.30) : on pose une prise, une lampe ou une commande avec ce symbole
+  pop.append(h('div', { class: 'cat' }, 'Symboles électriques'));
+  for (const s of Sym.SYMBOLS) {
+    const b = h('button', { class: 'sym', title: s.name, onclick: () => placeSymbol(s) }, s.name, h('span', {}, s.group));
+    b.insertAdjacentHTML('afterbegin', Sym.iconSVG(s.id, 22));
+    pop.append(b);
+  }
   const r = anchor.getBoundingClientRect();
   pop.hidden = false;
   pop.style.top = r.bottom + 8 + 'px';
   pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, r.left - 20)) + 'px';
 }
 function closeFurniture() { $('#furniture-pop').hidden = true; }
+function placeSymbol(s) {
+  closeFurniture(); editor.select(null);
+  editor.setTool(s.kind); editor.placingSymbol = s; updateHint();
+}
 document.addEventListener('pointerdown', (e) => {
   if (!e.target.closest('#furniture-pop') && !e.target.closest('[data-tool=furniture]')) closeFurniture();
   if (!e.target.closest('.menu-wrap')) $('#menu').hidden = true;
@@ -250,6 +263,7 @@ function updateHint(typed) {
   const el = $('#hint');
   let txt = HINTS[editor.tool];
   if (editor.tool === 'furniture' && editor.placing) txt = `Clique sur le plan pour poser : <b>${editor.placing.name}</b>. Échap pour annuler.`;
+  if (editor.placingSymbol && editor.placingSymbol.kind === editor.tool) txt = `${editor.tool === 'lamp' ? 'Clique sur le plan' : 'Clique sur un mur'} pour poser : <b>${editor.placingSymbol.name}</b>. Échap pour arrêter.`;
   if (editor.tool === 'wall' && typed) txt = `${Pre.entryLabel(typed).replace('↵', '')} — <b>Entrée</b> pour valider`;
   el.innerHTML = txt || '';
   el.hidden = !txt || view === '3d';
@@ -472,6 +486,12 @@ function numField(label, value, unit, onchange, { min = 0, step = 1 } = {}) {
 function swatches(list, current, onpick) {
   return h('div', { class: 'swatches' }, list.map((c) => h('button', { class: 'swatch' + (c.id === current ? ' on' : ''), style: `background:${c.hex}`, 'data-tip': c.name, onclick: () => onpick(c.id) })));
 }
+function textField(label, value, onchange) {
+  const input = h('input', { type: 'text', value });
+  input.addEventListener('change', () => onchange(input.value));
+  input.addEventListener('keydown', (e) => { if (e.key === 'Enter') input.blur(); e.stopPropagation(); });
+  return h('div', { class: 'field' }, h('label', {}, label), input);
+}
 function selectField(label, value, options, onchange) {
   const s = h('select', { onchange: (e) => onchange(e.target.value) }, options.map(([v, l]) => h('option', { value: v, selected: v === value }, l)));
   return h('div', { class: 'field' }, h('label', {}, label), s);
@@ -535,7 +555,7 @@ function renderInspector() {
     el.append(h('div', { class: 'group-title' }, 'Plan électrique'));
     el.append(h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: editor.showElectric, onchange: (e) => { setElectric(e.target.checked); } }), 'Voir les circuits sur le plan'));
     for (const c of plan.circuits || []) {
-      const n = Elec.pointsOf(c, plan).length, mx = Elec.maxPoints(c);
+      const n = Elec.countOf(c, plan), mx = Elec.maxPoints(c);
       el.append(h('div', { class: 'circuit-row' + (n > mx ? ' over' : '') },
         h('span', { class: 'dot', style: 'background:' + c.color }),
         h('input', { value: c.name, onchange: (e) => ch((p) => { const x = p.circuits.find((y) => y.id === c.id); if (x) x.name = e.target.value.trim() || x.name; }) }),
@@ -548,6 +568,7 @@ function renderInspector() {
       h('button', { class: 'btn', onclick: () => { editor.acting(VOLUM, () => ch((p) => { Elec.propose(p); })); setElectric(true); } }, (plan.circuits || []).length ? 'Refaire les circuits' : 'Proposer les circuits'),
       h('select', { class: 'btn', onchange: (e) => { const k = e.target.value; e.target.value = ''; if (k) ch((p) => { (p.circuits ||= []).push(Elec.newCircuit(k, p)); }); } },
         h('option', { value: '' }, '+ Circuit'), ['eclairage', 'prises', 'specialise'].map((k) => h('option', { value: k }, Elec.kindLabel(k))))));
+    el.append(h('button', { class: 'btn', style: 'margin-top:6px', onclick: showSchema }, 'Schéma électrique (tableau, câbles)…'));
     // bâtiment : étages et toit
     el.append(h('div', { class: 'group-title' }, 'Étages et toit'));
     el.append(selectField('Niveau', plan.level == null ? '' : String(plan.level), [['', 'Plan seul (pas d\'étages)'], ...[-2, -1, 0, 1, 2, 3, 4, 5].map((l) => [String(l), Bld.levelName(l)])],
@@ -667,6 +688,14 @@ function renderInspector() {
     if (Elec.isElectric(i)) {
       const plan = editor.plan;
       el.append(h('div', { class: 'group-title' }, 'Plan électrique'));
+      el.append(selectField('Symbole', Sym.symbolOf(i)?.id || '', Sym.SYMBOLS.filter((s) => s.kind === i.kind).map((s) => [s.id, s.name]), (v) => ch((p) => {
+        i.symbol = v;
+        if (i.kind === 'lamp' && (v === 'spot') !== isSpot(i)) {
+          const top = p.walls.length ? Math.max(...p.walls.map((x) => x.height)) : 250;
+          if (v === 'spot') Object.assign(i, { style: 'spot', width: 8, height: 2, elevation: top }); else { delete i.style; Object.assign(i, { width: 30, height: 20, elevation: Math.max(top - 20, 10) }); }
+        }
+      })));
+      el.append(textField('Repère (sur le schéma)', i.label || '', (v) => ch(() => { if (v.trim()) i.label = v.trim(); else delete i.label; })));
       el.append(selectField('Circuit', i.circuit || '', [['', 'Aucun circuit'], ...(plan.circuits || []).map((c) => [c.id, `${c.name} · ${c.amps} A`]), ['+', 'Nouveau circuit…']], (v) => ch((p) => {
         if (v === '+') { const c = Elec.newCircuit(i.kind === 'outlet' ? 'prises' : 'eclairage', p); (p.circuits ||= []).push(c); i.circuit = c.id; }
         else if (v) i.circuit = v; else delete i.circuit;
@@ -763,6 +792,7 @@ function buildMenu() {
     item('Enregistrer', () => editor.saveNow(), 'Ctrl/⌘ S'),
     item('Journal des modifications…', showJournal, 'J'),
     item((editor.showElectric ? '✓ ' : '') + 'Plan électrique (circuits)', () => setElectric(!editor.showElectric)),
+    item('Schéma électrique (unifilaire)…', showSchema, 'U'),
     item((editor.autoSave ? '✓ ' : '') + 'Sauvegarde automatique', () => { editor.autoSave = !editor.autoSave; buildMenu(); }),
     item('Enregistrer en .volum…', () => download(safe(editor.project.name) + '.volum', exportProject(editor.project), 'application/json'), 'Maj Ctrl/⌘ S'),
     item('Ouvrir un .volum…', () => $('#file-input').click(), 'Ctrl/⌘ O'),
@@ -1153,6 +1183,30 @@ async function showQuantities() {
   back.append(box); back.hidden = false;
 }
 
+// Schéma électrique unifilaire (v1.30) : tout le tableau, de l'arrivée ENEDIS jusqu'à chaque prise et lampe, avec son éditeur.
+async function showSchema() {
+  const { mountSchema, ensurePanel } = await import('./schema.js');
+  if (!editor.plan) return;
+  if (!editor.plan.panel && (editor.plan.circuits || []).length) editor.change((p) => ensurePanel(p), { snap: false });
+  const back = $('#dialog'); back.innerHTML = '';
+  const close = () => { back.hidden = true; back.innerHTML = ''; editor.flushJournal(); };
+  const host = h('div', { style: 'flex:1;min-height:0' });
+  const box = h('div', { class: 'dialog schema' },
+    h('div', { class: 'schema-head' }, h('h3', {}, 'Schéma électrique — ' + (editor.plan.name || '')),
+      h('span', { class: 'muted small' }, 'Schéma unifilaire NF C 15-100, symboles NF EN 60617. Les prises, lampes et interrupteurs posés sur le plan y sont reliés à leur disjoncteur.'),
+      h('span', { style: 'flex:1' }),
+      h('button', { type: 'button', class: 'btn', onclick: () => { editor.undo(); ui.refresh(editor.plan); } }, 'Annuler'),
+      h('button', { type: 'button', class: 'btn primary', onclick: close }, 'Fermer')),
+    host);
+  back.onclick = null;
+  back.append(box); back.hidden = false;
+  const ui = mountSchema(host, {
+    plan: editor.plan, info: { ...(editor.project.info || {}), titre: editor.project.info?.titre || editor.project.name },
+    edit: (fn) => editor.change(fn), getPlan: () => editor.plan,
+    onPropose: () => { editor.acting(VOLUM, () => editor.change((p) => { Elec.propose(p); })); },
+  });
+}
+
 // Dossier PDF de pro : plans choisis, maison / électrique, échelle, page de garde, légende, cartouche.
 async function exportPDF() {
   const P0 = editor.project, cur = editor.plan;
@@ -1411,6 +1465,7 @@ addEventListener('keydown', (e) => {
   if (!mod && (e.key === 'j' || e.key === 'J')) { showJournal(); return; }
   if (!mod && (e.key === 'g' || e.key === 'G')) { showElevations(); return; }
   if (!mod && (e.key === 'q' || e.key === 'Q')) { showQuantities(); return; }
+  if (!mod && (e.key === 'u' || e.key === 'U')) { showSchema(); return; }
   if (mod) return;
   if (e.key === 'k' || e.key === 'K') { askClaude(); return; }
   if (plan2d.key(e)) { e.preventDefault(); return; }

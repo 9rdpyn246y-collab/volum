@@ -447,6 +447,27 @@ final class Inspector: NSView {
             if it.kind == .outlet || it.kind == .lamp || it.kind == .lightSwitch {
                 stack.addArrangedSubview(separator())
                 stack.addArrangedSubview(subtitle("Plan électrique"))
+                // symbole normalisé (v1.30)
+                let syms: [(id: String, name: String, color: NSColor?)] = ElecSymbols.all.filter { $0.itemKind == it.kind }.map { ($0.id, $0.name, nil) }
+                stack.addArrangedSubview(popupRow("Symbole", ChoicePopup(syms, selected: ElecSymbols.of(it)?.id ?? "") { v in
+                    let ceiling = self.editor.plan?.wallHeight ?? 250
+                    apply { x in
+                        x.symbol = v
+                        if x.kind == .lamp && (v == "spot") != x.isSpot {
+                            if v == "spot" { x.style = "spot"; x.width = 8; x.height = 2; x.elevation = ceiling }
+                            else { x.style = nil; x.width = 30; x.height = 20; x.elevation = max(ceiling - 20, 10) }
+                        }
+                    }
+                }))
+                stack.addArrangedSubview(ActionButton("Repère : " + ((it.label ?? "").isEmpty ? "aucun" : it.label!) + "…") {
+                    let a = NSAlert(); a.messageText = "Repère sur le schéma électrique"
+                    a.informativeText = "Écrit à côté du symbole (ex. « Chambre », « Plan de travail »)."
+                    let f = NSTextField(string: it.label ?? ""); f.frame = NSRect(x: 0, y: 0, width: 260, height: 24)
+                    a.accessoryView = f; a.addButton(withTitle: "OK"); a.addButton(withTitle: "Annuler")
+                    guard a.runModal() == .alertFirstButtonReturn else { return }
+                    let t = f.stringValue.trimmingCharacters(in: .whitespaces)
+                    apply { $0.label = t.isEmpty ? nil : t }
+                })
                 var choices: [(id: String, name: String, color: NSColor?)] = [("", "Aucun circuit", nil)]
                 choices += plan.circuits.map { ($0.id.uuidString, "\($0.name) · \($0.amps) A", Materials.hex($0.color)) }
                 choices.append(("+", "Nouveau circuit…", nil))
@@ -589,7 +610,7 @@ final class Inspector: NSView {
             showEl.state = UserDefaults.standard.bool(forKey: "VolumPlanElectrique") ? .on : .off
             stack.addArrangedSubview(showEl)
             for c in plan.circuits {
-                let n = Electric.points(of: c, in: plan).count, mx = Electric.maxPoints(c)
+                let n = Electric.count(of: c, in: plan), mx = Electric.maxPoints(c)
                 let b = ActionButton("\(c.name) · \(c.amps) A · \(n)/\(mx)") { [weak self] in self?.circuitMenu(c.id) }
                 b.bezelStyle = .recessed
                 if let col = Materials.hex(c.color) {
@@ -610,6 +631,7 @@ final class Inspector: NSView {
                 ActionButton("", symbol: "plus") { [weak self] in self?.addCircuitMenu() },
             ])
             stack.addArrangedSubview(elButtons)
+            stack.addArrangedSubview(ActionButton("Schéma électrique (tableau, câbles)…", symbol: "bolt.horizontal") { SchemaWindow.show() })
             stack.addArrangedSubview(separator())
 
             // bâtiment : étages et toit

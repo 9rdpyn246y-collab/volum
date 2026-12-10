@@ -995,50 +995,27 @@ final class PlanCanvas: NSView {
     private func drawItem(_ i: Item, plan: Plan) {
         let selected = sel == .item(i.id)
         let color = selected ? Palette.accent : Palette.electric
-        switch i.kind {
-        case .door, .window: return
-        case .lamp where i.isSpot:
-            let v = toView(i.pos), r: CGFloat = 5
-            let c = NSBezierPath(ovalIn: CGRect(x: v.x - r, y: v.y - r, width: 2 * r, height: 2 * r))
-            Palette.electric.withAlphaComponent(0.25).setFill(); c.fill()
-            color.setStroke(); c.lineWidth = 1.5; c.stroke()
-            let d: CGFloat = 1.8
-            color.setFill(); NSBezierPath(ovalIn: CGRect(x: v.x - d, y: v.y - d, width: 2 * d, height: 2 * d)).fill()
-        case .lamp:
-            let v = toView(i.pos), r: CGFloat = 9
-            let c = NSBezierPath(ovalIn: CGRect(x: v.x - r, y: v.y - r, width: 2 * r, height: 2 * r))
-            Palette.electric.withAlphaComponent(0.18).setFill(); c.fill()
-            color.setStroke(); c.lineWidth = 1.8; c.stroke()
-            let x = NSBezierPath(); let k = r * 0.7
-            x.move(to: CGPoint(x: v.x - k, y: v.y - k)); x.line(to: CGPoint(x: v.x + k, y: v.y + k))
-            x.move(to: CGPoint(x: v.x - k, y: v.y + k)); x.line(to: CGPoint(x: v.x + k, y: v.y - k))
-            x.lineWidth = 1.5; x.stroke()
-        case .outlet, .lightSwitch:
-            guard let w = plan.wall(i.wallID) else { return }
-            let base = w.point(at: i.t) + w.normal * (i.side * w.thickness / 2)
-            let v = toView(base)
-            let out = toView(base + w.normal * (i.side * 1))
-            let dx = out.x - v.x, dy = out.y - v.y
-            let l = max((dx * dx + dy * dy).squareRoot(), 0.001)
-            let nx = dx / l, ny = dy / l
-            let c = CGPoint(x: v.x + nx * 9, y: v.y + ny * 9)
-            let line = NSBezierPath(); line.move(to: v); line.line(to: c)
-            color.setStroke(); line.lineWidth = 1.5; line.stroke()
-            if i.kind == .outlet {
-                let r: CGFloat = 6
-                let half = NSBezierPath()
-                half.appendArc(withCenter: CGPoint(x: c.x + nx * r, y: c.y + ny * r), radius: r,
-                               startAngle: atan2(-ny, -nx) * 180 / .pi - 90, endAngle: atan2(-ny, -nx) * 180 / .pi + 90, clockwise: true)
-                half.lineWidth = 1.8; half.stroke()
-            } else {
-                let r: CGFloat = 5
-                let dot = NSBezierPath(ovalIn: CGRect(x: c.x - r, y: c.y - r, width: 2 * r, height: 2 * r))
-                color.setFill(); dot.fill()
-                let tail = NSBezierPath(); tail.move(to: c)
-                tail.line(to: CGPoint(x: c.x + nx * 8 - ny * 8, y: c.y + ny * 8 + nx * 8))
-                tail.lineWidth = 1.5; tail.stroke()
-            }
+        // symboles électriques normalisés (NF EN 60617), v1.30, comme sur le site
+        guard i.kind != .door, i.kind != .window, let sym = ElecSymbols.of(i) else { return }
+        let lw: CGFloat = selected ? 2 : 1.6
+        if i.kind == .lamp {
+            let v = toView(i.pos)
+            let k: CGFloat = sym.id == "spot" && i.isSpot ? 0.75 : 0.95
+            let r: CGFloat = (sym.id == "spot" ? 6 : 9) * k
+            Palette.electric.withAlphaComponent(0.16).setFill()
+            NSBezierPath(ovalIn: CGRect(x: v.x - r, y: v.y - r, width: 2 * r, height: 2 * r)).fill()
+            ElecSymbols.draw(sym.ops, at: v, scale: k, rotation: 0, color: color, width: lw)
+            return
         }
+        guard let w = plan.wall(i.wallID) else { return }
+        let base = w.point(at: i.t) + w.normal * (i.side * w.thickness / 2)
+        let v = toView(base)
+        let out = toView(base + w.normal * (i.side * 1))
+        let dx = out.x - v.x, dy = out.y - v.y
+        let l = max((dx * dx + dy * dy).squareRoot(), 0.001)
+        let nx = dx / l, ny = dy / l, k: CGFloat = 0.8
+        // le raccordement du symbole (en bas, y = 12) touche la face du mur
+        ElecSymbols.draw(sym.ops, at: CGPoint(x: v.x + nx * 12 * k, y: v.y + ny * 12 * k), scale: k, rotation: atan2(nx, -ny), color: color, width: lw)
     }
 
     /// Une cote : trait parallèle au mur, petits traits aux bouts, et la longueur en cm.
@@ -1110,7 +1087,7 @@ final class PlanCanvas: NSView {
         guard !plan.circuits.isEmpty else { return }
         let font = NSFont.systemFont(ofSize: 11, weight: .medium)
         let lines = plan.circuits.map { c -> (Circuit, String) in
-            let n = Electric.points(of: c, in: plan).count
+            let n = Electric.count(of: c, in: plan)
             return (c, "\(c.name) · \(c.amps) A · \(n)/\(Electric.maxPoints(c))")
         }
         let w = (lines.map { ($0.1 as NSString).size(withAttributes: [.font: font]).width }.max() ?? 100) + 34
@@ -1124,7 +1101,7 @@ final class PlanCanvas: NSView {
             let y = box.minY + 26 + CGFloat(k) * 18
             (Materials.hex(l.0.color) ?? Palette.dim).setFill()
             NSBezierPath(ovalIn: CGRect(x: box.minX + 10, y: y + 3, width: 10, height: 10)).fill()
-            let over = Electric.points(of: l.0, in: plan).count > Electric.maxPoints(l.0)
+            let over = Electric.count(of: l.0, in: plan) > Electric.maxPoints(l.0)
             (l.1 as NSString).draw(at: CGPoint(x: box.minX + 26, y: y), withAttributes: [.font: font, .foregroundColor: over ? NSColor.systemRed : Palette.ink])
         }
     }
@@ -1297,6 +1274,10 @@ final class PlanCanvas: NSView {
             } else {
                 item.pos = snap(p)
                 item.elevation = max(plan.wallHeight - 20, 10)
+            }
+            if let s = ElecSymbols.symbol(editor.placingSymbol), s.itemKind == kind {
+                item.symbol = s.id
+                if s.id == "spot" { item.style = "spot"; item.width = 8; item.height = 2; item.elevation = plan.wallHeight }
             }
             editor.edit { $0.items.append(item) }
             editor.selection = .item(item.id)

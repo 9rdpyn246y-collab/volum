@@ -205,3 +205,11 @@ body:not(.view-3d-only) #btn-sun, body:not(.view-3d-only) #sun-pop { display: no
 .qty td.n { text-align: right; }
 .qty tfoot td { font-weight: 700; border-top: 1px solid var(--ink, #1D2433); border-bottom: none; }
 .qty p { margin: 4px 0 0; }
+/* v1.30 : symboles électriques dans la bibliothèque, schéma électrique plein écran */
+.popover button.sym { justify-content: flex-start; align-items: center; }
+.popover button.sym svg { flex: none; color: var(--ink); }
+.popover button.sym span { margin-left: auto; }
+.dialog.schema { width: calc(100vw - 32px); height: calc(100vh - 32px); max-height: none; padding: 0; overflow: hidden; display: flex; flex-direction: column; }
+.dialog.schema .schema-head { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--line); }
+.dialog.schema .schema-head h3 { margin: 0; white-space: nowrap; }
+.dialog.schema .schema-head .muted { max-width: 520px; }

@@ -6,3 +6,4 @@
 - Tester le site en local : `cd web && python3 -m http.server` puis ouvrir `http://localhost:8000/?nointro&demo`.
 - Pour mettre le site chez un autre hébergeur : `bash scripts/build-web.sh _site` et copier le dossier `_site` (fichiers statiques).
 - Écrire à Marc en français, simplement.
+- Symboles électriques : ne modifier que `web/js/symbols.js`, puis `node scripts/gen-symbols.mjs` (écrit `Sources/SymbolsData.swift`). Le schéma électrique (`web/js/schema.js`) est le même code sur Mac (copié par `build-app.sh`, chargé dans `SchemaWindow`).

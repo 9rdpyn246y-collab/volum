@@ -2,7 +2,7 @@
 // Toutes les mesures sont en centimètres. x vers la droite, y vers le bas.
 
 export const uid = () =>
-  (crypto.randomUUID ? crypto.randomUUID() : 'id-' + Math.random().toString(36).slice(2) + Date.now().toString(36)).toUpperCase();
+  (globalThis.crypto?.randomUUID ? crypto.randomUUID() : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = Math.random() * 16 | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16); })).toUpperCase();
 
 // ---- petits calculs de points ----
 export const P = (x, y) => ({ x, y });
@@ -69,7 +69,8 @@ export function normalizePlan(p) {
     wallColor: p.wallColor || 'blanc',
     photos: p.photos || [],
     rooms: (p.rooms || []).filter((t) => t && t.pos && t.usage).map((t) => ({ pos: P(+t.pos.x, +t.pos.y), usage: t.usage })),
-    circuits: (p.circuits || []).filter((c) => c && c.id).map((c) => ({ id: c.id, name: c.name || 'Circuit', kind: c.kind || 'prises', amps: +c.amps || 16, color: c.color || '#E0A100' })),
+    circuits: (p.circuits || []).filter((c) => c && c.id).map((c) => ({ id: c.id, name: c.name || 'Circuit', kind: c.kind || 'prises', amps: +c.amps || 16, color: c.color || '#E0A100', ...(c.rcd ? { rcd: c.rcd } : {}), ...(+c.section ? { section: +c.section } : {}), ...(Array.isArray(c.extras) && c.extras.length ? { extras: c.extras.filter((e) => e && e.id && e.symbol).map((e) => ({ id: e.id, symbol: e.symbol, ...(e.label ? { label: String(e.label) } : {}), ...(+e.count > 1 ? { count: Math.round(+e.count) } : {}) })) } : {}) })),
+    ...(p.panel && typeof p.panel === 'object' ? { panel: { ...p.panel, rcds: (p.panel.rcds || []).filter((r) => r && r.id).map((r) => ({ id: r.id, name: r.name || 'ID', amps: +r.amps || 40, type: r.type || 'AC', sens: +r.sens || 30 })) } } : {}),
     ...(p.level != null ? { level: +p.level } : {}), ...(p.roof ? { roof: p.roof } : {}), ...(p.roofPitch ? { roofPitch: +p.roofPitch } : {}), ...(p.slab != null ? { slab: +p.slab } : {}), ...(p.terrain?.parcel?.length ? { terrain: p.terrain } : {}),
     ...(p.versionName ? { versionName: p.versionName } : {}),
     ...(Array.isArray(p.guides) && p.guides.length ? { guides: p.guides.filter((q) => Array.isArray(q) && q.length === 4).map((q) => q.map(Number)) } : {}),

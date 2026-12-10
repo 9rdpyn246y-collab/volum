@@ -5,6 +5,7 @@ import { renderPrint, PAL } from './plan.js';
 import { findRooms, centroid } from './model.js';
 import { USAGES, usageOf, isSpot } from './norms.js';
 import * as Elec from './electric.js';
+import * as Sym from './symbols.js';
 import { levelName } from './building.js';
 
 export const SCALES = [0, 20, 50, 100, 200];
@@ -134,6 +135,17 @@ export async function makeDossier(opts) {
     else if (kind === 'switch') { doc.circle(cx, cy, 3, 'F'); line(cx, cy, cx + 6, cy - 6, 1, PAL.electric); }
     else if (kind === 'lamp') { doc.circle(cx, cy, 6, 'S'); line(cx - 4, cy - 4, cx + 4, cy + 4, 1, PAL.electric); line(cx - 4, cy + 4, cx + 4, cy - 4, 1, PAL.electric); }
     else if (kind === 'spot') { doc.circle(cx, cy, 4.5, 'S'); doc.circle(cx, cy, 1.5, 'F'); }
+    else if (Sym.symbol(kind)) {   // symbole normalisé (v1.30)
+      const k = 0.62, X = (x) => cx + x * k, Y = (y) => cy + y * k;
+      for (const o of Sym.symbol(kind).ops) {
+        if (o[0] === 'l') line(X(o[1]), Y(o[2]), X(o[3]), Y(o[4]), 0.9, PAL.electric);
+        else if (o[0] === 'c') doc.circle(X(o[1]), Y(o[2]), o[3] * k, 'S');
+        else if (o[0] === 'C') doc.circle(X(o[1]), Y(o[2]), o[3] * k, 'F');
+        else if (o[0] === 'r') doc.rect(X(o[1]), Y(o[2]), o[3] * k, o[4] * k, 'S');
+        else if (o[0] === 'a') poly(arc(X(o[1]), Y(o[2]), o[3] * k, o[4] * Math.PI / 180, o[5] * Math.PI / 180), 'S');
+        else if (o[0] === 't') { doc.setFontSize(Math.max(o[3] * k, 3)); doc.setTextColor(...E); doc.text(String(o[4]), X(o[1]), Y(o[2]), { align: 'center', baseline: 'middle' }); }
+      }
+    }
   }
 
   function legend() {
@@ -141,9 +153,11 @@ export async function makeDossier(opts) {
     const count = (k, spot) => items.filter((i) => i.kind === k && (spot == null || isSpot(i) === spot)).length;
     const rows = [
       ['door', 'Porte', "Bloc-porte, sens d'ouverture", count('door')], ['window', 'Fenêtre', 'Menuiserie dans le mur', count('window')],
-      ['outlet', 'Prise de courant', 'Prise 2P+T 16 A', count('outlet')], ['switch', 'Interrupteur', "Commande d'éclairage", count('lightSwitch')],
-      ['lamp', 'Point lumineux', 'Plafonnier / applique', count('lamp', false)], ['spot', 'Spot encastré', 'Spot LED au plafond', count('lamp', true)],
     ];
+    // symboles électriques normalisés (NF EN 60617) réellement posés
+    const used = new Map();
+    for (const i of items) { const s = Sym.symbolOf(i); if (s) used.set(s.id, (used.get(s.id) || 0) + 1); }
+    for (const s of Sym.SYMBOLS) if (used.has(s.id)) rows.push([s.id, s.name, s.group + (s.amps ? ` · ${s.amps} A` : ''), used.get(s.id)]);
     const x0 = area.x + 6, cx = [x0, x0 + 40, x0 + 150, x0 + 300], tw = 340;
     let y = area.y + 8;
     text('Légende des symboles', x0, y, 13, 'bold', PAL.ink); y += 24;
@@ -166,7 +180,7 @@ export async function makeDossier(opts) {
     for (const [p, c] of circuits) {
       if (ry > area.y + area.h - 120) break;
       fillRect(ccx[0] + 6, ry + 4, 10, 10, c.color || PAL.electric);
-      const n = Elec.pointsOf(c, p).length, lim = Elec.maxPoints(c);
+      const n = Elec.countOf(c, p), lim = Elec.maxPoints(c);
       text(c.name, ccx[1] + 4, ry + 5, 8, 'bold', PAL.text, 124); text(Elec.kindLabel(c.kind), ccx[2] + 4, ry + 5, 8, 'normal', PAL.text, 72);
       text(c.amps + ' A', ccx[3] + 4, ry + 5, 8); text(`${n} / ${lim}`, ccx[4] + 4, ry + 5, 8, n > lim ? 'bold' : 'normal', n > lim ? '#D93025' : PAL.text);
       text(p.name, ccx[5] + 4, ry + 5, 8, 'normal', PAL.text, Math.max(cw - (ccx[5] - rx) - 8, 20));

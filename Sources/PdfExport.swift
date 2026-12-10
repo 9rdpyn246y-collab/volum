@@ -449,7 +449,7 @@ final class DossierPage: NSView {
         y += 24
         let items = plans.flatMap(\.items)
         let count = { (k: ItemKind, spot: Bool?) in items.filter { $0.kind == k && (spot == nil || $0.isSpot == spot!) }.count }
-        let rows: [(String, String, Int, (CGPoint) -> Void)] = [
+        var rows: [(String, String, Int, (CGPoint) -> Void)] = [
             ("Porte", "Bloc-porte, sens d'ouverture", count(.door, nil), { c in
                 let p = NSBezierPath(); p.move(to: CGPoint(x: c.x - 6, y: c.y + 5)); p.line(to: CGPoint(x: c.x - 6, y: c.y - 6))
                 p.appendArc(withCenter: CGPoint(x: c.x - 6, y: c.y + 5), radius: 11, startAngle: 270, endAngle: 0)
@@ -457,20 +457,14 @@ final class DossierPage: NSView {
             ("Fenêtre", "Menuiserie dans le mur", count(.window, nil), { c in
                 Palette.ink.setStroke()
                 for dy in [-2.0, 2.0] { let p = NSBezierPath(); p.move(to: CGPoint(x: c.x - 8, y: c.y + dy)); p.line(to: CGPoint(x: c.x + 8, y: c.y + dy)); p.lineWidth = 0.8; p.stroke() } }),
-            ("Prise de courant", "Prise 2P+T 16 A", count(.outlet, nil), { c in
-                let p = NSBezierPath(); p.appendArc(withCenter: c, radius: 5, startAngle: 180, endAngle: 0); p.close(); Palette.electric.setFill(); p.fill() }),
-            ("Interrupteur", "Commande d'éclairage", count(.lightSwitch, nil), { c in
-                Palette.electric.setFill(); NSBezierPath(ovalIn: CGRect(x: c.x - 3, y: c.y - 3, width: 6, height: 6)).fill()
-                let p = NSBezierPath(); p.move(to: c); p.line(to: CGPoint(x: c.x + 6, y: c.y - 6)); Palette.electric.setStroke(); p.stroke() }),
-            ("Point lumineux", "Plafonnier / applique", count(.lamp, false), { c in
-                let r = NSRect(x: c.x - 6, y: c.y - 6, width: 12, height: 12)
-                Palette.electric.setStroke(); let p = NSBezierPath(ovalIn: r); p.lineWidth = 1.2; p.stroke()
-                let xp = NSBezierPath(); xp.move(to: CGPoint(x: r.minX + 2, y: r.minY + 2)); xp.line(to: CGPoint(x: r.maxX - 2, y: r.maxY - 2))
-                xp.move(to: CGPoint(x: r.minX + 2, y: r.maxY - 2)); xp.line(to: CGPoint(x: r.maxX - 2, y: r.minY + 2)); xp.stroke() }),
-            ("Spot encastré", "Spot LED au plafond", count(.lamp, true), { c in
-                Palette.electric.setStroke(); let p = NSBezierPath(ovalIn: NSRect(x: c.x - 4.5, y: c.y - 4.5, width: 9, height: 9)); p.lineWidth = 1.2; p.stroke()
-                Palette.electric.setFill(); NSBezierPath(ovalIn: NSRect(x: c.x - 1.5, y: c.y - 1.5, width: 3, height: 3)).fill() }),
         ]
+        // symboles électriques normalisés (NF EN 60617) réellement posés (v1.30)
+        var used: [String: Int] = [:]
+        for i in items { if let sy = ElecSymbols.of(i) { used[sy.id, default: 0] += 1 } }
+        for sy in ElecSymbols.all { if let n = used[sy.id] {
+            rows.append((sy.name, sy.group + (sy.amps > 0 ? " · \(sy.amps) A" : ""), n, { c in
+                ElecSymbols.draw(sy.ops, at: c, scale: 0.62, rotation: 0, color: Palette.electric, width: 0.9) }))
+        } }
         // tableau : symbole | désignation | description | quantité
         let x0 = a.minX + 6, colX: [CGFloat] = [x0, x0 + 40, x0 + 150, x0 + 300], tableW: CGFloat = 340
         func header(_ titles: [String], _ xs: [CGFloat], _ w: CGFloat) {
@@ -508,7 +502,7 @@ final class DossierPage: NSView {
             text(c.name, CGPoint(x: cx[1] + 4, y: ry + 4), size: 8, weight: .medium, maxWidth: 124)
             text(Electric.kindLabel(c.kind), CGPoint(x: cx[2] + 4, y: ry + 4), size: 8, maxWidth: 72)
             text("\(c.amps) A", CGPoint(x: cx[3] + 4, y: ry + 4), size: 8)
-            let n = Electric.points(of: c, in: p).count, lim = Electric.maxPoints(c)
+            let n = Electric.count(of: c, in: p), lim = Electric.maxPoints(c)
             text("\(n) / \(lim)", CGPoint(x: cx[4] + 4, y: ry + 4), size: 8, weight: n > lim ? .bold : .regular, color: n > lim ? .systemRed : Palette.text)
             text(p.name, CGPoint(x: cx[5] + 4, y: ry + 4), size: 8, maxWidth: max(cw - (cx[5] - rx) - 8, 20))
             ry += 18
