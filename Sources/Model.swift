@@ -160,9 +160,11 @@ struct Circuit: Codable, Equatable {
     var rcd: String?
     var section: Double?
     var extras: [CircuitExtra]?
+    /// La pièce du circuit : un folio par pièce dans le schéma électrique (v1.31).
+    var folio: String?
 }
 extension Circuit {
-    enum CodingKeys: String, CodingKey { case id, name, kind, amps, color, rcd, section, extras }
+    enum CodingKeys: String, CodingKey { case id, name, kind, amps, color, rcd, section, extras, folio }
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
@@ -173,6 +175,7 @@ extension Circuit {
         rcd = try? c.decodeIfPresent(String.self, forKey: .rcd)
         section = try? c.decodeIfPresent(Double.self, forKey: .section)
         extras = try? c.decodeIfPresent([CircuitExtra].self, forKey: .extras)
+        folio = try? c.decodeIfPresent(String.self, forKey: .folio)
     }
 }
 /// Un point ajouté dans le schéma électrique (prise, lampe, appareil), × count.
@@ -181,6 +184,8 @@ struct CircuitExtra: Codable, Equatable {
     var symbol: String
     var label: String?
     var count: Int?
+    /// Pour une commande ajoutée dans le schéma : les lampes qu'elle allume (ids).
+    var controls: [String]?
 }
 /// Le tableau électrique et son arrivée (v1.30). Les valeurs absentes prennent celles d'une maison courante (voir schema.js).
 struct ElecPanel: Codable, Equatable {
@@ -194,6 +199,8 @@ struct ElecPanel: Codable, Equatable {
     var earthCable: String?
     var earthOhm: Double?
     var rcds: [RCD]?
+    /// "auto" (à la suite, un seul folio si tout tient) ou "piece" (un folio par pièce).
+    var folios: String?
     struct RCD: Codable, Equatable {
         var id: String
         var name: String?

@@ -263,6 +263,7 @@ function updateHint(typed) {
   const el = $('#hint');
   let txt = HINTS[editor.tool];
   if (editor.tool === 'furniture' && editor.placing) txt = `Clique sur le plan pour poser : <b>${editor.placing.name}</b>. Échap pour annuler.`;
+  if (editor.linking) txt = 'Clique sur les lampes que cet interrupteur allume (re-clique pour enlever). <b>Échap</b> ou clic ailleurs pour finir.';
   if (editor.placingSymbol && editor.placingSymbol.kind === editor.tool) txt = `${editor.tool === 'lamp' ? 'Clique sur le plan' : 'Clique sur un mur'} pour poser : <b>${editor.placingSymbol.name}</b>. Échap pour arrêter.`;
   if (editor.tool === 'wall' && typed) txt = `${Pre.entryLabel(typed).replace('↵', '')} — <b>Entrée</b> pour valider`;
   el.innerHTML = txt || '';
@@ -702,6 +703,8 @@ function renderInspector() {
       })));
       if (i.kind === 'lightSwitch') {
         const lamps = plan.items.filter((x) => x.kind === 'lamp');
+        if (lamps.length) el.append(h('button', { class: 'btn' + (editor.linking === i.id ? ' primary' : ''), style: 'margin:4px 0', onclick: () => { editor.setLinking(editor.linking === i.id ? null : i.id); updateHint(); } },
+          editor.linking === i.id ? 'Terminer' : 'Relier à des lampes sur le plan…'));
         if (!lamps.length) el.append(h('p', { class: 'muted small' }, 'Pose une lampe ou un spot : tu pourras dire ici quelles lampes cet interrupteur allume.'));
         else {
           el.append(h('p', { class: 'small', style: 'margin:6px 0 2px' }, 'Allume :'));
@@ -1560,6 +1563,7 @@ async function start() {
   VERSION = (await fetchVersion()) || VERSION;
   buildTools();
   plan2d = new PlanCanvas($('#plan'), { onLength: (typed) => updateHint(typed) });
+  window.__volumPlan2d = plan2d;   // pour les tests automatiques
 
   editor.on((what) => {
     if (what === 'open') {

@@ -483,6 +483,15 @@ final class Inspector: NSView {
                 }))
                 if it.kind == .lightSwitch {
                     let lamps = plan.items.filter { $0.kind == .lamp }
+                    if !lamps.isEmpty {
+                        let linking = editor.linking == id
+                        stack.addArrangedSubview(ActionButton(linking ? "Terminer" : "Relier à des lampes sur le plan…", symbol: "link") { [weak self] in
+                            guard let self = self else { return }
+                            self.editor.linking = linking ? nil : id
+                            self.reload()
+                        })
+                        if linking { stack.addArrangedSubview(note("Clique sur le plan les lampes que cet interrupteur allume (re-clique pour enlever). Échap pour finir.")) }
+                    }
                     if lamps.isEmpty {
                         stack.addArrangedSubview(note("Pose une lampe ou un spot : tu pourras dire ici quelles lampes cet interrupteur allume."))
                     } else {

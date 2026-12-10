@@ -213,6 +213,15 @@ export class PlanCanvas {
     if (e.button === 1 || e.button === 2 || this.spaceDown) { this.drag = { type: 'pan', v, off: { ...this.off } }; return; }
     const tool = editor.tool;
 
+    // relier un interrupteur à des lampes (v1.31) : chaque clic sur une lampe l'ajoute ou l'enlève
+    if (editor.linking) {
+      const s = plan.items.find((x) => x.id === editor.linking), it = this.hitItem(p);
+      if (s && it?.kind === 'lamp') {
+        editor.change(() => { const c = new Set(s.controls || []); if (c.has(it.id)) c.delete(it.id); else c.add(it.id); s.controls = [...c]; if (!s.circuit && it.circuit) s.circuit = it.circuit; });
+      } else if (!it || it.id !== s?.id) editor.setLinking(null);
+      this.draw(); return;
+    }
+
     if (tool === 'select') {
       const sel = editor.sel;
       // bout du mur sélectionné (ou de n'importe quel mur)
@@ -560,6 +569,27 @@ export class PlanCanvas {
     }
     g.restore();
   }
+  /** Les lampes qu'allume un interrupteur : traits en pointillés (et, en mode « relier », les lampes à cliquer). */
+  drawLinks(plan, s) {
+    if (!s) return;
+    const g = this.g, a = this.toView(itemPoint(s, plan));
+    g.save();
+    for (const l of plan.items.filter((i) => i.kind === 'lamp')) {
+      const on = (s.controls || []).includes(l.id), b = this.toView(itemPoint(l, plan));
+      if (on) {
+        const m = { x: (a.x + b.x) / 2 - (b.y - a.y) * 0.15, y: (a.y + b.y) / 2 + (b.x - a.x) * 0.15 };
+        g.beginPath(); g.moveTo(a.x, a.y); g.quadraticCurveTo(m.x, m.y, b.x, b.y);
+        g.setLineDash([5, 3]); g.lineWidth = 1.8; g.strokeStyle = PAL.accent; g.stroke();
+      }
+      if (editor.linking) { g.setLineDash(on ? [] : [3, 3]); g.beginPath(); g.arc(b.x, b.y, 13, 0, Math.PI * 2); g.lineWidth = 2; g.strokeStyle = on ? PAL.accent : PAL.dim; g.stroke(); }
+    }
+    if (editor.linking && this.hover) {
+      const h = this.toView(this.hover); g.setLineDash([2, 4]); g.lineWidth = 1.2; g.strokeStyle = PAL.accent;
+      g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(h.x, h.y); g.stroke();
+    }
+    g.restore();
+  }
+
   drawElectric(plan) {
     const g = this.g, circuits = plan.circuits || [];
     const col = (id) => circuits.find((c) => c.id === id)?.color || PAL.dim;
@@ -690,6 +720,7 @@ export class PlanCanvas {
     if (editor.project) { const lb = Bld.below(plan, editor.project); if (lb) this.drawLevelBelow(lb); }
     this.drawRoof(plan);
     if (editor.showElectric) this.drawElectric(plan);
+    else { const s = editor.selected?.(); if (s?.kind === 'lightSwitch' || editor.linking) this.drawLinks(plan, plan.items.find((x) => x.id === (editor.linking || s.id))); }
     if (this.highlight?.size) this.drawHighlights(plan);
     if (this.measure && editor.tool === 'measure') this.drawMeasure();
     if (ghost) {

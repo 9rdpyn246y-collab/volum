@@ -384,6 +384,11 @@ final class PlanCanvas: NSView {
         }
         if pr == nil { drawRoof(plan) }
         if pr.map({ $0.electric }) ?? showElectric { drawElectric(plan) }
+        else if pr == nil {
+            var sid: UUID? = editor.linking
+            if sid == nil, case .item(let id)? = editor.selection { sid = id }
+            if let sid = sid, let s = plan.items.first(where: { $0.id == sid }), s.kind == .lightSwitch { drawLinks(plan, s) }
+        }
         if pr != nil { drawScaleBar(); return }
         if showNorms { drawNormMarks(plan) }
 
@@ -1056,6 +1061,31 @@ final class PlanCanvas: NSView {
 
     /// Plan électrique : chaque élément entouré de la couleur de son circuit, les interrupteurs reliés
     /// à leurs lampes (pointillés), et la légende des circuits en haut à gauche.
+    /// Les lampes qu'allume un interrupteur (et, en mode « relier », les lampes à cliquer).
+    private func drawLinks(_ plan: Plan, _ s: Item) {
+        let a = toView(Norms.point(of: s, in: plan))
+        for l in plan.items where l.kind == .lamp {
+            let on = (s.controls ?? []).contains(l.id)
+            let b = toView(Norms.point(of: l, in: plan))
+            if on {
+                let mid = CGPoint(x: (a.x + b.x) / 2 - (b.y - a.y) * 0.15, y: (a.y + b.y) / 2 + (b.x - a.x) * 0.15)
+                let p = NSBezierPath(); p.move(to: a); p.curve(to: b, controlPoint1: mid, controlPoint2: mid)
+                Palette.accent.setStroke(); p.lineWidth = 1.8; p.setLineDash([5, 3], count: 2, phase: 0); p.stroke()
+            }
+            if editor.linking != nil {
+                let r: CGFloat = 13
+                let ring = NSBezierPath(ovalIn: CGRect(x: b.x - r, y: b.y - r, width: 2 * r, height: 2 * r))
+                ring.lineWidth = 2
+                if !on { ring.setLineDash([3, 3], count: 2, phase: 0) }
+                (on ? Palette.accent : Palette.dim).setStroke(); ring.stroke()
+            }
+        }
+        if editor.linking != nil, let h = hover {
+            let p = NSBezierPath(); p.move(to: a); p.line(to: toView(h))
+            Palette.accent.setStroke(); p.lineWidth = 1.2; p.setLineDash([2, 4], count: 2, phase: 0); p.stroke()
+        }
+    }
+
     private func drawElectric(_ plan: Plan) {
         func col(_ id: UUID?) -> NSColor {
             guard let c = plan.circuits.first(where: { $0.id == id }), let n = Materials.hex(c.color) else { return Palette.dim }
@@ -1167,7 +1197,7 @@ final class PlanCanvas: NSView {
         hover = toPlan(mv)
         let tip = normMarks.first { $0.0.insetBy(dx: -3, dy: -3).contains(mv) }?.1
         if toolTip != tip { toolTip = tip }
-        if [Tool.wall, .room, .arc, .guide, .measure].contains(editor.tool) { needsDisplay = true }
+        if [Tool.wall, .room, .arc, .guide, .measure].contains(editor.tool) || editor.linking != nil { needsDisplay = true }
     }
     override func mouseExited(with event: NSEvent) { hover = nil; needsDisplay = true }
 
@@ -1181,6 +1211,22 @@ final class PlanCanvas: NSView {
         // double-clic sur un mur : on y ajoute un coin
         if event.clickCount == 2, editor.tool == .select, let w = hitWall(p, plan: plan) {
             addCorner(on: w, at: p); return
+        }
+
+        // relier un interrupteur à des lampes (v1.31)
+        if let sid = editor.linking {
+            let it = hitItem(p, plan: plan)
+            if let it = it, it.kind == .lamp {
+                editor.edit { pl in
+                    guard let k = pl.items.firstIndex(where: { $0.id == sid }) else { return }
+                    var c = pl.items[k].controls ?? []
+                    if let j = c.firstIndex(of: it.id) { c.remove(at: j) } else { c.append(it.id) }
+                    pl.items[k].controls = c
+                    if pl.items[k].circuit == nil { pl.items[k].circuit = it.circuit }
+                }
+            } else if it?.id != sid { editor.linking = nil }
+            needsDisplay = true
+            return
         }
 
         switch editor.tool {
@@ -1405,7 +1451,8 @@ final class PlanCanvas: NSView {
         case 51, 117:  // Effacer / Suppr
             if drawing && !typed.isEmpty { typed.removeLast() } else { editor.deleteSelection() }
         case 53:  // Échap
-            if guideA != nil || !arcPts.isEmpty { guideA = nil; arcPts = [] }
+            if editor.linking != nil { editor.linking = nil }
+            else if guideA != nil || !arcPts.isEmpty { guideA = nil; arcPts = [] }
             else if measure != nil { measure = nil }
             else if !penPoints.isEmpty { endPen() }
             else if !roomPoints.isEmpty { roomPoints = []; typed = "" }

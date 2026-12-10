@@ -2,7 +2,7 @@
 // circuits du tableau, et quel interrupteur commande quelles lampes.
 // NF C 15-100 : éclairage 10 A → 8 points au plus ; prises 16 A → 8, 20 A → 12 ; spécialisé → 1 appareil.
 import { uid, findRooms, wallPoint, wallNormal, add, mul, dist } from './model.js';
-import { pointIn, itemPoint } from './norms.js';
+import { pointIn, itemPoint, usageOf, USAGES } from './norms.js';
 import { symbolOf } from './symbols.js';
 import { ensurePanel } from './schema.js';
 
@@ -67,6 +67,15 @@ export function propose(p) {
     }
     s.controls = mine.map((l) => l.id);
     if (mine[0]?.circuit) s.circuit = mine[0].circuit;
+  }
+  // folio de chaque circuit (schéma électrique, v1.31) : la pièce où il a le plus de points
+  const names = rooms.map((r) => USAGES[usageOf(r, p, rooms.length).u]?.short || 'Pièce');
+  const seen = {}; const roomName = names.map((n) => { seen[n] = (seen[n] || 0) + 1; return n; }).map((n, k) => (names.filter((x) => x === n).length > 1 ? `${n} ${names.slice(0, k + 1).filter((x) => x === n).length}` : n));
+  for (const c of p.circuits) {
+    const votes = {};
+    for (const i of p.items) if (i.circuit === c.id) { const k = roomIndex(itemPoint(i, p), rooms); if (k >= 0) votes[k] = (votes[k] || 0) + 1; }
+    const best = Object.entries(votes).sort((a, b) => b[1] - a[1])[0];
+    if (best) c.folio = roomName[+best[0]]; else if (!c.folio) delete c.folio;
   }
   for (const c of p.circuits) delete c.rcd;
   ensurePanel(p);

@@ -1572,8 +1572,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                             let n = Editor.shared.plan?.circuits.count ?? 0, rcds = Editor.shared.plan?.panel?.rcds?.count ?? 0
                             guard n == before + 1, rcds >= 2 else { print("SMOKE ÉCHEC schéma : modification (\(n) circuits, \(rcds) différentiels)"); exit(42) }
                             print("SMOKE schéma électrique : \(pages) page(s), \(n) circuits, \(rcds) différentiels, \(ElecSymbols.all.count) symboles")
-                            sw.window.orderOut(nil)
-                            AppDelegate.smokeHold = false
+                            // v1.31 : interrupteur → lampes sur le plan, folios par pièce
+                            if let s = Editor.shared.plan?.items.first(where: { $0.kind == .lightSwitch }) {
+                                Editor.shared.linking = s.id; self.main.inspector.reload(); self.main.canvas.display()
+                                Editor.shared.linking = nil
+                            }
+                            let f = Editor.shared.plan?.circuits.first(where: { $0.folio != nil })?.folio ?? "aucune pièce fermée"
+                            sw.evaluate("(() => { const p = JSON.parse(JSON.stringify(plan)); p.panel.folios = 'piece'; return schemaPages(p, {}).length + '/' + lampsOf(p).length; })()") { r in
+                                print("SMOKE schéma folios : \(f) · pages par pièce / lampes = \((r as? String) ?? "?")")
+                                guard (r as? String)?.isEmpty == false else { print("SMOKE ÉCHEC schéma : folios"); exit(42) }
+                                sw.window.orderOut(nil)
+                                AppDelegate.smokeHold = false
+                            }
                         }
                     }
                 }

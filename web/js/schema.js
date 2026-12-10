@@ -37,6 +37,7 @@ export function panelOf(plan) {
     earthCable: p.earthCable ?? 'Conducteur de terre 16 mm² Cu',
     earthOhm: p.earthOhm ?? 100,
     rcds: Array.isArray(p.rcds) ? p.rcds : [],
+    folios: p.folios === 'piece' ? 'piece' : 'auto',
   };
 }
 
@@ -44,9 +45,16 @@ export function panelOf(plan) {
 export function pointsOf(plan, c) {
   const items = (plan.items || []).filter((i) => i.circuit === c.id && (i.kind === 'outlet' || i.kind === 'lamp' || i.kind === 'lightSwitch'));
   const rank = (i) => (i.kind === 'lightSwitch' ? 0 : 1);
-  const pts = items.sort((a, b) => rank(a) - rank(b)).map((i) => ({ ref: 'item', id: i.id, sym: symbolOf(i), label: i.label || '' }));
-  for (const e of c.extras || []) pts.push({ ref: 'extra', id: e.id, sym: symbol(e.symbol) || symbol('prise'), label: e.label || '', count: e.count || 1 });
+  const pts = items.sort((a, b) => rank(a) - rank(b)).map((i) => ({ ref: 'item', id: i.id, sym: symbolOf(i), label: i.label || '', controls: i.controls || [] }));
+  for (const e of c.extras || []) pts.push({ ref: 'extra', id: e.id, sym: symbol(e.symbol) || symbol('prise'), label: e.label || '', count: e.count || 1, controls: e.controls || [] });
   return pts;
+}
+/** Toutes les lampes du schéma (posées sur le plan ou ajoutées), numérotées L1, L2… dans l'ordre des circuits. */
+export function lampsOf(plan) {
+  const out = [], seen = new Set();
+  for (const c of plan.circuits || []) for (const p of pointsOf(plan, c)) if (p.sym?.kind === 'lamp' && !seen.has(p.id)) { seen.add(p.id); out.push({ ...p, circuit: c }); }
+  for (const i of plan.items || []) if (i.kind === 'lamp' && !seen.has(i.id)) { seen.add(i.id); out.push({ ref: 'item', id: i.id, sym: symbolOf(i), label: i.label || '', circuit: null }); }
+  return out.map((l, k) => ({ ...l, tag: 'L' + (k + 1) }));
 }
 const needsTypeA = (plan, c) => pointsOf(plan, c).some((p) => p.sym?.typeA);
 const countPoints = (plan, c) => pointsOf(plan, c).filter((p) => p.sym?.kind !== 'lightSwitch').reduce((n, p) => n + (p.count || 1), 0);
@@ -127,26 +135,41 @@ function cartouche(info, page, pages, plan) {
   s += text(x0 + 6, y + 44, 'Dessiné par', { size: 7.5, anchor: 'start', weight: 700 }) + text(x0 + 70, y + 44, info.auteur || '', { size: 8, anchor: 'start' });
   s += text(x0 + 6, y + 60, 'Norme', { size: 7.5, anchor: 'start', weight: 700 }) + text(x0 + 70, y + 60, 'NF C 15-100 · symboles NF EN 60617', { size: 8, anchor: 'start' });
   s += text(x0 + 390, y + 24, info.titre || 'Projet', { size: 13, weight: 700 }) + text(x0 + 390, y + 42, plan.name || '', { size: 9 }) + text(x0 + 390, y + 56, info.client ? 'Client : ' + info.client : '', { size: 8 });
-  s += text(x0 + 640, y + 26, 'SCHÉMA UNIFILAIRE', { size: 12, weight: 700 }) + text(x0 + 640, y + 44, 'Installation électrique', { size: 9 }) + text(x0 + 640, y + 57, info.adresse || '', { size: 7.5 });
+  s += text(x0 + 640, y + 26, 'SCHÉMA UNIFILAIRE', { size: 12, weight: 700 }) + text(x0 + 640, y + 44, info.folio ? 'Folio : ' + info.folio : 'Installation électrique', { size: 9 }) + text(x0 + 640, y + 57, info.adresse || '', { size: 7.5 });
   s += text(x0 + 860, y + 30, 'Volum', { size: 16, weight: 800, color: '#3B82F5' }) + text(x0 + 860, y + 48, 'plans et 3D', { size: 8, color: '#7A828F' });
   s += text(x0 + 960 + (w - 960) / 2, y + 18, 'Page', { size: 8, weight: 700 }) + text(x0 + 960 + (w - 960) / 2, y + 44, `${page} / ${pages}`, { size: 18, weight: 700 });
   return s;
 }
 
 /** Répartit les différentiels sur des pages (A3) : rend [[rcd, circuits]…] par page. */
+/** Les pièces (folios) des circuits, dans l'ordre : le nom écrit sur chaque circuit, « Autres » sinon. */
+export const folioOf = (c) => (c.folio || '').trim() || 'Autres';
+export function foliosOf(plan) { return [...new Set((plan.circuits || []).map(folioOf))]; }
+
+/**
+ * Répartit les différentiels sur des folios (pages A3) : rend des pages [[rcd, circuits]…] (page.folio = nom de la pièce).
+ * Mode « auto » : tout à la suite, un seul folio si tout tient. Mode « piece » : un folio (ou plus) par pièce,
+ * chaque folio redonne le différentiel de ses circuits.
+ */
 function paginate(plan, pn) {
-  const groups = pn.rcds.map((r) => [r, (plan.circuits || []).filter((c) => c.rcd === r.id)]);
-  const loose = (plan.circuits || []).filter((c) => !pn.rcds.some((r) => r.id === c.rcd));
-  if (loose.length) groups.push([null, loose]);
-  const pages = [[]]; let used = 0;
+  const all = plan.circuits || [];
+  const lots = pn.folios === 'piece' ? foliosOf(plan).map((f) => [f, all.filter((c) => folioOf(c) === f)]) : [['', all]];
+  const pages = []; let used = 0;
   const first = 230, avail = W - M - 30;
-  for (const g of groups) {
-    const need = Math.max(g[1].length, 1) * STEP + 26;
-    const start = pages.length === 1 ? first : 90;
-    if (used && start + used + need > avail) { pages.push([]); used = 0; }
-    pages[pages.length - 1].push(g); used += need;
+  for (const [folio, circuits] of lots) {
+    const groups = pn.rcds.map((r) => [r, circuits.filter((c) => c.rcd === r.id)]).filter((g) => g[1].length || !folio);
+    const loose = circuits.filter((c) => !pn.rcds.some((r) => r.id === c.rcd));
+    if (loose.length) groups.push([null, loose]);
+    const open = () => { const p = []; p.folio = folio; pages.push(p); used = 0; };
+    open();
+    for (const g of groups) {
+      const need = Math.max(g[1].length, 1) * STEP + 26;
+      const start = pages.length === 1 ? first : 90;
+      if (used && start + used + need > avail) open();
+      pages[pages.length - 1].push(g); used += need;
+    }
   }
-  return pages;
+  return pages.length ? pages : [Object.assign([], { folio: '' })];
 }
 
 /** Le schéma : une liste de pages SVG (chaînes). sel = sélection courante (pour l'éditeur). */
@@ -177,9 +200,11 @@ export function schemaPages(plan, info = {}, sel = '') {
       x = 230;
       s += line(ax, BUS, x, BUS, 2.4);
     } else {
-      s += text(40, BUS - 8, `Suite de la page ${pi}`, { size: 8, anchor: 'start', color: '#7A828F' });
+      if (!groups.folio || pages[pi - 1]?.folio === groups.folio) s += text(40, BUS - 8, `Suite de la page ${pi}`, { size: 8, anchor: 'start', color: '#7A828F' });
+      else s += text(40, BUS - 8, `Alimentation : tableau, page 1`, { size: 8, anchor: 'start', color: '#7A828F' });
       x = 90; s += line(40, BUS, x, BUS, 2.4);
     }
+    if (groups.folio) s += text(W - M - 14, 40, 'Folio : ' + groups.folio, { size: 15, anchor: 'end', weight: 700 });
     for (const [r, cs] of groups) {
       const n = Math.max(cs.length, 1), gx = x + 10, gw = n * STEP;
       const rx = gx + gw / 2 - STEP / 2 + (n === 1 ? 0 : STEP / 2) - (n === 1 ? 0 : STEP / 2);
@@ -205,14 +230,16 @@ export function schemaPages(plan, info = {}, sel = '') {
         s += text(cx - 5, PT0 - 22, cableName(c), { size: 7.5, anchor: 'start', rot: -90 });
         s += text(cx + 11, PT0 - 22, cut(c.name, 24), { size: 9, anchor: 'start', rot: -90, weight: 700 });
         // les points du circuit, de haut en bas (resserrés s'il y en a beaucoup)
-        const pts = pointsOf(plan, c), room = BOTTOM - PT0 + 12;
+        const pts = pointsOf(plan, c), room = BOTTOM - PT0 + 12, tags = new Map(lampsOf(plan).map((l) => [l.id, l.tag]));
         const row = Math.max(22, Math.min(ROW, room / Math.max(pts.length, 1))), kk = Math.min(1, row / 32), rows = Math.floor(room / row);
         const shown = pts.length > rows ? pts.slice(0, rows - 1) : pts;
         shown.forEach((p, j) => {
           const py = PT0 + j * row, psel = 'pt:' + c.id + ':' + p.id, hh = 12 * kk;
           if (j) s += line(cx, py - row + hh, cx, py - hh);
           s += svgOps(p.sym?.ops || [], cx, py, kk, 180, '#1F242B', 1.2) + hit(psel, cx - 16, py - row / 2, 32, row, sel === psel);
-          const lab = (p.count > 1 ? `×${p.count} ` : '') + (p.label || '');
+          // repère des lampes (L1…) et, pour une commande, les lampes qu'elle allume (→ L1 L2)
+          const ctl = p.sym?.kind === 'lightSwitch' ? p.controls.map((id) => tags.get(id)).filter(Boolean) : [];
+          const lab = [tags.get(p.id) || '', p.count > 1 ? `×${p.count}` : '', ctl.length ? '→ ' + ctl.join(' ') : '', p.label || ''].filter(Boolean).join(' ');
           if (lab) s += text(cx + 14 * kk + 2, py + 3, cut(lab, 14), { size: 7, anchor: 'start', color: '#333B45' });
         });
         if (pts.length > shown.length) s += text(cx, PT0 + shown.length * row, `+ ${pts.length - shown.length}`, { size: 9, weight: 700 });
@@ -220,7 +247,7 @@ export function schemaPages(plan, info = {}, sel = '') {
       });
       x = gx + gw + 16;
     }
-    s += cartouche({ ...info, date }, pi + 1, pages.length, plan);
+    s += cartouche({ ...info, date, folio: groups.folio }, pi + 1, pages.length, plan);
     out.push(s + '</svg>');
   });
   return out;
@@ -274,6 +301,8 @@ export function mountSchema(el, opts) {
       const amps = sym?.amps || (kind === 'eclairage' ? 10 : kind === 'prises' ? 20 : 20);
       const n = p.circuits.filter((c) => c.kind === kind).length + 1;
       const c = { id: uidS(), name: sym ? sym.name : `${kindName(kind)} ${n}`, kind, amps, color: COLORS.find((x) => !used.has(x)) || COLORS[p.circuits.length % COLORS.length], section: sectionFor(amps), extras: [] };
+      const from = sel.startsWith('circuit:') || sel.startsWith('pt:') ? circuit(sel.split(':')[1]) : null;
+      if (from?.folio) c.folio = from.folio;   // même pièce que le circuit choisi
       if (sym) c.extras.push({ id: uidS(), symbol: sym.id, label: '' });
       p.circuits.push(c);
       ensurePanel(p);
@@ -300,6 +329,12 @@ export function mountSchema(el, opts) {
     return h;
   }
   const opt = (list, v) => list.map(([k, l]) => `<option value="${esc(k)}"${String(k) === String(v) ? ' selected' : ''}>${esc(l)}</option>`).join('');
+  // les lampes qu'allume un interrupteur (un va-et-vient, un double… peut en allumer plusieurs)
+  function ctlBoxes(p) {
+    const lamps = lampsOf(plan);
+    if (!lamps.length) return '<label>Allume</label><div class="muted">Aucune lampe : ajoute un point lumineux ou un spot.</div>';
+    return '<label>Allume</label>' + lamps.map((l) => `<div class="pt"><input type="checkbox" style="width:auto" data-f="pt.ctl" data-lamp="${esc(l.id)}" ${p.controls.includes(l.id) ? 'checked' : ''}><span><b>${l.tag}</b> ${esc(l.sym?.name || 'Lampe')}${l.label ? ' · ' + esc(l.label) : ''}${l.circuit ? ' <span class="muted">(' + esc(l.circuit.name) + ')</span>' : ''}</span></div>`).join('');
+  }
   function side() {
     const pn = panelOf(plan);
     if (sel === 'main') return `<h3>Arrivée et tableau</h3>
@@ -310,6 +345,7 @@ export function mountSchema(el, opts) {
       <label>Disjoncteur de branchement (calibre)</label><select data-f="panel.mainAmps" data-n>${opt([15, 30, 45, 60, 90].map((a) => [a, a + ' A']), pn.mainAmps)}</select>
       <label>Sensibilité</label><select data-f="panel.mainSens" data-n>${opt([[500, '500 mA'], [300, '300 mA']], pn.mainSens)}</select>
       <label><input type="checkbox" data-f="panel.surge" ${pn.surge ? 'checked' : ''} style="width:auto"> Parafoudre</label>
+      <label>Folios</label><select data-f="panel.folios">${opt([['auto', 'À la suite (un seul folio si tout tient)'], ['piece', 'Un folio par pièce']], pn.folios)}</select>
       <div class="muted">Clique sur un différentiel, un circuit ou un symbole du schéma pour le modifier.</div>`;
     if (sel === 'earth') return `<h3>Terre</h3>
       <label>Conducteur de terre</label><input data-f="panel.earthCable" value="${esc(pn.earthCable)}">
@@ -337,6 +373,7 @@ export function mountSchema(el, opts) {
             <label>Symbole</label><select data-f="pt.symbol">${opt(SYMBOLS.filter((s) => p.ref === 'extra' || s.kind === kind).map((s) => [s.id, s.name]), p.sym?.id)}</select>
             <label>Repère (pièce…)</label><input data-f="pt.label" value="${esc(p.label)}">
             ${p.ref === 'extra' ? `<label>Nombre</label><input type="number" min="1" data-f="pt.count" data-n value="${p.count || 1}">` : ''}
+            ${kind === 'lightSwitch' ? ctlBoxes(p) : ''}
             <label>Circuit</label><select data-f="pt.circuit">${opt((plan.circuits || []).map((x) => [x.id, x.name]), c.id)}</select>
             <div class="row"><button class="b d" data-act="del-pt">${p.ref === 'item' ? 'Retirer du circuit' : 'Supprimer'}</button></div><hr style="border:0;border-top:1px solid #E3E6EB;margin:14px 0">`;
         }
@@ -344,6 +381,7 @@ export function mountSchema(el, opts) {
       const rcds = panelOf(plan).rcds;
       h += `<h3>Circuit</h3>
         <label>Nom</label><input data-f="c.name" value="${esc(c.name)}">
+        <label>Pièce (folio)</label><input data-f="c.folio" value="${esc(c.folio || '')}" list="vsch-folios" placeholder="ex. Chambre"><datalist id="vsch-folios">${foliosOf(plan).filter((f) => f !== 'Autres').map((f) => `<option value="${esc(f)}">`).join('')}</datalist>
         <label>Type</label><select data-f="c.kind">${opt(KINDS, c.kind)}</select>
         <label>Disjoncteur</label><select data-f="c.amps" data-n>${opt(AMPS.map((a) => [a, a + ' A']), c.amps)}</select>
         <label>Câble (section en mm²)</label><select data-f="c.section" data-n>${opt(SECTIONS.map((a) => [a, cableName({ section: a })]), c.section || sectionFor(c.amps))}</select>
@@ -388,7 +426,8 @@ export function mountSchema(el, opts) {
       });
     } else if (a === 'del-pt') {
       const [, cid, pid] = sel.split(':');
-      edit((p) => { const c = p.circuits.find((x) => x.id === cid); if (c) c.extras = (c.extras || []).filter((x) => x.id !== pid); const it = (p.items || []).find((i) => i.id === pid); if (it) delete it.circuit; sel = 'circuit:' + cid; });
+      edit((p) => { const c = p.circuits.find((x) => x.id === cid); if (c) c.extras = (c.extras || []).filter((x) => x.id !== pid);
+        if (!(p.items || []).some((i) => i.id === pid)) for (const o of [...(p.items || []), ...(p.circuits || []).flatMap((x) => x.extras || [])]) if (o.controls) o.controls = o.controls.filter((x) => x !== pid); const it = (p.items || []).find((i) => i.id === pid); if (it) delete it.circuit; sel = 'circuit:' + cid; });
     }
   });
   root.addEventListener('change', (e) => {
@@ -401,13 +440,17 @@ export function mountSchema(el, opts) {
       else if (scope === 'rcd') { const r = (p.panel?.rcds || []).find((x) => x.id === sel.slice(4)); if (r) r[key] = v; }
       else if (scope === 'c') {
         const c = p.circuits.find((x) => x.id === sel.split(':')[1]); if (!c) return;
-        c[key] = v;
+        if (key === 'folio' && !String(v).trim()) delete c.folio; else c[key] = String(v).trim && key === 'folio' ? String(v).trim() : v;
         if (key === 'amps') c.section = Math.max(c.section || 0, sectionFor(v)) === (c.section || 0) && (c.section || 0) >= sectionFor(v) ? c.section : sectionFor(v);
       } else if (scope === 'pt') {
         const [, cid, pid] = sel.split(':'); const c = p.circuits.find((x) => x.id === cid); if (!c) return;
         const ex = (c.extras || []).find((x) => x.id === pid), it = (p.items || []).find((i) => i.id === pid);
         const target = ex || it; if (!target) return;
-        if (key === 'circuit') {
+        if (key === 'ctl') {
+          const id = e.target.dataset.lamp, set = new Set(target.controls || []);
+          if (v) set.add(id); else set.delete(id);
+          target.controls = [...set];
+        } else if (key === 'circuit') {
           if (ex) { c.extras = c.extras.filter((x) => x !== ex); const d = p.circuits.find((x) => x.id === v); if (d) { d.extras = d.extras || []; d.extras.push(ex); } }
           else it.circuit = v;
           sel = 'pt:' + v + ':' + pid;
