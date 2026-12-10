@@ -66,7 +66,8 @@ enum Scene3D {
             path.close()
             let shape = SCNShape(path: path, extrusionDepth: 0.02)
             let xs = r.axis.map(\.x), ys = r.axis.map(\.y)
-            let mat = floorMaterial(fm, w: (xs.max()! - xs.min()!), d: (ys.max()! - ys.min()!))
+            let rf = Materials.floor(plan.roomFloor(r.axis))   // sol de cette pièce (v1.32)
+            let mat = floorMaterial(rf, w: (xs.max()! - xs.min()!), d: (ys.max()! - ys.min()!))
             shape.materials = [mat, mat, mat]
             let n = SCNNode(geometry: shape)
             n.name = "floor"
@@ -87,6 +88,17 @@ enum Scene3D {
             // matière depuis une photo (v1.28) : la photo garde sa taille réelle sur chaque morceau de mur
             let wallPhotoID = Materials.photo(w.color ?? plan.wallColor).map { "photo:" + $0.id }
             let wallTile = Materials.photo(w.color ?? plan.wallColor)?.size ?? 100
+            // chaque côté du mur peut avoir sa couleur (v1.32) : côté de la normale = −z (face « back » de la boîte)
+            let sided = w.colorA != nil || w.colorB != nil
+            func faceMat(_ id: String, _ fw: Double, _ fh: Double) -> SCNMaterial {
+                if let ph = Materials.photo(id), let img = Materials.photoImage(id) {
+                    let pm = material(.white, roughness: 0.85)
+                    pm.diffuse.contents = img; pm.diffuse.wrapS = .repeat; pm.diffuse.wrapT = .repeat
+                    pm.diffuse.contentsTransform = SCNMatrix4MakeScale(CGFloat(fw / ph.size), CGFloat(fh / ph.size), 1)
+                    return pm
+                }
+                return material(Materials.wall(id).color)
+            }
 
             func box(_ x0: Double, _ x1: Double, _ y0: Double, _ y1: Double, _ mat: SCNMaterial, depth: Double? = nil, z: Double = 0) {
                 guard x1 - x0 > 0.1, y1 - y0 > 0.1 else { return }
@@ -99,6 +111,10 @@ enum Scene3D {
                     pm.diffuse.wrapT = .repeat
                     pm.diffuse.contentsTransform = SCNMatrix4MakeScale(CGFloat((x1 - x0) / wallTile), CGFloat((y1 - y0) / wallTile), 1)
                     g.firstMaterial = pm
+                }
+                if mat === wallMat, sided, let base = g.firstMaterial {
+                    let ma = faceMat(w.sideColor(1, plan: plan), x1 - x0, y1 - y0), mb = faceMat(w.sideColor(-1, plan: plan), x1 - x0, y1 - y0)
+                    g.materials = [mb, base, ma, base, base, base]   // avant (+z), droite, arrière (−z), gauche, dessus, dessous
                 }
                 let n = SCNNode(geometry: g)
                 n.position = SCNVector3(m((x0 + x1) / 2), m((y0 + y1) / 2), m(z))
@@ -143,7 +159,7 @@ enum Scene3D {
             for i in plan.items where i.wallID == w.id && !i.kind.isOpening {
                 let z = -i.side * (T / 2 + 0.6)   // la normale « gauche » du plan correspond à −z dans le repère du mur
                 let plate = SCNBox(width: m(i.width), height: m(i.height), length: 0.012, chamferRadius: 0.004)
-                plate.firstMaterial = plasticMat
+                plate.firstMaterial = i.color.flatMap { Materials.hex($0) }.map { material($0, roughness: 0.3) } ?? plasticMat
                 let n = SCNNode(geometry: plate)
                 n.position = SCNVector3(m(i.t), m(i.elevation), m(z))
                 node.addChildNode(n)
@@ -158,7 +174,10 @@ enum Scene3D {
                     }
                 } else {
                     let key = SCNBox(width: m(i.width * 0.6), height: m(i.height * 0.6), length: 0.006, chamferRadius: 0.002)
-                    key.firstMaterial = frameMat
+                    key.firstMaterial = i.color.flatMap { Materials.hex($0) }.map { c -> SCNMaterial in
+                        let l = c.usingColorSpace(.deviceRGB).map { ($0.redComponent + $0.greenComponent + $0.blueComponent) / 3 } ?? 0.5
+                        return material(l > 0.8 ? c.blended(withFraction: 0.08, of: .black) ?? c : c.blended(withFraction: 0.12, of: .white) ?? c, roughness: 0.3)
+                    } ?? frameMat
                     let k = SCNNode(geometry: key)
                     k.position = SCNVector3(m(i.t), m(i.elevation), m(z - i.side * 0.8))
                     node.addChildNode(k)

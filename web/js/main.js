@@ -3,7 +3,7 @@ import { editor, Store, newProject, importProject, exportProject } from './edito
 import { PlanCanvas, drawThumb } from './plan.js';
 import { playIntro } from './intro.js';
 import {
-  P, add, mul, dist, wallLength, wallDir, ITEM_KINDS, PLAN_TYPES, findRooms, fmtCm, fmtArea, splitWall, deleteWall, makePlan, addRectangle, uid, bounds,
+  P, add, mul, dist, wallLength, wallDir, wallPoint, ITEM_KINDS, PLAN_TYPES, findRooms, fmtCm, fmtArea, splitWall, deleteWall, makePlan, addRectangle, uid, bounds, roomFloorId, setRoomFloor,
 } from './model.js';
 import * as Cat from './catalog.js';
 import { newVersion, switchVersion, deleteCurrentVersion, straighten, wallNormal, makeWall, makeItem as makeItemFor } from './model.js';
@@ -291,6 +291,7 @@ function ensure3D() {
   if (view === 'plan' || s3dPromise) return s3dPromise;
   s3dPromise = import('./scene3d.js').then(({ Scene3D }) => {
     scene3d = new Scene3D($('#view3d'));
+    window.__volumScene3d = scene3d;   // pour les tests automatiques
     scene3d.setVisible(view !== 'plan');
     scene3d.onExit = () => toggleWalk();
     build3DBar();
@@ -314,9 +315,13 @@ function build3DBar() {
   const sun = h('button', { id: 'btn-sun', style: RB, title: 'Heure du jour (lumière du soleil)', onclick: (e) => { e.stopPropagation(); sunPop.style.display = sunPop.style.display === 'flex' ? 'none' : 'flex'; } }, '☀︎');
   const exit = h('button', { id: 'btn-walk-exit', style: RB, title: 'Sortir de la visite (Échap)', onclick: () => toggleWalk() }, '✕');
   const hint = h('div', { id: 'walk-hint', style: 'position:absolute;right:48px;top:0;width:max-content;max-width:260px;background:rgba(255,255,255,.95);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:12px;color:var(--text);box-shadow:0 2px 8px rgba(0,0,0,.08)' });
-  const bar = h('div', { id: 'bar3d', style: 'position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:8px;z-index:5' }, person, sun, exit, sunPop, hint);
+  // pinceau (v1.32) : on choisit une couleur, puis on clique sur un mur, un sol, une prise, un meuble dans la 3D
+  const brushPop = h('div', { id: 'brush-pop', style: 'display:none;position:absolute;right:46px;top:88px;background:#fff;border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.14);padding:8px 12px;width:270px;max-height:70vh;overflow:auto' });
+  const brushBtn = h('button', { id: 'btn-brush', style: RB, title: 'Pinceau : personnaliser les couleurs (murs, sols, prises, meubles)', onclick: (e) => { e.stopPropagation(); if (brush) { setBrush(null); return; } fillBrushPop(); brushPop.style.display = brushPop.style.display === 'block' ? 'none' : 'block'; } }, '🖌');
+  const bar = h('div', { id: 'bar3d', style: 'position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:8px;z-index:5' }, person, sun, brushBtn, exit, sunPop, brushPop, hint);
   $('#view3d').append(bar);
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#sun-pop,#btn-sun')) sunPop.style.display = 'none'; });
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#brush-pop,#btn-brush')) brushPop.style.display = 'none'; });
   // le personnage : clic = visite depuis la porte ; glisser-lâcher = visite à l'endroit lâché
   let ghost = null, start = null;
   person.addEventListener('pointerdown', (e) => { start = { x: e.clientX, y: e.clientY }; person.setPointerCapture(e.pointerId); e.preventDefault(); });
@@ -335,6 +340,12 @@ function build3DBar() {
   });
   // clic droit (ou appui long au doigt) dans la 3D : ajouter / enlever
   const cv = scene3d.renderer.domElement;
+  let brushDown = null;
+  cv.addEventListener('pointerdown', (e) => { brushDown = { x: e.clientX, y: e.clientY }; });
+  cv.addEventListener('click', (e) => {
+    if (!brush || !brushDown || Math.hypot(e.clientX - brushDown.x, e.clientY - brushDown.y) > 5) return;   // un glisser = tourner la vue
+    paintAt(e.clientX, e.clientY);
+  });
   cv.addEventListener('contextmenu', (e) => { e.preventDefault(); menu3D(e.clientX, e.clientY); });
   let press = null;
   cv.addEventListener('pointerdown', (e) => {
@@ -345,6 +356,40 @@ function build3DBar() {
   const cancel = (e) => { if (press && (!e || e.type !== 'pointermove' || Math.hypot(e.clientX - press.at.x, e.clientY - press.at.y) > 10)) { clearTimeout(press.timer); press = null; } };
   cv.addEventListener('pointermove', cancel); cv.addEventListener('pointerup', () => cancel()); cv.addEventListener('pointercancel', () => cancel());
   updateWalkBar();
+}
+let brush = null;   // { target: 'wall'|'floor'|'item'|'furn', id, name }
+const BRUSH_GROUPS = () => [
+  ['wall', 'Murs (clique sur un côté de mur)', [...Cat.WALL_COLORS, ...photoSwatches()]],
+  ['floor', 'Sols (clique dans une pièce)', [...Cat.FLOORS.filter((f) => f.id !== 'pelouse'), ...photoSwatches()]],
+  ['item', 'Prises et interrupteurs', Cat.FINISHES.map((f) => ({ ...f, id: f.id || '#F7F7F5' }))],
+  ['furn', 'Meubles', Cat.COLORS],
+];
+function fillBrushPop() {
+  const pop = $('#brush-pop'); pop.innerHTML = '';
+  pop.append(h('b', {}, 'Pinceau'), h('p', { class: 'muted small', style: 'margin:2px 0 6px' }, 'Choisis une couleur, puis clique dans la 3D. Échap ou 🖌 pour finir.'));
+  for (const [target, title, list] of BRUSH_GROUPS()) {
+    pop.append(h('div', { class: 'small', style: 'margin:8px 0 3px;font-weight:600' }, title));
+    pop.append(swatches(list, brush?.target === target ? brush.id : null, (id) => setBrush({ target, id, name: list.find((c) => c.id === id)?.name || 'Couleur' }), target === 'floor' ? (hex) => 'beton' + hex : hexFree));
+  }
+}
+function setBrush(b) {
+  brush = b;
+  $('#brush-pop').style.display = 'none';
+  const btn = $('#btn-brush'); if (btn) { btn.style.background = b ? 'var(--accent, #3B82F5)' : '#fff'; btn.style.color = b ? '#fff' : ''; }
+  scene3d.renderer.domElement.style.cursor = b ? 'crosshair' : '';
+  if (b) flash3D(`Pinceau « ${b.name} » : clique sur ${b.target === 'wall' ? 'un mur (le côté que tu vois)' : b.target === 'floor' ? 'le sol d\'une pièce' : b.target === 'item' ? 'une prise ou un interrupteur' : 'un meuble'}.`, true);
+  else { const el = $('#walk-hint'); if (el) el.hidden = true; }
+}
+function paintAt(x, y) {
+  const hit = scene3d.pick(x, y); if (!hit) return;
+  const b = brush, want = { wall: 'wall', floor: 'floor', item: 'item', furn: 'furn' }[hit.kind];
+  if (want !== b.target) { flash3D(`Ce pinceau est pour ${b.target === 'wall' ? 'les murs' : b.target === 'floor' ? 'les sols' : b.target === 'item' ? 'les prises et interrupteurs' : 'les meubles'}. Change de couleur avec 🖌.`); return; }
+  editor.change((p) => {
+    if (hit.kind === 'wall') { const w = p.walls.find((o) => o.id === hit.id); if (w) { if (!w.colorA && !w.colorB && w.color) { w.colorA = w.colorB = w.color; } w[hit.side === 1 ? 'colorA' : 'colorB'] = b.id; } }
+    else if (hit.kind === 'floor') setRoomFloor(p, findRooms(p), hit.p, b.id);
+    else if (hit.kind === 'item') { const i = p.items.find((o) => o.id === hit.id); if (i && (i.kind === 'outlet' || i.kind === 'lightSwitch')) { if (b.id === '#F7F7F5') delete i.color; else i.color = b.id; } }
+    else if (hit.kind === 'furn') { const f = p.furniture.find((o) => o.id === hit.id); if (f) f.color = b.id; }
+  });
 }
 function flash3D(text, keep = false) {
   const el = $('#walk-hint'); if (!el) return;
@@ -470,6 +515,17 @@ function menu3D(x, y) {
 }
 
 let t3d = null;
+// ---------- personnalisation (v1.32) ----------
+let wallSide = 0;   // côté du mur choisi dans le panneau : 0 = les deux, 1 ou -1
+/** Nom d'un côté du mur, d'après la pièce qui est de ce côté : « Côté chambre », « Côté extérieur »… */
+function wallSideName(plan, w, s) {
+  const rooms = findRooms(plan), n = wallNormal(w), mid = wallPoint(w, wallLength(w) / 2);
+  const roomAt = (k) => rooms.find((r) => pointInPoly(add(mid, mul(n, k * (w.thickness / 2 + 15))), r.pts));
+  const r = roomAt(s), o = roomAt(-s);
+  const name = (x) => (USAGES[usageOf(x, plan, rooms.length).u]?.short || 'Pièce').toLowerCase();
+  if (!r) return o ? 'Côté extérieur' : (s === 1 ? 'Côté 1' : 'Côté 2');
+  return 'Côté ' + name(r) + (o && name(o) === name(r) ? (s === 1 ? ' 1' : ' 2') : '');
+}
 function rebuild3D(now = false) {
   if (!scene3d || view === 'plan' || !editor.plan) return;
   clearTimeout(t3d);
@@ -484,9 +540,19 @@ function numField(label, value, unit, onchange, { min = 0, step = 1 } = {}) {
   input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { commit(); input.blur(); } e.stopPropagation(); });
   return h('div', { class: 'field' }, h('label', {}, label), h('div', { class: 'num' }, input, h('span', { class: 'unit' }, unit)));
 }
-function swatches(list, current, onpick) {
-  return h('div', { class: 'swatches' }, list.map((c) => h('button', { class: 'swatch' + (c.id === current ? ' on' : ''), style: `background:${c.hex}`, 'data-tip': c.name, onclick: () => onpick(c.id) })));
+function swatches(list, current, onpick, free = null) {
+  const row = h('div', { class: 'swatches' }, list.map((c) => h('button', { class: 'swatch' + (c.id === current ? ' on' : ''), style: `background:${c.hex}`, 'data-tip': c.name, onclick: () => onpick(c.id) })));
+  // « Autre couleur » : n'importe quelle couleur (v1.32). free(hex) rend l'id à garder.
+  if (free) {
+    const isFree = typeof current === 'string' && /#[0-9A-Fa-f]{6}$/.test(current) && !list.some((c) => c.id === current);
+    const input = h('input', { type: 'color', value: isFree ? '#' + current.split('#').pop() : '#999999', style: 'position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%' });
+    input.addEventListener('change', () => onpick(free(input.value.toUpperCase())));
+    row.append(h('label', { class: 'swatch free' + (isFree ? ' on' : ''), 'data-tip': 'Autre couleur…', style: `position:relative;background:${isFree ? '#' + current.split('#').pop() : 'conic-gradient(#e33,#fd3,#3c6,#3ae,#a3e,#e33)'}` }, input));
+  }
+  return row;
 }
+const floorFree = (cur) => (hex) => `${String(cur || 'parquet-clair').split('#')[0].replace(/^photo:.*/, 'beton')}${hex}`;
+const hexFree = (hex) => hex;
 function textField(label, value, onchange) {
   const input = h('input', { type: 'text', value });
   input.addEventListener('change', () => onchange(input.value));
@@ -541,6 +607,10 @@ function renderInspector() {
         el.append(selectField((rooms.length > 1 ? 'Pièce ' + (k + 1) : 'Pièce') + ' · ' + fmtArea(r.area), us.u,
           Object.entries(USAGES).map(([v, o]) => [v, o.label + (us.guessed && v === us.u ? ' (deviné)' : '')]),
           (v) => ch((p) => setUsage(p, v, at))));
+        // sol de cette pièce (v1.32)
+        const rfl = roomFloorId(plan, r.pts);
+        el.append(h('div', { class: 'small muted', style: 'margin:-2px 0 2px' }, 'Sol de cette pièce'));
+        el.append(swatches([...Cat.FLOORS, ...photoSwatches()], rfl.includes('#') ? rfl : rfl.split('#')[0], (id) => ch((p) => { setRoomFloor(p, findRooms(p), at, id); }), floorFree(rfl)));
         el.append(h('button', { class: 'btn small', style: 'margin:-4px 0 8px', onclick: () => ch((p) => { const rr = findRooms(p).find((x) => dist(roomCenter(x), at) < 1) || r; spotGrid(p, rr); }) }, 'Poser des spots dans cette pièce'));
       });
     }
@@ -615,11 +685,12 @@ function renderInspector() {
     const hMax = plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : PLAN_TYPES[plan.type].height;
     el.append(h('div', { class: 'group-title' }, 'Tous les murs'));
     el.append(numField('Hauteur', hMax, 'cm', (v) => ch((p) => p.walls.forEach((w) => { w.height = Math.max(v, 10); })), { min: 10 }));
-    el.append(h('div', { class: 'group-title' }, 'Sol'));
-    el.append(swatches([...Cat.FLOORS, ...photoSwatches()], plan.floor.split('#')[0], (id) => ch((p) => { p.floor = id; })));
+    el.append(h('div', { class: 'group-title' }, 'Sol (toutes les pièces)'));
+    el.append(swatches([...Cat.FLOORS, ...photoSwatches()], plan.floor.includes('#') ? plan.floor : plan.floor.split('#')[0], (id) => ch((p) => { p.floor = id; delete p.floors; }), floorFree(plan.floor)));
+    if (findRooms(plan).length > 1) el.append(h('p', { class: 'muted small' }, 'Un sol différent dans une pièce : plus bas, « Type de pièce », ou le pinceau 🖌 dans la 3D.'));
     el.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => addPhotoTexture((id) => ch((p) => { p.floor = id; })) }, 'Sol depuis une photo…')));
     el.append(h('div', { class: 'group-title' }, 'Couleur des murs'));
-    el.append(swatches([...Cat.WALL_COLORS, ...photoSwatches()], plan.wallColor, (id) => ch((p) => { p.wallColor = id; })));
+    el.append(swatches([...Cat.WALL_COLORS, ...photoSwatches()], plan.wallColor, (id) => ch((p) => { p.wallColor = id; }), hexFree));
     el.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => addPhotoTexture((id) => ch((p) => { p.wallColor = id; })) }, 'Murs depuis une photo…')));
     const phs = Cat.photos();
     if (phs.length) {
@@ -657,10 +728,20 @@ function renderInspector() {
       el.append(h('div', { class: 'layers' }, ...w.layers.map((l) => h('div', { class: 'layer' }, h('i', { style: `background:${Struct.layerColor(l)}` }), h('span', {}, l.name), h('b', {}, String(l.thickness).replace('.', ',') + ' cm')))));
       el.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => ch(() => Struct.flipLayers(w)) }, 'Retourner les couches')));
     }
+    // couleur : les deux côtés, ou un seul (ex. faïence côté salle de bain, peinture côté chambre) (v1.32)
     el.append(h('div', { class: 'group-title' }, 'Couleur de ce mur'));
-    el.append(swatches([{ id: '', name: 'Comme les autres', hex: 'linear-gradient(135deg,#fff 45%,#d33 46%,#d33 54%,#fff 55%)' }, ...Cat.WALL_COLORS, ...photoSwatches()], w.color || '', (id) => ch(() => { if (id) w.color = id; else delete w.color; })));
-    el.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => addPhotoTexture((id) => ch((p) => { const o = p.walls.find((x) => x.id === w.id); if (o) o.color = id; })) }, 'Ce mur depuis une photo…')));
-    el.querySelector('.swatch').style.background = 'linear-gradient(135deg,#fff 45%,#d33 46%,#d33 54%,#fff 55%)';
+    const sides = [[0, 'Les deux côtés'], [1, wallSideName(editor.plan, w, 1)], [-1, wallSideName(editor.plan, w, -1)]];
+    if (!sides.some(([s]) => s === wallSide)) wallSide = 0;
+    el.append(h('div', { class: 'seg', style: 'display:flex;gap:4px;flex-wrap:wrap;margin:2px 0 6px' }, sides.map(([s, name]) => h('button', { class: 'btn small' + (s === wallSide ? ' primary' : ''), onclick: () => { wallSide = s; renderInspector(); plan2d.sideMark = s ? { wall: w.id, side: s } : null; plan2d.draw(); } }, name))));
+    plan2d.sideMark = wallSide ? { wall: w.id, side: wallSide } : null;
+    const curC = wallSide === 0 ? (w.color || '') : (wallSide === 1 ? w.colorA : w.colorB) || '';
+    const paint = (o, id) => {
+      if (wallSide === 0) { if (id) o.color = id; else delete o.color; delete o.colorA; delete o.colorB; }
+      else { const k = wallSide === 1 ? 'colorA' : 'colorB'; if (id) o[k] = id; else delete o[k]; }
+    };
+    el.append(swatches([{ id: '', name: wallSide ? 'Comme le mur' : 'Comme les autres', hex: 'linear-gradient(135deg,#fff 45%,#d33 46%,#d33 54%,#fff 55%)' }, ...Cat.WALL_COLORS, ...photoSwatches()], curC, (id) => ch(() => paint(w, id)), hexFree));
+    el.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => addPhotoTexture((id) => ch((p) => { const o = p.walls.find((x) => x.id === w.id); if (o) paint(o, id); })) }, wallSide ? 'Ce côté depuis une photo…' : 'Ce mur depuis une photo…')));
+    el.append(h('p', { class: 'muted small' }, 'Une partie du mur seulement : « Couper en deux » (ou double-clic sur le mur pour un coin), puis colore chaque morceau.'));
     el.append(h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !w.hideDim, onchange: (e) => ch(() => { if (e.target.checked) delete w.hideDim; else w.hideDim = true; }) }), 'Afficher la cote'));
     el.append(h('div', { class: 'btn-row' },
       h('button', { class: 'btn', onclick: () => ch((p) => { splitWall(p, w.id, wallLength(w) / 2); }) }, 'Couper en deux'),
@@ -685,6 +766,13 @@ function renderInspector() {
     } else {
       el.append(h('div', { class: 'sub' }, 'Fais-la glisser le long du mur, ou de l\'autre côté.'));
       el.append(numField('Hauteur du sol', i.elevation, 'cm', (v) => ch(() => { i.elevation = Math.max(v, 0); })));
+    }
+    if (i.kind === 'outlet' || i.kind === 'lightSwitch') {
+      // finition (couleur) en 3D (v1.32) : blanc, alu, laiton, noir…
+      el.append(h('div', { class: 'group-title' }, 'Finition'));
+      el.append(swatches(Cat.FINISHES, i.color || '', (id) => ch(() => { if (id) i.color = id; else delete i.color; }), hexFree));
+      el.append(h('button', { class: 'btn small', style: 'margin:0 0 6px', onclick: () => ch((p) => { for (const x of p.items) if (x.kind === 'outlet' || x.kind === 'lightSwitch') { if (i.color) x.color = i.color; else delete x.color; } }) },
+        'La même pour toutes les prises et interrupteurs'));
     }
     if (Elec.isElectric(i)) {
       const plan = editor.plan;
@@ -732,7 +820,7 @@ function renderInspector() {
     el.append(numField('Hauteur du bas', Math.round(Struct.baseOf(f, editor.plan)), 'cm', (v) => ch(() => { f.elevation = Math.max(v, 0); })));
     el.append(numField('Rotation', f.rotation || 0, '°', (v) => ch(() => { f.rotation = ((v % 360) + 360) % 360; }), { min: -360 }));
     el.append(h('div', { class: 'group-title' }, 'Couleur'));
-    el.append(swatches(Cat.COLORS, f.color, (id) => ch(() => { f.color = id; })));
+    el.append(swatches(Cat.COLORS, f.color, (id) => ch(() => { f.color = id; }), hexFree));
     el.append(h('div', { class: 'btn-row' },
       h('button', { class: 'btn', onclick: () => rotateSel() }, 'Pivoter 90°'),
       h('button', { class: 'btn', onclick: () => duplicateSel() }, 'Dupliquer'), del));
@@ -1473,6 +1561,7 @@ addEventListener('keydown', (e) => {
   if (e.key === 'k' || e.key === 'K') { askClaude(); return; }
   if (plan2d.key(e)) { e.preventDefault(); return; }
   if (e.key === ' ') { plan2d.spaceDown = true; return; }
+  if (e.key === 'Escape' && brush) { setBrush(null); return; }
   if (e.key === 'Escape') { closeFurniture(); editor.setTool('select'); editor.select(null); return; }
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelection(); return; }
   if (e.key === 'r' || e.key === 'R') { if (editor.sel?.kind === 'furniture') { rotateSel(); return; } }

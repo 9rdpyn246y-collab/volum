@@ -57,6 +57,10 @@ struct Wall: Codable, Equatable {
     var height: Double = 250
     /// Couleur propre à ce mur (nil = celle du plan).
     var color: String?
+    /// Couleur d'un seul côté (v1.32) : côté de la normale (colorA) et l'autre côté (colorB). nil = la couleur du mur.
+    var colorA: String?
+    var colorB: String?
+    func sideColor(_ side: Double, plan: Plan) -> String { (side > 0 ? colorA : colorB) ?? color ?? plan.wallColor }
     /// Cote de ce mur masquée sur le plan.
     var hideDim: Bool?
     /// Mur en couches (v1.23) : de l'extérieur (côté normale) vers l'intérieur, et la composition choisie.
@@ -96,6 +100,8 @@ struct Item: Codable, Equatable {
     var circuit: UUID?
     /// Pour un interrupteur : les lampes qu'il commande.
     var controls: [UUID]?
+    /// Finition d'une prise ou d'un interrupteur en 3D (v1.32) : « #RRGGBB » (nil = blanc).
+    var color: String?
     /// Symbole électrique normalisé (v1.30, voir ElecSymbols) : "prise-double", "va-et-vient", "four"… nil = symbole de base.
     var symbol: String?
     /// Repère écrit à côté du symbole sur le schéma électrique (pièce…).
@@ -210,6 +216,27 @@ struct ElecPanel: Codable, Equatable {
     }
 }
 
+/// Le sol d'une pièce (v1.32), posé à un endroit du plan (la pièce fermée qui contient `pos`).
+struct FloorTag: Codable, Equatable {
+    var pos: Pt
+    var floor: String
+}
+extension Plan {
+    /// Le sol de la pièce de contour `poly` : celui posé dedans, sinon le sol du plan.
+    func roomFloor(_ poly: [Pt]) -> String {
+        (floors ?? []).last { Norms.pointIn($0.pos, poly) }?.floor ?? floor
+    }
+    /// Change le sol de la pièce qui contient p (ou de tout le plan si p n'est dans aucune pièce). Vrai si une pièce.
+    @discardableResult
+    mutating func setRoomFloor(at p: Pt, _ id: String) -> Bool {
+        guard let r = Rooms.find(in: self).first(where: { Norms.pointIn(p, $0.axis) }) else { floor = id; return false }
+        var list = (floors ?? []).filter { !Norms.pointIn($0.pos, r.axis) }
+        list.append(FloorTag(pos: Pt(x: p.x.rounded(), y: p.y.rounded()), floor: id))
+        floors = list
+        return true
+    }
+}
+
 /// Le type d'une pièce, posé à un endroit du plan (la pièce fermée qui contient `pos`).
 struct RoomTag: Codable, Equatable {
     var pos: Pt
@@ -250,6 +277,8 @@ struct Plan: Codable, Equatable {
     var guides: [[Double]]?
     /// Schéma électrique (v1.30) : arrivée, disjoncteur de branchement, terre, interrupteurs différentiels.
     var panel: ElecPanel?
+    /// Sol pièce par pièce (v1.32) : un point dans la pièce et son sol (sinon `floor`).
+    var floors: [FloorTag]?
 
     init(name: String, type: PlanType) {
         self.name = name
@@ -257,7 +286,7 @@ struct Plan: Codable, Equatable {
         self.floor = type == .exterieur ? "pelouse" : "parquet-clair"
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor, photos, rooms, versionName, versions, circuits, level, roof, roofPitch, underlay, slab, terrain, guides, panel }
+    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor, photos, rooms, versionName, versions, circuits, level, roof, roofPitch, underlay, slab, terrain, guides, panel, floors }
 
     // Les anciens fichiers (v1.0) n'ont pas les nouveaux champs : on met des valeurs par défaut.
     init(from decoder: Decoder) throws {
@@ -283,6 +312,7 @@ struct Plan: Codable, Equatable {
         terrain = try? c.decodeIfPresent(Terrain.self, forKey: .terrain)
         guides = (try? c.decodeIfPresent([[Double]].self, forKey: .guides))?.filter { $0.count == 4 }
         panel = try? c.decodeIfPresent(ElecPanel.self, forKey: .panel)
+        floors = try? c.decodeIfPresent([FloorTag].self, forKey: .floors)
     }
 
     // MARK: versions (avant / après travaux…)

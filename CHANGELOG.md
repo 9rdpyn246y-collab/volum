@@ -1,5 +1,13 @@
 # Journal des versions
 
+## v1.32 — 2026-12-10
+- Nouveau : personnaliser les couleurs, visibles en 3D pour le client.
+  - Un mur : choisis-le, puis « Côté » (les deux côtés, ou un seul : « Côté chambre », « Côté salle de bain », « Côté extérieur »…) et sa couleur. Le côté choisi est marqué en orange sur le plan. Une partie du mur seulement : mets-y un coin (double-clic), puis colore chaque morceau.
+  - Le sol pièce par pièce : carrelage gris dans la salle de bain, parquet foncé dans la chambre… (panneau du plan, sous chaque pièce). « Sol (toutes les pièces) » remet le même partout.
+  - La finition des prises et interrupteurs : blanc, crème, alu, laiton, gris, anthracite, noir, bois, ou une autre couleur ; « La même pour toutes les prises et interrupteurs ».
+  - « Autre couleur… » partout : n'importe quelle couleur (murs, sols, meubles, prises).
+  - Le pinceau 🖌 dans la 3D : choisis une couleur, puis clique sur un côté de mur, le sol d'une pièce, une prise ou un meuble pour le peindre. Échap pour finir.
+
 ## v1.31 — 2026-12-10
 - Nouveau : relier un interrupteur à ses lampes directement sur le plan. Choisis l'interrupteur, « Relier à des lampes sur le plan… », puis clique sur chaque lampe qu'il allume (re-clique pour enlever) ; Échap pour finir. Un interrupteur peut allumer plusieurs lampes. Les liens se voient en pointillés bleus quand l'interrupteur est choisi.
 - Schéma électrique : même réglage dans l'éditeur (cases « Allume » quand tu cliques sur un interrupteur). Les lampes sont repérées L1, L2… et l'interrupteur affiche « → L1 L2 ». Le plan et le schéma restent toujours d'accord (c'est la même information).
