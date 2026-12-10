@@ -837,6 +837,23 @@ final class MainController: NSObject, NSToolbarDelegate {
         }
         menu.addItem(.separator())
         menu.addItem(LibraryMenu.make(target: target, action: action))
+        // symboles électriques normalisés (v1.30) : on choisit, puis on clique sur un mur (ou au plafond pour une lampe)
+        let symMenu = NSMenu(title: "Symboles électriques")
+        for g in ElecSymbols.groups {
+            if #available(macOS 14.0, *) { symMenu.addItem(NSMenuItem.sectionHeader(title: g)) }
+            else { if symMenu.numberOfItems > 0 { symMenu.addItem(.separator()) }; let h = NSMenuItem(title: g, action: nil, keyEquivalent: ""); h.isEnabled = false; symMenu.addItem(h) }
+            for s in ElecSymbols.all where s.group == g {
+                let it = NSMenuItem(title: s.name, action: action, keyEquivalent: "")
+                it.representedObject = "sym:" + s.id
+                it.image = ElecSymbols.image(s.id)
+                it.target = target
+                symMenu.addItem(it)
+            }
+        }
+        let symHead = NSMenuItem(title: "Symboles électriques", action: nil, keyEquivalent: "")
+        symHead.image = ElecSymbols.image("prise")
+        symHead.submenu = symMenu
+        menu.addItem(symHead)
         return menu
     }
 
@@ -847,6 +864,14 @@ final class MainController: NSObject, NSToolbarDelegate {
     }
 
     @objc func addFurniture(_ sender: NSMenuItem) {
+        if let id = sender.representedObject as? String, id.hasPrefix("sym:"), let s = ElecSymbols.symbol(String(id.dropFirst(4))) {
+            if showing3D { set3D(false) }
+            editor.selection = nil
+            editor.tool = s.itemKind == .lamp ? .lamp : s.itemKind == .lightSwitch ? .lightSwitch : .outlet
+            editor.placingSymbol = s.id
+            root.window?.makeFirstResponder(canvas)
+            return
+        }
         guard let id = sender.representedObject as? String, let mdl = Catalog.model(id) else { return }
         if showing3D { set3D(false) }
         editor.addFurniture(mdl)
@@ -1105,6 +1130,8 @@ final class MainController: NSObject, NSToolbarDelegate {
 // MARK: - Application
 
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWindowDelegate {
+    /// Test anti-plantage : vrai pendant qu'une étape attend une réponse (page web…), l'étape suivante patiente.
+    static var smokeHold = false
     var window: NSWindow!
     var main: MainController!
 
@@ -1512,6 +1539,47 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             print("SMOKE photo : \(t.hex), \(t.data.count) caractères")
             ed.undo(); ed.undo()
         }
+        step("schéma électrique") {
+            if let e = ElecSymbols.selfTest() { print("SMOKE ÉCHEC schéma : " + e); exit(42) }
+            // un lave-linge = un circuit spécialisé à lui ; une prise RJ45 ne va pas au tableau
+            guard var p = ed.plan, let w = p.walls.first else { print("SMOKE ÉCHEC schéma : pas de mur"); exit(42) }
+            for (sym, t) in [("lave-linge", 40.0), ("rj45", 90.0)] { var i = Item.make(.outlet); i.wallID = w.id; i.t = t; i.symbol = sym; p.items.append(i) }
+            Electric.propose(&p)
+            let ll = p.items.first { $0.symbol == "lave-linge" }, rj = p.items.first { $0.symbol == "rj45" }
+            guard let c = p.circuits.first(where: { $0.id == ll?.circuit }), c.kind == "specialise", c.amps == 20, rj?.circuit == nil,
+                  let back = try? JSONDecoder().decode(Plan.self, from: JSONEncoder().encode(p)), back.items.contains(where: { $0.symbol == "lave-linge" })
+            else { print("SMOKE ÉCHEC schéma : circuits"); exit(42) }
+            ed.edit { $0 = p }
+            self.main.canvas.display()
+            guard SchemaWindow.html() != nil else { print("SMOKE ÉCHEC schéma : fichiers symbols.js / schema.js absents"); exit(42) }
+            SchemaWindow.show()
+            AppDelegate.smokeHold = true
+            let before = p.circuits.count
+            var tries = 0
+            func check() {
+                tries += 1
+                guard let sw = SchemaWindow.shared else { exit(42) }
+                sw.evaluate("document.querySelectorAll('.vs-page').length") { r in
+                    let pages = (r as? Int) ?? 0
+                    if pages == 0 {
+                        if tries > 20 { print("SMOKE ÉCHEC schéma : page vide"); exit(42) }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { check() }
+                        return
+                    }
+                    // l'éditeur modifie bien le plan de l'app : + Circuit prises
+                    sw.evaluate("document.querySelector('[data-act=add-plugs]').click(); 1") { _ in
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) {
+                            let n = Editor.shared.plan?.circuits.count ?? 0, rcds = Editor.shared.plan?.panel?.rcds?.count ?? 0
+                            guard n == before + 1, rcds >= 2 else { print("SMOKE ÉCHEC schéma : modification (\(n) circuits, \(rcds) différentiels)"); exit(42) }
+                            print("SMOKE schéma électrique : \(pages) page(s), \(n) circuits, \(rcds) différentiels, \(ElecSymbols.all.count) symboles")
+                            sw.window.orderOut(nil)
+                            AppDelegate.smokeHold = false
+                        }
+                    }
+                }
+            }
+            check()
+        }
         step("métrés et quantités") {
             if let err = Quantities.selfTest(ed.project) { print("SMOKE ÉCHEC métrés : " + err); exit(36) }
             QuantitiesWindow.show()
@@ -1601,6 +1669,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         step("arbo off") { self.main.toggleSidebar() }
         var k = 0
         func next() {
+            if AppDelegate.smokeHold { DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { next() }; return }
             guard k < steps.count else { print("SMOKE OK"); fflush(stdout); exit(0) }
             let (name, f) = steps[k]; k += 1
             print("SMOKE étape : \(name)"); fflush(stdout)
@@ -1634,6 +1703,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
     @objc func showElevations() { ElevationWindow.show() }
     @objc func showQuantities() { QuantitiesWindow.show() }
+    @objc func showSchema() { if Editor.shared.plan != nil { SchemaWindow.show() } }
     @objc func renderImageHD() { main.renderMedia("image") }
     @objc func renderPanorama() { main.renderMedia("pano") }
     @objc func renderVideo() { main.renderMedia("video") }
@@ -2089,6 +2159,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         viewMenu.addItem(withTitle: "Alertes de la norme sur le plan", action: #selector(toggleNorms(_:)), keyEquivalent: "")
         let el = viewMenu.addItem(withTitle: "Plan électrique (circuits)", action: #selector(toggleElectric(_:)), keyEquivalent: "e")
         el.keyEquivalentModifierMask = [.command, .option]
+        let sch = viewMenu.addItem(withTitle: "Schéma électrique (unifilaire)…", action: #selector(showSchema), keyEquivalent: "e")
+        sch.keyEquivalentModifierMask = [.command, .option, .shift]
         // calques
         let layersItem = viewMenu.addItem(withTitle: "Calques", action: nil, keyEquivalent: "")
         let layersMenu = NSMenu(title: "Calques")

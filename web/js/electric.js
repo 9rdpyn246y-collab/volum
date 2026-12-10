@@ -3,12 +3,16 @@
 // NF C 15-100 : éclairage 10 A → 8 points au plus ; prises 16 A → 8, 20 A → 12 ; spécialisé → 1 appareil.
 import { uid, findRooms, wallPoint, wallNormal, add, mul, dist } from './model.js';
 import { pointIn, itemPoint } from './norms.js';
+import { symbolOf } from './symbols.js';
+import { ensurePanel } from './schema.js';
 
 export const COLORS = ['#E0A100', '#2F7DE1', '#D9480F', '#2E9D5B', '#9C36B5', '#0C8599', '#C2255C', '#5C7CFA', '#74B816', '#862E9C'];
 export const kindLabel = (k) => (k === 'eclairage' ? 'Éclairage' : k === 'prises' ? 'Prises' : 'Spécialisé');
 export const maxPoints = (c) => (c.kind === 'eclairage' ? 8 : c.kind === 'prises' ? (c.amps >= 20 ? 12 : 8) : 1);
 export const defaultAmps = (k) => (k === 'eclairage' ? 10 : k === 'prises' ? 20 : 32);
 export const pointsOf = (c, p) => p.items.filter((i) => i.circuit === c.id && i.kind !== 'lightSwitch');
+/** Nombre de points du circuit : posés sur le plan + ajoutés dans le schéma électrique. */
+export const countOf = (c, p) => pointsOf(c, p).length + (c.extras || []).reduce((n, e) => n + (e.count || 1), 0);
 export const isElectric = (i) => i.kind === 'outlet' || i.kind === 'lamp' || i.kind === 'lightSwitch';
 
 export function newCircuit(kind, p) {
@@ -30,7 +34,8 @@ function switchRoom(i, p, rooms) {
 
 /** Propose tout le plan électrique. Rend le nombre de circuits. */
 export function propose(p) {
-  p.circuits = [];
+  // les circuits faits dans le schéma (sans rien posé sur le plan) sont gardés
+  p.circuits = (p.circuits || []).filter((c) => (c.extras || []).length && !p.items.some((i) => i.circuit === c.id));
   for (const i of p.items) delete i.circuit;
   const rooms = findRooms(p);
   const order = (a, b) => {
@@ -39,9 +44,15 @@ export function propose(p) {
     const xa = ra < 0 ? 1e9 : ra, xb = rb < 0 ? 1e9 : rb;
     return xa !== xb ? xa - xb : (pa.x + pa.y) - (pb.x + pb.y);
   };
+  // un appareil (lave-linge, four, plaque…) = un circuit spécialisé à lui ; RJ45 / TV = courant faible, hors tableau
+  for (const it of p.items.filter((i) => isElectric(i) && symbolOf(i)?.group === 'Circuits spécialisés').sort(order)) {
+    const s = symbolOf(it), c = newCircuit('specialise', p);
+    c.name = s.name; c.amps = s.amps || 20; p.circuits.push(c); it.circuit = c.id;
+  }
+  const plain = (i) => !i.circuit && !symbolOf(i)?.weak;
   for (const [kind, ik] of [['eclairage', 'lamp'], ['prises', 'outlet']]) {
     let cur = null, n = 0;
-    for (const it of p.items.filter((i) => i.kind === ik).sort(order)) {
+    for (const it of p.items.filter((i) => i.kind === ik && plain(i)).sort(order)) {
       if (!cur || n >= maxPoints(cur)) { cur = newCircuit(kind, p); p.circuits.push(cur); n = 0; }
       it.circuit = cur.id; n++;
     }
@@ -57,6 +68,8 @@ export function propose(p) {
     s.controls = mine.map((l) => l.id);
     if (mine[0]?.circuit) s.circuit = mine[0].circuit;
   }
+  for (const c of p.circuits) delete c.rcd;
+  ensurePanel(p);
   return p.circuits.length;
 }
 
@@ -67,8 +80,8 @@ export function check(p) {
   if (!elec.length) return out;
   const circuits = p.circuits || [];
   if (!circuits.length) return ['Aucun circuit : « Proposer les circuits » les crée pour toi.'];
-  for (const c of circuits) { const n = pointsOf(c, p).length, mx = maxPoints(c); if (n > mx) out.push(`${c.name} : ${n} points, ${mx} au plus en ${c.amps} A.`); }
-  const loose = elec.filter((i) => i.kind !== 'lightSwitch' && !circuits.some((c) => c.id === i.circuit)).length;
+  for (const c of circuits) { const n = countOf(c, p), mx = maxPoints(c); if (n > mx) out.push(`${c.name} : ${n} points, ${mx} au plus en ${c.amps} A.`); }
+  const loose = elec.filter((i) => i.kind !== 'lightSwitch' && !symbolOf(i)?.weak && !circuits.some((c) => c.id === i.circuit)).length;
   if (loose) out.push(`${loose} élément${loose > 1 ? 's' : ''} sans circuit.`);
   const lampIds = new Set(p.items.filter((i) => i.kind === 'lamp').map((i) => i.id));
   const controlled = new Set(p.items.filter((i) => i.kind === 'lightSwitch').flatMap((i) => i.controls || []));

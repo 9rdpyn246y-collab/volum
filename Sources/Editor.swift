@@ -78,8 +78,13 @@ final class Editor {
         didSet { if oldValue != selection { notify() } }
     }
     var tool: Tool = .select {
-        didSet { notify() }
+        didSet {
+            if let s = ElecSymbols.symbol(placingSymbol), tool.itemKind != s.itemKind { placingSymbol = nil }
+            notify()
+        }
     }
+    /// Symbole électrique choisi dans « Meubles → Symboles électriques » : posé avec l'outil Prise, Interrupteur ou Lampe (v1.30).
+    var placingSymbol: String?
 
     // MARK: type de trait du crayon
     struct PenStyle { let name: String; let thickness: Double; let height: Double? }

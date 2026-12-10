@@ -96,6 +96,10 @@ struct Item: Codable, Equatable {
     var circuit: UUID?
     /// Pour un interrupteur : les lampes qu'il commande.
     var controls: [UUID]?
+    /// Symbole électrique normalisé (v1.30, voir ElecSymbols) : "prise-double", "va-et-vient", "four"… nil = symbole de base.
+    var symbol: String?
+    /// Repère écrit à côté du symbole sur le schéma électrique (pièce…).
+    var label: String?
 
     static func make(_ kind: ItemKind) -> Item {
         var i = Item(kind: kind)
@@ -151,6 +155,52 @@ struct Circuit: Codable, Equatable {
     var amps: Int
     /// Couleur sur le plan (#RRGGBB).
     var color: String
+    /// Schéma électrique (v1.30) : l'interrupteur différentiel du circuit (id dans Plan.panel.rcds), la section du câble (mm²)
+    /// et les points ajoutés dans le schéma sans être posés sur le plan.
+    var rcd: String?
+    var section: Double?
+    var extras: [CircuitExtra]?
+}
+extension Circuit {
+    enum CodingKeys: String, CodingKey { case id, name, kind, amps, color, rcd, section, extras }
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try c.decodeIfPresent(String.self, forKey: .name) ?? "Circuit"
+        kind = try c.decodeIfPresent(String.self, forKey: .kind) ?? "prises"
+        amps = (try? c.decodeIfPresent(Int.self, forKey: .amps)) ?? Int((try? c.decodeIfPresent(Double.self, forKey: .amps)) ?? 16)
+        color = try c.decodeIfPresent(String.self, forKey: .color) ?? "#E0A100"
+        rcd = try? c.decodeIfPresent(String.self, forKey: .rcd)
+        section = try? c.decodeIfPresent(Double.self, forKey: .section)
+        extras = try? c.decodeIfPresent([CircuitExtra].self, forKey: .extras)
+    }
+}
+/// Un point ajouté dans le schéma électrique (prise, lampe, appareil), × count.
+struct CircuitExtra: Codable, Equatable {
+    var id: String
+    var symbol: String
+    var label: String?
+    var count: Int?
+}
+/// Le tableau électrique et son arrivée (v1.30). Les valeurs absentes prennent celles d'une maison courante (voir schema.js).
+struct ElecPanel: Codable, Equatable {
+    var supply: String?
+    var power: String?
+    var meter: String?
+    var mainAmps: Double?
+    var mainSens: Double?
+    var headCable: String?
+    var surge: Bool?
+    var earthCable: String?
+    var earthOhm: Double?
+    var rcds: [RCD]?
+    struct RCD: Codable, Equatable {
+        var id: String
+        var name: String?
+        var amps: Double?
+        var type: String?
+        var sens: Double?
+    }
 }
 
 /// Le type d'une pièce, posé à un endroit du plan (la pièce fermée qui contient `pos`).
@@ -191,6 +241,8 @@ struct Plan: Codable, Equatable {
     var terrain: Terrain?
     /// Lignes de construction (v1.27) : droites infinies passant par deux points, [x1, y1, x2, y2] en cm. Jamais imprimées.
     var guides: [[Double]]?
+    /// Schéma électrique (v1.30) : arrivée, disjoncteur de branchement, terre, interrupteurs différentiels.
+    var panel: ElecPanel?
 
     init(name: String, type: PlanType) {
         self.name = name
@@ -198,7 +250,7 @@ struct Plan: Codable, Equatable {
         self.floor = type == .exterieur ? "pelouse" : "parquet-clair"
     }
 
-    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor, photos, rooms, versionName, versions, circuits, level, roof, roofPitch, underlay, slab, terrain, guides }
+    enum CodingKeys: String, CodingKey { case id, name, type, walls, items, furniture, floor, wallColor, photos, rooms, versionName, versions, circuits, level, roof, roofPitch, underlay, slab, terrain, guides, panel }
 
     // Les anciens fichiers (v1.0) n'ont pas les nouveaux champs : on met des valeurs par défaut.
     init(from decoder: Decoder) throws {
@@ -223,6 +275,7 @@ struct Plan: Codable, Equatable {
         slab = try c.decodeIfPresent(Double.self, forKey: .slab)
         terrain = try? c.decodeIfPresent(Terrain.self, forKey: .terrain)
         guides = (try? c.decodeIfPresent([[Double]].self, forKey: .guides))?.filter { $0.count == 4 }
+        panel = try? c.decodeIfPresent(ElecPanel.self, forKey: .panel)
     }
 
     // MARK: versions (avant / après travaux…)

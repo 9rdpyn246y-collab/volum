@@ -1,5 +1,15 @@
 # Journal des versions
 
+## v1.30 — 2026-12-10
+- Nouveau : le schéma électrique complet (schéma unifilaire), aux normes NF C 15-100, avec les vrais symboles (NF EN 60617), sans la maison : seulement les symboles reliés à leurs disjoncteurs.
+  - Tout y est : arrivée ENEDIS et câble de branchement, compteur Linky, câble vers le disjoncteur de branchement (AGCP 500 mA), parafoudre, barrette et prise de terre, interrupteurs différentiels 30 mA (type AC ou A), disjoncteurs (courbe C), câble de chaque circuit (U1000 R2V 3G1,5 / 2,5 / 6…), puis chaque prise, lampe, interrupteur et appareil.
+  - Un éditeur : clique sur l'arrivée, la terre, un différentiel, un circuit ou un symbole pour le modifier ; ajoute des circuits, des différentiels et des symboles (bibliothèque à gauche) ; « Proposer depuis le plan » ; vérification de la norme (8 points par circuit, sections de câble, type A pour la plaque, le lave-linge et la borne de recharge, au moins 2 différentiels…).
+  - Imprimer / PDF en A3 paysage, avec un cartouche (projet, client, indice, page).
+  - Mac : menu Présentation → « Schéma électrique (unifilaire)… » (⇧⌥⌘E) ou le bouton dans le panneau du plan ; site : touche U, menu ⋯ ou le bouton dans le panneau du plan.
+- Nouveau : la catégorie « Symboles électriques » dans les meubles (33 symboles : prises double, commandée, étanche, USB, applique, spot, réglette, va-et-vient, poussoir, variateur, détecteur, télérupteur, lave-linge, four, plaque, chauffe-eau, VMC, radiateur, volet roulant, borne de recharge, RJ45, TV…). Choisis-en un, puis clique sur un mur (ou au plafond pour une lampe).
+- Le plan, le PDF et sa légende utilisent maintenant ces symboles normalisés. Dans le panneau d'une prise, d'une lampe ou d'un interrupteur : « Symbole » et « Repère » (écrit sur le schéma).
+- « Proposer les circuits » met chaque appareil (lave-linge, four, plaque…) sur son propre circuit, au bon calibre, et laisse les prises RJ45 / TV hors du tableau.
+
 ## v1.29 — 2026-12-10
 - Nouveau : les clés API ChatGPT (OpenAI) et Gemini (Google), comme la clé Claude. Choisis ton IA (Mac : menu Volum → Choisir mon IA ; site : « Changer d'IA »), puis le bouton clé (Mac) ou « Clé API… » (site) : l'IA répond directement dans Volum et modifie le plan (meubles, murs, portes, fenêtres, prises, matières), avec la liste de ce qu'elle a changé et « Annuler ».
 - Site : la clé Claude marche aussi maintenant. La clé reste dans ce navigateur, sur cet appareil.
