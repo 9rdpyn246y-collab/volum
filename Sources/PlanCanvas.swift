@@ -376,6 +376,13 @@ final class PlanCanvas: NSView {
                 if i.kind == .lightSwitch && !pr.switches { continue }
                 if i.kind == .lamp && !pr.lamps { continue }
             } else if !i.kind.isOpening && !Layer.items.isOn && !showElectric { continue }
+            // filtre de l'électricité (v1.33) : le reste est estompé
+            if pr == nil, !Electric.matches(i, editor.elecFilter, in: plan, rooms: rooms) {
+                NSGraphicsContext.saveGraphicsState(); NSGraphicsContext.current?.cgContext.setAlpha(0.13)
+                drawItem(i, plan: plan)
+                NSGraphicsContext.restoreGraphicsState()
+                continue
+            }
             drawItem(i, plan: plan)
         }
         for r in rooms where pr?.areas ?? showAreas {
@@ -1111,7 +1118,10 @@ final class PlanCanvas: NSView {
             }
         }
         // anneau de couleur autour de chaque élément électrique
+        let ef = printing == nil ? editor.elecFilter : ""
+        let roomsF = ef.isEmpty ? [] : Rooms.find(in: plan)
         for i in plan.items where i.kind == .outlet || i.kind == .lamp || i.kind == .lightSwitch {
+            if !Electric.matches(i, ef, in: plan, rooms: roomsF) { continue }
             let v = toView(Norms.point(of: i, in: plan))
             let r: CGFloat = 11
             let ring = NSBezierPath(ovalIn: CGRect(x: v.x - r, y: v.y - r, width: r * 2, height: r * 2))

@@ -684,6 +684,14 @@ final class Inspector: NSView {
             // réglage lu directement : au lancement, la fenêtre principale n'existe pas encore (plantage de la 1.17)
             showEl.state = UserDefaults.standard.bool(forKey: "VolumPlanElectrique") ? .on : .off
             stack.addArrangedSubview(showEl)
+            // filtre (v1.33) : un circuit, une pièce ou un type ; le reste est estompé
+            let fch = Electric.filterChoices(plan)
+            if !editor.elecFilter.isEmpty, !fch.contains(where: { $0.0 == editor.elecFilter }) { editor.elecFilter = "" }
+            let filterList: [(id: String, name: String, color: NSColor?)] = fch.map { (id: $0.0, name: $0.1, color: nil) }
+            stack.addArrangedSubview(popupRow("Filtrer", ChoicePopup(filterList, selected: editor.elecFilter) { v in
+                if !v.isEmpty, !UserDefaults.standard.bool(forKey: "VolumPlanElectrique") { NSApp.sendAction(#selector(AppDelegate.toggleElectric(_:)), to: nil, from: nil) }
+                self.editor.elecFilter = v
+            }))
             for c in plan.circuits {
                 let n = Electric.count(of: c, in: plan), mx = Electric.maxPoints(c)
                 let b = ActionButton("\(c.name) · \(c.amps) A · \(n)/\(mx)") { [weak self] in self?.circuitMenu(c.id) }

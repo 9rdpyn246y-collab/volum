@@ -168,6 +168,8 @@ struct Circuit: Codable, Equatable {
     var extras: [CircuitExtra]?
     /// La pièce du circuit : un folio par pièce dans le schéma électrique (v1.31).
     var folio: String?
+    /// Pose du câble (v1.33) : "encastre", "tube" ou "apparent" ; nil = celle du tableau.
+    var mode: String?
 }
 extension Circuit {
     enum CodingKeys: String, CodingKey { case id, name, kind, amps, color, rcd, section, extras, folio }
@@ -207,6 +209,14 @@ struct ElecPanel: Codable, Equatable {
     var rcds: [RCD]?
     /// "auto" (à la suite, un seul folio si tout tient) ou "piece" (un folio par pièce).
     var folios: String?
+    /// v1.33 (voir elecpro.js) : pose des câbles par défaut, place du tableau sur le plan, modules par rangée,
+    /// prix du devis modifiés (clé de ligne → prix HT), taux horaire, TVA (%).
+    var mode: String?
+    var pos: Pt?
+    var rowSize: Double?
+    var prices: [String: Double]?
+    var rate: Double?
+    var vat: Double?
     struct RCD: Codable, Equatable {
         var id: String
         var name: String?

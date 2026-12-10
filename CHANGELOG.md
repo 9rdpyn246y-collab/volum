@@ -1,5 +1,13 @@
 # Journal des versions
 
+## v1.33 — 2026-12-10
+- Schéma électrique : quatre onglets, comme les logiciels d'électricien.
+  - « Plan et câbles » : la longueur de câble de chaque circuit, calculée sur la place des prises, lampes et interrupteurs (avec leurs hauteurs, comme dans la 3D) : du tableau au point le plus proche, puis de point en point, le long des murs, par le plafond pour l'éclairage, par le sol ou la plinthe pour les prises. Mode de pose réglable (encastré sous gaine ICTA, sous tube IRL, apparent en moulure), pour tout le tableau ou circuit par circuit. « Placer le tableau » : clique sur le plan pour dire où il est. Chaque point a son repère (3.2 = circuit Q3, 2e point).
+  - « Tableau » : le tableau en rangées de modules de 18 mm (13, 18 ou 24 par rangée), une rangée par différentiel avec son peigne, 20 % de réserve. Mêmes repères que le schéma (ID 1, Q1…) ; clique un module pour le modifier.
+  - « Nomenclature et devis » : tout le matériel (coffret, différentiels, disjoncteurs, câbles et gaines au mètre, boîtes, prises, interrupteurs…) et la main d'œuvre, avec des prix indicatifs que tu peux changer, la TVA (10 %, 20 % ou 5,5 %) et le taux horaire. « Exporter (tableur) » pour Excel ou Numbers.
+- « Imprimer / PDF (dossier) » : schéma unifilaire + plan électrique repéré + tableau + nomenclature et devis, avec des renvois cliquables : le repère Q3 du schéma ouvre le plan, un repère du plan ouvre la bonne page du schéma, un module du tableau ouvre son circuit.
+- Plan : « Filtrer » dans le panneau du plan (Plan électrique) pour ne voir qu'un circuit, une pièce, ou un type (prises, lampes, interrupteurs, appareils) ; le reste est estompé.
+
 ## v1.32 — 2026-12-10
 - Nouveau : personnaliser les couleurs, visibles en 3D pour le client.
   - Un mur : choisis-le, puis « Côté » (les deux côtés, ou un seul : « Côté chambre », « Côté salle de bain », « Côté extérieur »…) et sa couleur. Le côté choisi est marqué en orange sur le plan. Une partie du mur seulement : mets-y un coin (double-clic), puis colore chaque morceau.

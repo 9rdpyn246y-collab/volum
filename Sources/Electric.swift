@@ -6,6 +6,44 @@
 import Foundation
 
 enum Electric {
+    // MARK: filtre du plan (v1.33), comme electric.js elecMatch / filterChoices
+
+    static func isElectric(_ i: Item) -> Bool { i.kind == .outlet || i.kind == .lamp || i.kind == .lightSwitch }
+    /// Vrai si l'élément passe le filtre (les autres sont estompés sur le plan).
+    static func matches(_ i: Item, _ f: String, in plan: Plan, rooms: [Room]) -> Bool {
+        guard !f.isEmpty, isElectric(i), f.count > 2 else { return true }
+        let k = f.prefix(1), v = String(f.dropFirst(2))
+        let special = ElecSymbols.of(i)?.group == "Circuits spécialisés"
+        switch k {
+        case "c": return i.circuit?.uuidString == v
+        case "t":
+            if v == "special" { return special }
+            if v == "outlet" { return i.kind == .outlet && !special }
+            return i.kind.rawValue == v
+        case "r":
+            let xy = v.split(separator: ",").compactMap { Double($0) }
+            guard xy.count == 2, let r = rooms.first(where: { Norms.pointIn(Pt(x: xy[0], y: xy[1]), $0.axis) }) else { return false }
+            return Norms.pointIn(Norms.point(of: i, in: plan), r.axis)
+        default: return true
+        }
+    }
+    /// Les choix du filtre : (valeur, nom).
+    static func filterChoices(_ plan: Plan) -> [(String, String)] {
+        var out: [(String, String)] = [("", "Tout voir")]
+        for (k, c) in plan.circuits.enumerated() { out.append(("c:" + c.id.uuidString, "Circuit Q\(k + 1) · \(c.name)")) }
+        let rooms = Rooms.find(in: plan)
+        var seen: [String: Int] = [:]
+        for r in rooms {
+            let name = Norms.usage(of: r, in: plan, roomCount: rooms.count).0.short
+            seen[name, default: 0] += 1
+            var at = Rooms.centroid(r.axis)
+            if !Norms.pointIn(at, r.axis), r.axis.count > 2 { at = (r.axis[0] + r.axis[2]) * 0.5 }
+            out.append(("r:\(Int(at.x.rounded())),\(Int(at.y.rounded()))", "Pièce · " + name + ((seen[name] ?? 0) > 1 ? " \(seen[name]!)" : "")))
+        }
+        out += [("t:outlet", "Type · prises"), ("t:lamp", "Type · lampes"), ("t:lightSwitch", "Type · interrupteurs"), ("t:special", "Type · appareils (spécialisés)")]
+        return out
+    }
+
     static let colors = ["#E0A100", "#2F7DE1", "#D9480F", "#2E9D5B", "#9C36B5", "#0C8599", "#C2255C", "#5C7CFA", "#74B816", "#862E9C"]
 
     static func kindLabel(_ k: String) -> String {
