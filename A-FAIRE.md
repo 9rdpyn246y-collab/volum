@@ -6,7 +6,7 @@ Chaque version arrive par la mise à jour automatique.
 - Volum existe en **app Mac** (`Sources/`) et en **site web** (`web/`, en ligne sur GitHub Pages). Même dépôt, même numéro de version (celui d'`Info.plist`), mêmes fichiers `.volum`.
 - Chaque nouvelle fonction se fait **des deux côtés** dans la même version. Seule la façon de l'utiliser change (menus du Mac ↔ menu ⋯ du site).
 - Chaque push sur `main` remet le site en ligne (workflow « Site web ») ; la page ouverte propose « Rafraîchir » dès qu'une nouvelle version est en ligne.
-- Pas encore dans le web (à rattraper) : connecteur app Claude (Mac seulement : le site ne peut pas lancer de connecteur local ; il a « Demander à Claude » par claude.ai), Claude par clé API, clés API ChatGPT / Gemini (pas encore, ni Mac ni site), plan depuis des photos, scan iPhone (USDZ et All Data), création d'objets depuis une image ou un lien (l'import marche sur le site), vraies couleurs depuis les photos.
+- Pas encore dans le web (à rattraper) : connecteur app Claude (Mac seulement : le site ne peut pas lancer de connecteur local ; il a « Demander à Claude » par claude.ai), plan depuis des photos, scan iPhone (USDZ et All Data), création d'objets depuis une image ou un lien (l'import marche sur le site), vraies couleurs depuis les photos.
 
 ## En cours
 Ordre validé par Marc le 2026-12-09 : de v1.17 à v1.28, une MAJ par étape (Mac + site), puis les clés API ChatGPT / Gemini.
@@ -14,13 +14,13 @@ Ordre validé par Marc le 2026-12-09 : de v1.17 à v1.28, une MAJ par étape (Ma
 ## Pour les pros (archi, maîtres d'œuvre) — ajouté le 2026-12-09
 Ce qui manque face à AutoCAD, SketchUp, ArchiCAD et Twinmotion, dans l'ordre conseillé (le plus utile d'abord) :
 - [ ] Plus tard : rendu par lancer de rayons (path tracing), matières photo-réalistes, vidéo d'une visite (parcours libre).
-- [ ] Ensuite : clés API ChatGPT / Gemini (réponse directe dans Volum, comme la clé Claude).
 Atouts de Volum à garder en avant : scan iPhone avec vraies couleurs, IA qui modifie le plan, norme NF C 15-100, site web gratuit, prise en main en 5 minutes.
 
 ## Écarté
 - Liste de courses / devis (choix de Marc, 2026-12-08).
 
 ## Fait
+- [x] v1.29 — Clés API ChatGPT (API Responses d'OpenAI) et Gemini (generateContent de Google) : réponse directe et outils qui modifient le plan, comme Claude ; clé Claude aussi sur le site ; modèle réglable (Mac + site). Choix faits seuls : modèles par défaut gpt-6.2-astra et gemini-3.8-flash (ceux des documentations) ; sur le site, la clé est gardée dans le navigateur ; les photos de la pièce ne sont envoyées que sur Mac (le site n'a pas encore de photos de pièce).
 - [x] v1.28 — Matières depuis une photo : sol, murs ou un mur avec une photo à sa taille réelle dans la 3D, couleur moyenne en 2D / façades / PDF, gardées dans le projet et le .volum (Mac + site). Choix faits seuls : Volum prend un carré au centre de la photo (pas encore d'outil pour recadrer : prendre la matière de près) ; sur le site, les photos comptent dans la mémoire du navigateur (alerte si elle est pleine).
 - [x] v1.27 — Dessin précis : saisie longueur / longueur<angle / décalage dx;dy, accrochages fins (extrémité, milieu, intersection, perpendiculaire, sur le mur, sur une ligne), lignes de construction (C), arcs par 3 points (A), décaler un mur (copie parallèle) (Mac + site). Choix faits seuls : un arc est fait de petits murs droits (environ 40 cm), pour que la 3D, l'IFC, les métrés et les façades marchent sans changement ; les angles se comptent comme en DAO (0° à droite, sens inverse des aiguilles d'une montre, le haut positif).
 - [x] v1.26 — Terrain : parcelle (rectangle avec reculs, ou trouvée au cadastre par l'adresse via les services de l'IGN), pente et sens de la pente en 3D avec soubassement, reculs et emprise au sol sur le plan, terrain naturel en façades et coupe, métrés du terrain, calque PARCELLE en DXF (Mac + site). Choix faits seuls : le terrain appartient au rez-de-chaussée ; la recherche cadastre n'a pas pu être essayée sur le vrai service depuis mon serveur (bloqué), à vérifier chez toi.

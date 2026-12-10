@@ -1371,6 +1371,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         step("Claude via claude.ai (sans clé)") {
             guard self.main.claudePanel.webSelfTest() else { print("SMOKE ÉCHEC claude.ai"); exit(19) }
         }
+        step("clés API ChatGPT / Gemini") {
+            if let e = AIKeyChat.selfTest(ClaudeSession()) { print("SMOKE ÉCHEC clés API : " + e); exit(41) }
+            let was = AIChoice.current
+            for ai in AIChoice.allCases { AIChoice.current = ai; self.main.claudePanel.aiChanged() }
+            AIChoice.current = was; self.main.claudePanel.aiChanged()
+            print("SMOKE clés API : outils OpenAI et Gemini OK (\(AIKeys.model(.chatgpt)), \(AIKeys.model(.gemini)))")
+        }
         step("présentation du premier lancement") {
             guard WelcomeFlow.selfTest(in: self.window) else { print("SMOKE ÉCHEC présentation"); exit(23) }
             for ai in AIChoice.allCases { _ = ai.link(for: "test") }

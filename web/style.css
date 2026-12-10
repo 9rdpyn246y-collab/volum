@@ -97,7 +97,7 @@ h2 { font-size: 15px; font-weight: 650; color: var(--ink); margin: 26px 0 12px; 
 .field label { color: var(--text); font-size: 13px; }
 .field .num { display: flex; align-items: center; background: #fff; border: 1px solid var(--line); border-radius: 7px; padding: 0 8px; width: 112px; }
 .field .num:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
-.field input[type=number], .field input[type=text] { border: 0; outline: none; width: 100%; padding: 6px 0; background: none; text-align: right; -moz-appearance: textfield; }
+.field input[type=number], .field input[type=text], .field input[type=password] { border: 0; outline: none; width: 100%; padding: 6px 0; background: none; text-align: right; -moz-appearance: textfield; }
 .field input::-webkit-outer-spin-button, .field input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
 .field .unit { color: var(--dim); font-size: 12px; margin-left: 4px; }
 .field select { background: #fff; border: 1px solid var(--line); border-radius: 7px; padding: 5px 6px; max-width: 150px; }
