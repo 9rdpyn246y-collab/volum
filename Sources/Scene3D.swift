@@ -27,6 +27,9 @@ enum Scene3D {
         let outdoor = plan.type == .exterieur
 
         let doorMat = material(NSColor(calibratedRed: 0.55, green: 0.38, blue: 0.24, alpha: 1), roughness: 0.6)
+        let garageMat = material(NSColor(calibratedRed: 0.89, green: 0.90, blue: 0.91, alpha: 1), roughness: 0.45)
+        let grooveMat = material(NSColor(calibratedRed: 0.66, green: 0.68, blue: 0.71, alpha: 1), roughness: 0.5)
+        let metalMat = material(NSColor(calibratedRed: 0.79, green: 0.80, blue: 0.82, alpha: 1), roughness: 0.25)
         let glassMat = material(NSColor(calibratedRed: 0.62, green: 0.80, blue: 1.0, alpha: 1), roughness: 0.05, transparency: 0.35)
         let frameMat = material(NSColor(white: 0.97, alpha: 1), roughness: 0.4)
         let plasticMat = material(NSColor(white: 0.98, alpha: 1), roughness: 0.3)
@@ -135,12 +138,10 @@ enum Scene3D {
                 if o.kind == .door && walk {
                     // en visite, les portes sont ouvertes : on passe d'une pièce à l'autre
                 } else if o.kind == .door {
-                    box(s + 1, e - 1, o.elevation, top - 0.5, doorMat, depth: 4, z: 0)
-                    let knob = SCNSphere(radius: 0.03); knob.firstMaterial = frameMat
-                    for side in [-1.0, 1.0] {
-                        let k = SCNNode(geometry: knob)
-                        k.position = SCNVector3(m(e - 10), m(o.elevation + 100), m(side * 3))
-                        node.addChildNode(k)
+                    // vantaux, rail, poignées selon le type de porte (v1.50) ; la normale du plan correspond à −z
+                    for q in Doors.parts(w, o, s, e, max(o.elevation, 0), top) {
+                        let mt = q.mat == "garage" ? garageMat : q.mat == "groove" ? grooveMat : q.mat == "metal" ? metalMat : doorMat
+                        box(q.t - q.dt / 2, q.t + q.dt / 2, q.y - q.dy / 2, q.y + q.dy / 2, mt, depth: q.dz, z: -q.off)
                     }
                 } else {
                     box(s, e, o.elevation, top, glassMat, depth: 2)

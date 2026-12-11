@@ -131,7 +131,7 @@ enum Ifc {
                     let fShape = w.add("IFCPRODUCTDEFINITIONSHAPE($,$,(\(box(m(wd) / 2, 0, m(wd), i.kind == .door ? 0.05 : 0.07, m(i.height)))))")
                     let el: String
                     if i.kind == .door {
-                        el = w.add("IFCDOOR('\(guid(i.id))',$,'Porte',$,$,\(fp),\(fShape),$,\(num(m(i.height))),\(num(m(wd))),.DOOR.,.SINGLE_SWING_LEFT.,$)")
+                        el = w.add("IFCDOOR('\(guid(i.id))',$,'Porte',$,$,\(fp),\(fShape),$,\(num(m(i.height))),\(num(m(wd))),.DOOR.,.\(Doors.ifcOperation(wall, i)).,$)")
                     } else {
                         el = w.add("IFCWINDOW('\(guid(i.id))',$,\(str("Fenêtre")),$,$,\(fp),\(fShape),$,\(num(m(i.height))),\(num(m(wd))),.WINDOW.,.SINGLE_PANEL.,$)")
                     }
@@ -476,6 +476,7 @@ enum Ifc {
             it.t = min(max(t, wd / 2), max(w.length - wd / 2, wd / 2))
             it.width = wd; it.height = ht
             it.elevation = door ? 0 : max(0, (cm(T.o[2]) - storeys[k].z).rounded())
+            if door, let op = arg(e, 11)?.en, let st = Doors.style(fromIfc: op) { it.style = st }   // type de porte (v1.50)
             plans[k].items.append(it)
             if door { nd += 1 } else { nwin += 1 }
         }

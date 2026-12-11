@@ -1,5 +1,16 @@
 # Journal des versions
 
+## v1.50 — 2026-12-11
+- Plusieurs types de portes, avec leurs dimensions et leur sens, maintenant aussi dans l'app Mac (sur le site depuis la v1.46).
+  - Dans le panneau de droite, une porte a maintenant un « Type » : simple battant, double battant, va-et-vient, coulissante en applique, coulissante double, à galandage (elle rentre dans la cloison), galandage double, pliante (accordéon) et porte de garage (sectionnelle).
+  - Largeur et hauteur réglables pour chaque type. Pour une double battant, tu règles aussi la largeur du grand vantail (l'autre prend le reste).
+  - Sens : « S'ouvre vers » (la pièce de chaque côté) et « Poussant gauche / droite » pour les battants ; « Rail » (de quel côté du mur) et « Coulisse vers la gauche / la droite » pour les coulissantes et le galandage.
+  - Le plan dessine le bon symbole : arc d'ouverture pour les battants, rail et vantail décalé avec une flèche pour les coulissantes, poche dans le mur pour le galandage, zigzag pour la pliante, rails en pointillés pour la porte de garage. Pareil dans l'export DXF et le dossier PDF.
+  - La 3D suit : deux vantaux, porte posée devant le mur avec son rail, porte de garage à lames, poignées au bon endroit.
+  - Métrés : les portes sont comptées par type. IFC : le type d'ouverture est écrit (et relu à l'import).
+  - Le dernier type choisi est repris pour les portes suivantes. L'IA peut aussi poser une porte d'un type donné.
+  - Les anciens plans s'ouvrent comme avant : leurs portes restent des portes simple battant.
+
 ## v1.49 — 2026-12-11
 - Nouveau : « À propos de Volum », sur le site et sur le Mac.
   - Sur le Mac : menu Volum → « À propos de Volum ». Sur le site : menu ⋯ → « À propos de Volum », ou le lien en bas de l'accueil.
