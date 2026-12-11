@@ -13,6 +13,7 @@ function inline(s) {
   return esc(s)
     .replace(/\*\*(.+?)\*\*/g, '<b>$1</b>')
     .replace(/`([^`]+)`/g, '<code>$1</code>')
+    .replace(/« /g, '«\u00a0').replace(/ ([»:;?!])/g, '\u00a0$1') // espaces insécables à la française
     .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2"' + linkTarget + '>$1</a>');
 }
 const noComments = (md) => String(md || '').replace(/<!--[\s\S]*?-->/g, '');
