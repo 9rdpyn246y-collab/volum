@@ -23,16 +23,19 @@ enum PhotoPlan {
     /// Demande les photos, puis les réglages. Rend nil si on annule.
     static func ask() -> Request? {
         let open = NSOpenPanel()
-        open.title = "Choisis les photos de la pièce, ou la photo d'un plan papier"
+        open.title = "Choisis les photos ou une vidéo de la pièce, ou la photo d'un plan papier"
+        open.message = "Une vidéo ? Volum en tire 8 images (filme lentement le tour de la pièce)."
         open.prompt = "Choisir"
-        open.allowedContentTypes = [.image]
+        open.allowedContentTypes = [.image, .movie]
         open.allowsMultipleSelection = true
         guard open.runModal() == .OK, !open.urls.isEmpty else { return nil }
-        let urls = Array(open.urls.prefix(10))
+        // v1.40 : une vidéo devient 8 images (les IA ne lisent pas les vidéos)
+        let urls = Array(VideoFrames.expand(open.urls).prefix(12))
+        guard !urls.isEmpty else { MarcUpdater.showAlert("Plan depuis des photos", "Je n'arrive pas à lire cette vidéo. Essaie une vidéo .mov ou .mp4, ou des photos."); return nil }
 
         let a = NSAlert()
         a.messageText = "Nouveau plan depuis \(urls.count == 1 ? "une photo" : "\(urls.count) photos")"
-        a.informativeText = "Claude regarde les photos et dessine un plan de départ : murs, cotes estimées, portes, fenêtres, prises, lampes et meubles. Tu ajustes ensuite les cotes.\nUne mesure que tu connais rend le plan bien plus juste."
+        a.informativeText = "Claude regarde les photos et dessine un plan de départ : murs, portes, fenêtres, prises, lampes et meubles. Les longueurs sont estimées : elles seront marquées « à vérifier » (en ambre) et tu les valides une par une.\nUne mesure que tu connais rend le plan bien plus juste."
         let name = NSTextField(string: ""); name.placeholderString = "ex. Ma chambre"
         let typePop = NSPopUpButton(frame: .zero, pullsDown: false)
         typePop.addItems(withTitles: PlanType.allCases.map(\.label))
@@ -127,7 +130,7 @@ enum PhotoPlan {
         """
         switch r.source {
         case .room:
-            t += "\nLes photos montrent la pièce sous plusieurs angles. Croise-les pour retrouver la forme, les ouvertures et le mobilier. Sers-toi des objets de taille connue (portes ~83 cm de large et ~204 cm de haut, prises, lits, plans de travail ~90 cm de haut) pour estimer l'échelle."
+            t += "\nLes photos (parfois des images tirées d'une vidéo, dans l'ordre du tour de la pièce) montrent la pièce sous plusieurs angles. Croise-les pour retrouver la forme, les ouvertures et le mobilier. Sers-toi des objets de taille connue (portes ~83 cm de large et ~204 cm de haut, prises, lits, plans de travail ~90 cm de haut) pour estimer l'échelle."
         case .paper:
             t += "\nLa photo montre un plan papier ou un croquis. Recopie fidèlement la forme et les cotes écrites dessus. Si des cotes sont lisibles, elles priment sur tout le reste. Ignore la perspective de la photo."
         }
@@ -239,6 +242,9 @@ enum PhotoPlan {
         let height = r.ceiling
         let thick = dbl(input["epaisseur_murs"]).map { min(max($0, 5), 40) } ?? r.type.defaultThickness
         plan.addPolygon(pts, height: height, thickness: thick)
+        // v1.40 : longueurs estimées sur les photos → « à vérifier » ; le mur le plus long est juste s'il a servi d'échelle
+        let longestID = r.reference == .longestWall && r.referenceValue != nil ? plan.walls.max(by: { $0.length < $1.length })?.id : nil
+        for i in plan.walls.indices where plan.walls[i].id != longestID { plan.walls[i].estimated = true }
         if let s = input["sol"] as? String, Materials.floors.contains(where: { $0.id == s }) { plan.floor = s }
         if let s = RealColors.valid(input["couleur_murs"]) { plan.wallColor = s }
         if let s = RealColors.valid(input["sol_couleur"]) { plan.floor = String(plan.floor.split(separator: "#").first ?? "") + s }
@@ -301,7 +307,8 @@ enum PhotoPlan {
                 onPlan(plan)
                 let a = NSAlert()
                 a.messageText = "Plan dessiné : « \(plan.name) »"
-                a.informativeText = "C'est un plan de départ. Vérifie les cotes au mètre et ajuste-les en cliquant dessus.\n\n" + (notes ?? "")
+                let nEst = plan.walls.filter { $0.estimated == true }.count
+                a.informativeText = "C'est un plan de départ : j'ai estimé les longueurs. Les \(nEst) cotes en ambre (« ≈ … ? ») sont à vérifier au mètre : dans le panneau de droite, « Cotes à vérifier » les montre une par une ; confirme-les ou tape la vraie mesure.\n\n" + (notes ?? "")
                 a.runModal()
             } else {
                 MarcUpdater.showAlert("Plan depuis des photos", err ?? "Ça n'a pas marché.")

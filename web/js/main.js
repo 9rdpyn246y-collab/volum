@@ -7,6 +7,7 @@ import {
 } from './model.js';
 import * as Cat from './catalog.js';
 import { newVersion, switchVersion, deleteCurrentVersion, straighten, wallNormal, makeWall, makeItem as makeItemFor } from './model.js';
+import * as Video from './video.js';
 import { buildPrompt, aiLink, AIS, currentAI, setAI, parseActions, applyActions, runAction, SCAN_QUESTION } from './claude.js';
 import * as Keys from './aikeys.js';
 import { describe as describeChanges, USER, VOLUM, aiAuthor } from './journal.js';
@@ -697,6 +698,10 @@ function renderInspector() {
       const iss0 = checkNorms(plan).filter((n) => n.level > 0);
       const ng0 = Pre.guidesOf(plan).length, nc = (plan.circuits || []).length;
       const roofTxt = { plat: 'toit plat', 'deux-pans': '2 pans', 'quatre-pans': '4 pans' }[plan.roof] || '';
+      // cotes estimées par l'IA (v1.40) : une ligne en ambre tant qu'il en reste à vérifier
+      const nEst = plan.walls.filter((w) => w.estimated).length;
+      if (nEst) el.append(h('div', { class: 'nav-list' },
+        navRow('verifier', 'Cotes à vérifier', { text: String(nEst), warn: true }, () => nextEstimated())));
       el.append(h('div', { class: 'nav-list' },
         navRow('pieces', 'Pièces et surfaces', rooms0.length ? String(rooms0.length) : '', () => openPage('pieces')),
         navRow('matieres', 'Murs et sols', '', () => openPage('matieres')),
@@ -869,7 +874,17 @@ function renderInspector() {
     el.append(h('div', { class: 'seg seg-full', role: 'tablist' }, [['mesures', 'Mesures'], ['couleur', 'Couleur']].map(([k, n]) =>
       h('button', { role: 'tab', 'aria-selected': String(wallTab === k), class: wallTab === k ? 'on' : '', onclick: () => { wallTab = k; renderInspector(); } }, n))));
     if (wallTab === 'mesures') {
-    el.append(numField('Longueur', wallLength(w), 'cm', (v) => ch(() => setWallLength(w, v)), { min: 5 }));
+    if (w.estimated) {
+      // v1.40 : longueur estimée par l'IA (photos, vidéo) : on la confirme ou on tape la vraie mesure
+      const left = editor.plan.walls.filter((x) => x.estimated && x.id !== w.id).length;
+      el.append(h('div', { class: 'verify-box', role: 'status' },
+        h('p', { class: 'small warn-text', style: 'margin:0 0 4px;font-weight:600' }, '≈ Longueur estimée, à vérifier'),
+        h('p', { class: 'small muted', style: 'margin:0 0 8px' }, 'L\'IA l\'a estimée sur les photos ou la vidéo. Mesure ce mur au mètre : si c\'est juste, confirme ; sinon tape la vraie longueur juste en dessous.'),
+        h('div', { class: 'btn-row' },
+          h('button', { class: 'btn primary', onclick: () => { ch(() => { delete w.estimated; }); if (left) nextEstimated(); } }, 'C\'est juste'),
+          left ? h('button', { class: 'btn', onclick: () => nextEstimated(w.id) }, `Suivante (${left})`) : null)));
+    }
+    el.append(numField('Longueur', wallLength(w), 'cm', (v) => ch(() => { setWallLength(w, v); delete w.estimated; }), { min: 5 }));
     el.append(numField('Hauteur', w.height, 'cm', (v) => ch(() => { w.height = Math.max(v, 10); }), { min: 10 }));
     el.append(numField('Épaisseur', w.thickness, 'cm', (v) => ch(() => { w.thickness = Math.min(Math.max(v, 2), 100); delete w.layers; delete w.composition; }), { min: 2 }));
     el.append(selectField('Composition', w.layers?.length ? (w.composition || '?') : '', [['', 'Mur simple'], ...Struct.COMPOSITIONS.map((c) => [c.id, c.name]), ...(w.layers?.length && !Struct.COMPOSITIONS.some((c) => c.id === w.composition) ? [['?', 'Couches importées']] : [])],
@@ -1114,6 +1129,33 @@ async function doStraighten() {
     n ? 'Les angles presque droits (à 7° près) sont maintenant de vrais 90°. Les coins restent accrochés. Ctrl/⌘ Z pour annuler.' : 'Les murs presque droits sont déjà bien droits.', [], 'OK');
 }
 
+/** Vidéo de la pièce → 2 planches de 4 images à glisser dans la conversation (les IA ne lisent pas les vidéos). */
+async function videoToImages(note, ai) {
+  const file = await new Promise((resolve) => {
+    const inp = h('input', { type: 'file', accept: 'video/*', style: 'display:none' });
+    inp.addEventListener('change', () => resolve(inp.files[0] || null)); document.body.append(inp); inp.click(); setTimeout(() => inp.remove(), 60000);
+  });
+  if (!file) return;
+  note.textContent = 'Volum prend 8 images dans la vidéo…';
+  try {
+    const blobs = await Video.sheets(await Video.frames(file, 8));
+    const base = safe((file.name || 'video').replace(/\.[^.]+$/, ''));
+    blobs.forEach((b, i) => download(`${base} - images ${i + 1}.jpg`, b, 'image/jpeg'));
+    note.textContent = `${blobs.length} planches de 4 images enregistrées dans tes téléchargements. Glisse-les dans ${ai.name} avec ta question, par exemple : « Dessine le plan de cette pièce. Le grand mur fait 380 cm. » ${ai.name} estime les longueurs : elles seront marquées « à vérifier ».`;
+  } catch {
+    note.textContent = 'Je n\'arrive pas à lire cette vidéo dans le navigateur. Essaie une vidéo .mp4 ou .mov, ou prends des photos.';
+  }
+}
+
+/** Cotes estimées par l'IA (v1.40) : sélectionne le prochain mur à vérifier (après `after`), onglet Mesures. */
+function nextEstimated(after) {
+  const ws = (editor.plan?.walls || []).filter((w) => w.estimated);
+  if (!ws.length) { renderInspector(); return; }
+  const k = ws.findIndex((w) => w.id === after);
+  wallTab = 'mesures';
+  editor.select({ kind: 'wall', id: ws[(k + 1) % ws.length].id });
+}
+
 // ---------- Claude (sans clé API : on passe par claude.ai, avec l'abonnement de chacun) ----------
 let claudeText = '';
 function askClaude() {
@@ -1147,7 +1189,9 @@ function askClaude() {
     const before = JSON.parse(JSON.stringify(editor.plan));
     editor.acting(aiAuthor(ai.name), () => editor.change((p) => { r = applyActions(p, list); }));
     if (!r.done) editor.undo();
+    const nEst = r.done ? editor.plan.walls.filter((w) => w.estimated && !before.walls.some((b) => b.id === w.id)).length : 0;
     note.textContent = (r.done ? `${r.done} changement${r.done > 1 ? 's' : ''} appliqué${r.done > 1 ? 's' : ''} au plan.` : 'Aucun changement n\'a pu être appliqué.')
+      + (nEst ? ` ${nEst} longueur${nEst > 1 ? 's' : ''} estimée${nEst > 1 ? 's' : ''} : vérifie-les au mètre (en ambre sur le plan, ligne « Cotes à vérifier »).` : '')
       + (r.errors.length ? ' Pas fait : ' + r.errors.join(' ; ') : '');
     changesBox.innerHTML = '';
     if (r.done) {
@@ -1164,7 +1208,8 @@ function askClaude() {
     h('p', { class: 'muted small' }, `Avec ton compte ${ai.name}, sans clé API : Volum ouvre ${ai.site} avec ta question et tout le plan (cotes, murs, portes, prises, meubles). Tu peux y glisser des photos de la pièce pour les couleurs et les matières.`),
     q,
     h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Faire le plan avec ton iPhone (scan LiDAR, vidéo ou photos) ? ',
-      h('button', { type: 'button', class: 'link', onclick: () => { q.value = SCAN_QUESTION; q.focus(); } }, 'Demande-lui l\'appli et les étapes')),
+      h('button', { type: 'button', class: 'link', onclick: () => { q.value = SCAN_QUESTION; q.focus(); } }, 'Demande-lui l\'appli et les étapes'), ' · ',
+      h('button', { type: 'button', class: 'link', onclick: () => videoToImages(note, ai) }, 'Images d\'une vidéo…')),
     h('div', { class: 'actions', style: 'justify-content:space-between;align-items:center;margin:8px 0 14px' },
       h('button', { type: 'button', class: 'btn primary', onclick: send }, 'Ouvrir dans ' + ai.site),
       h('span', {}, h('button', { type: 'button', class: 'link', onclick: () => editKey(ai) }, 'Clé API…'), ' · ',
