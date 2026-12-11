@@ -32,7 +32,7 @@ export function tools() {
     { name: 'modifier_meuble', description: 'Déplace, tourne, redimensionne ou recolore un meuble existant.',
       input_schema: obj({ id: str, x: num, y: num, rotation: num, largeur: num, profondeur: num, hauteur: num, couleur: colors, nom: str }, ['id']) },
     { name: 'supprimer', description: 'Supprime un meuble, un mur ou un élément (porte, fenêtre, prise, interrupteur, lampe) par son id.', input_schema: obj({ id: str }, ['id']) },
-    { name: 'ajouter_mur', description: 'Ajoute un mur de (x1, y1) à (x2, y2).', input_schema: obj({ x1: num, y1: num, x2: num, y2: num, epaisseur: num, hauteur: num }, ['x1', 'y1', 'x2', 'y2']) },
+    { name: 'ajouter_mur', description: 'Ajoute un mur de (x1, y1) à (x2, y2). Par défaut sa longueur est marquée « estimée, à vérifier » ; estime = false si l\'utilisateur a donné la vraie mesure.', input_schema: obj({ x1: num, y1: num, x2: num, y2: num, epaisseur: num, hauteur: num, estime: { type: 'boolean' } }, ['x1', 'y1', 'x2', 'y2']) },
     { name: 'ajouter_element', description: 'Ajoute une porte, une fenêtre, une prise ou un interrupteur sur un mur (wall_id, t), ou une lampe / un spot encastré au plafond (x, y). Suis la norme NF C 15-100 (prises à 30 cm du sol, interrupteurs à 110 cm près des portes, pas de prise à moins de 60 cm de la douche ou de la baignoire).',
       input_schema: obj({ type: { type: 'string', enum: ['porte', 'fenetre', 'prise', 'interrupteur', 'lampe', 'spot'] }, wall_id: str, t: num, x: num, y: num, largeur: num, hauteur: num, hauteur_du_sol: num }, ['type']) },
     { name: 'changer_matieres', description: 'Change la matière du sol et/ou la couleur des murs du plan.',

@@ -279,6 +279,7 @@ final class Editor {
         guard v > 1 else { return }
         edit { p in
             guard let k = p.walls.firstIndex(where: { $0.id == id }) else { return }
+            p.walls[k].estimated = nil   // la vraie mesure tapée : plus « à vérifier » (v1.40)
             let old = p.walls[k].b
             let nb = p.walls[k].a + p.walls[k].dir * v
             p.walls[k].b = nb

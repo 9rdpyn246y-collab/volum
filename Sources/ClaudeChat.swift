@@ -61,6 +61,7 @@ final class ClaudeSession {
     Laisse au moins 60 à 70 cm de passage devant les armoires, autour du lit et devant le bureau. Ne bloque pas les portes (regarde leur largeur et leur ouverture) ni les fenêtres avec des meubles hauts.
     Éléments sur les murs : wall_id + t = distance en cm depuis le point a du mur jusqu'au centre de l'élément.
     Les identifiants courts (8 caractères) suffisent.
+    Longueurs estimées : quand tu dessines des murs d'après des photos, une vidéo ou un croquis sans cotes, leurs longueurs sont des estimations. Volum les marque « à vérifier » (cote en ambre, « ≈ ») jusqu'à ce que l'utilisateur les confirme ou tape la vraie mesure. Dis-le clairement dans ta réponse : « J'ai estimé les longueurs : vérifie-les au mètre, elles sont en ambre sur le plan (ligne « Cotes à vérifier »). » Mets estime = false seulement pour un mur dont l'utilisateur t'a donné la vraie longueur. Dans le plan (JSON), a_verifier = true marque les murs pas encore vérifiés.
     """
 
     static var tools: [[String: Any]] {
@@ -85,8 +86,8 @@ final class ClaudeSession {
              "description": "Supprime un meuble, un mur ou un élément (porte, fenêtre, prise, interrupteur, lampe) par son id.",
              "input_schema": obj(["id": str], ["id"])],
             ["name": "ajouter_mur",
-             "description": "Ajoute un mur de (x1, y1) à (x2, y2).",
-             "input_schema": obj(["x1": num, "y1": num, "x2": num, "y2": num, "epaisseur": num, "hauteur": num], ["x1", "y1", "x2", "y2"])],
+             "description": "Ajoute un mur de (x1, y1) à (x2, y2). Par défaut sa longueur est marquée « estimée, à vérifier » ; estime = false si l'utilisateur a donné la vraie mesure.",
+             "input_schema": obj(["x1": num, "y1": num, "x2": num, "y2": num, "epaisseur": num, "hauteur": num, "estime": ["type": "boolean"]], ["x1", "y1", "x2", "y2"])],
             ["name": "ajouter_element",
              "description": "Ajoute une porte, une fenêtre, une prise ou un interrupteur sur un mur (wall_id, t), ou une lampe / un spot encastré au plafond (x, y). Suis la norme NF C 15-100 (prises à 30 cm du sol, interrupteurs à 110 cm près des portes, pas de prise à moins de 60 cm de la douche ou de la baignoire).",
              "input_schema": obj(["type": ["type": "string", "enum": ["porte", "fenetre", "prise", "interrupteur", "lampe", "spot"]],
@@ -107,8 +108,10 @@ final class ClaudeSession {
         guard let plan = editor.plan else { return "Aucun plan ouvert." }
         var d: [String: Any] = ["nom": plan.name, "type": plan.type.label, "sol": plan.floor, "couleur_murs": plan.wallColor]
         d["murs"] = plan.walls.map { w -> [String: Any] in
-            ["id": short(w.id), "a": [r(w.a.x), r(w.a.y)], "b": [r(w.b.x), r(w.b.y)], "longueur": r(w.length),
-             "epaisseur": r(w.thickness), "hauteur": r(w.height)]
+            var m: [String: Any] = ["id": short(w.id), "a": [r(w.a.x), r(w.a.y)], "b": [r(w.b.x), r(w.b.y)], "longueur": r(w.length),
+                                    "epaisseur": r(w.thickness), "hauteur": r(w.height)]
+            if w.estimated == true { m["a_verifier"] = true }   // longueur estimée, pas encore vérifiée (v1.40)
+            return m
         }
         d["elements"] = plan.items.map { i -> [String: Any] in
             var e: [String: Any] = ["id": short(i.id), "type": i.kind.label, "largeur": r(i.width), "hauteur": r(i.height), "hauteur_du_sol": r(i.elevation)]
@@ -320,10 +323,13 @@ final class ClaudeSession {
                 guard let x1 = dbl(inp["x1"]), let y1 = dbl(inp["y1"]), let x2 = dbl(inp["x2"]), let y2 = dbl(inp["y2"]) else {
                     ok = false; msg = "Coordonnées manquantes."; return
                 }
-                let w = Wall(a: Pt(x: x1, y: y1), b: Pt(x: x2, y: y2),
+                var w = Wall(a: Pt(x: x1, y: y1), b: Pt(x: x2, y: y2),
                              thickness: dbl(inp["epaisseur"]) ?? plan.type.defaultThickness, height: dbl(inp["hauteur"]) ?? plan.wallHeight)
+                // v1.40 : longueur estimée, à vérifier par l'utilisateur (sauf estime = false)
+                let est = !((inp["estime"] as? Bool) == false || (inp["estime"] as? String) == "false")
+                if est { w.estimated = true }
                 plan.walls.append(w)
-                msg = "Mur ajouté, id \(short(w.id))."
+                msg = "Mur ajouté, id \(short(w.id))" + (est ? " (longueur marquée « à vérifier » sur le plan)." : ".")
             case "ajouter_element":
                 let kinds: [String: ItemKind] = ["porte": .door, "fenetre": .window, "prise": .outlet, "interrupteur": .lightSwitch, "lampe": .lamp, "spot": .lamp]
                 guard let t = inp["type"] as? String, let kind = kinds[t] else { ok = false; msg = "Type inconnu."; return }
@@ -614,6 +620,8 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
         let r = ClaudeWeb.apply(list, with: session)
         var msg = r.done == 0 ? "Aucun changement n'a pu être appliqué." :
             "\(r.done) changement\(r.done > 1 ? "s" : "") appliqué\(r.done > 1 ? "s" : "") au plan (⌘Z ou « Annuler » pour revenir en arrière)."
+        let nEst = r.done == 0 ? 0 : (editor.plan?.walls ?? []).filter { w in w.estimated == true && !(before?.walls.contains { $0.id == w.id } ?? false) }.count
+        if nEst > 0 { msg += "\n\(nEst) longueur\(nEst > 1 ? "s" : "") estimée\(nEst > 1 ? "s" : "") : vérifie-les au mètre (en ambre sur le plan, ligne « Cotes à vérifier »)." }
         if !r.errors.isEmpty { msg += "\nPas fait : " + r.errors.joined(separator: " ; ") }
         append("Volum", msg)
         undoButton.isHidden = r.done == 0
@@ -658,11 +666,12 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
     private func addPhotos() {
         guard editor.plan != nil else { return }
         let p = NSOpenPanel()
-        p.allowedContentTypes = [.image]
+        p.allowedContentTypes = [.image, .movie]
         p.allowsMultipleSelection = true
+        p.message = "Photos de la pièce, ou une vidéo : Volum en tire 8 images."
         guard p.runModal() == .OK else { return }
         var names: [String] = []
-        for u in p.urls {
+        for u in VideoFrames.expand(p.urls) {   // v1.40 : une vidéo devient 8 images
             let name = UUID().uuidString + "." + (u.pathExtension.isEmpty ? "jpg" : u.pathExtension.lowercased())
             if (try? FileManager.default.copyItem(at: u, to: Store.photosDir.appendingPathComponent(name))) != nil { names.append(name) }
         }

@@ -1867,7 +1867,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             it.representedObject = t.rawValue
             menu.addItem(it)
         }
-        let ph = NSMenuItem(title: "Nouveau plan depuis des photos…", action: #selector(photoPlanMenu), keyEquivalent: "n")
+        let ph = NSMenuItem(title: "Nouveau plan depuis des photos ou une vidéo…", action: #selector(photoPlanMenu), keyEquivalent: "n")
         ph.keyEquivalentModifierMask = [.command, .option]
         menu.addItem(ph)
         menu.addItem(NSMenuItem(title: "Nouveau plan depuis un scan iPhone (zip All Data ou USDZ)…", action: #selector(scanPlanMenu), keyEquivalent: ""))

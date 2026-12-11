@@ -385,7 +385,9 @@ final class PlanCanvas: NSView {
         for w in plan.walls { drawWall(w, plan: plan, hatch: hatch, couches: couches) }
         if pr?.openings ?? true { for w in plan.walls { drawOpenings(on: w, plan: plan) } }
         for w in plan.walls where (pr?.dims ?? showDims) && w.hideDim != true {
-            if let r = drawDimension(a: w.a, b: w.b, side: 1, gap: w.thickness / 2, color: Palette.text) { dimLabels.append((r, w.id)) }
+            // cote estimée par l'IA (v1.40) : en ambre, en pointillés, « ≈ … ? », tant qu'on ne l'a pas vérifiée
+            let est = w.estimated == true && pr == nil
+            if let r = drawDimension(a: w.a, b: w.b, side: 1, gap: w.thickness / 2, color: est ? Palette.warnText : Palette.text, estimated: est) { dimLabels.append((r, w.id)) }
             // cotes en chaîne : bouts du mur et bords des portes / fenêtres, sur une 2e ligne
             if chain {
                 var ts: [Double] = [0, w.length]
@@ -1066,7 +1068,7 @@ final class PlanCanvas: NSView {
 
     /// Une cote : trait parallèle au mur, petits traits aux bouts, et la longueur en cm.
     @discardableResult
-    private func drawDimension(a: Pt, b: Pt, side: Double, gap: Double, color: NSColor) -> CGRect? {
+    private func drawDimension(a: Pt, b: Pt, side: Double, gap: Double, color: NSColor, estimated: Bool = false) -> CGRect? {
         let len = a.dist(b)
         guard len > 1 else { return nil }
         let dir = (b - a) * (1 / len)
@@ -1079,9 +1081,11 @@ final class PlanCanvas: NSView {
             let s = toView(p + n * (gap + cm(4)))
             path.move(to: s); path.line(to: CGPoint(x: q.x + (q.x - s.x) * 0.3, y: q.y + (q.y - s.y) * 0.3))
         }
-        color.withAlphaComponent(0.7).setStroke(); path.lineWidth = 1; path.stroke()
+        color.withAlphaComponent(0.7).setStroke(); path.lineWidth = estimated ? 1.5 : 1
+        if estimated { path.setLineDash([4, 3], count: 2, phase: 0) }
+        path.stroke()
         guard px(len) > 30 else { return nil }
-        let text = format(len)
+        let text = estimated ? "≈ " + format(len) + " ?" : format(len)
         let attrs: [NSAttributedString.Key: Any] = [.font: NSFont.monospacedDigitSystemFont(ofSize: 11, weight: .semibold), .foregroundColor: color]
         let size = (text as NSString).size(withAttributes: attrs)
         let mid = CGPoint(x: (p1.x + p2.x) / 2, y: (p1.y + p2.y) / 2)

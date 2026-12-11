@@ -80,7 +80,7 @@ export function normalizePlan(p) {
   const type = PLAN_TYPES[p.type] ? p.type : 'piece';
   return {
     id: p.id || uid(), name: p.name || 'Plan', type,
-    walls: (p.walls || []).map((w) => ({ id: w.id || uid(), a: P(+w.a.x, +w.a.y), b: P(+w.b.x, +w.b.y), thickness: w.thickness ?? 10, height: w.height ?? 250, ...(w.color ? { color: w.color } : {}), ...(w.colorA ? { colorA: w.colorA } : {}), ...(w.colorB ? { colorB: w.colorB } : {}), ...(w.hideDim ? { hideDim: true } : {}), ...(Array.isArray(w.layers) && w.layers.length ? { layers: w.layers.map((l) => ({ kind: l.kind || 'beton', name: l.name || 'Couche', thickness: +l.thickness || 1 })), ...(w.composition ? { composition: w.composition } : {}) } : {}) })),
+    walls: (p.walls || []).map((w) => ({ id: w.id || uid(), a: P(+w.a.x, +w.a.y), b: P(+w.b.x, +w.b.y), thickness: w.thickness ?? 10, height: w.height ?? 250, ...(w.color ? { color: w.color } : {}), ...(w.colorA ? { colorA: w.colorA } : {}), ...(w.colorB ? { colorB: w.colorB } : {}), ...(w.hideDim ? { hideDim: true } : {}), ...(w.estimated ? { estimated: true } : {}), ...(Array.isArray(w.layers) && w.layers.length ? { layers: w.layers.map((l) => ({ kind: l.kind || 'beton', name: l.name || 'Couche', thickness: +l.thickness || 1 })), ...(w.composition ? { composition: w.composition } : {}) } : {}) })),
     items: (p.items || []).filter((i) => ITEM_KINDS[i.kind]).map((i) => ({ ...makeItem(i.kind), ...i, pos: i.pos ? P(+i.pos.x, +i.pos.y) : P(0, 0) })),
     furniture: (p.furniture || []).map((f) => ({ rotation: 0, ...f, id: f.id || uid(), pos: P(+f.pos.x, +f.pos.y) })),
     floor: p.floor || (type === 'exterieur' ? 'pelouse' : 'parquet-clair'),

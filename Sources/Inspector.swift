@@ -368,6 +368,16 @@ final class Inspector: NSView {
         }
     }
 
+    /// Cotes estimées par l'IA (v1.40) : sélectionne le prochain mur à vérifier (après `after`), onglet Mesures.
+    private func nextEstimated(after: UUID?) {
+        let ws = (editor.plan?.walls ?? []).filter { $0.estimated == true }
+        guard !ws.isEmpty else { reload(); return }
+        let k = after.flatMap { a in ws.firstIndex { $0.id == a } } ?? -1
+        Inspector.wallTab = 0
+        editor.selection = .wall(ws[(k + 1) % ws.count].id)
+        reload()
+    }
+
     private func note(_ s: String) -> NSTextField {
         let l = NSTextField(wrappingLabelWithString: s)
         l.font = .systemFont(ofSize: 11)
@@ -452,6 +462,22 @@ final class Inspector: NSView {
             tabs.widthAnchor.constraint(equalToConstant: 220).isActive = true
             stack.addArrangedSubview(tabs)
             if Inspector.wallTab == 0 {
+            if w.estimated == true {
+                // v1.40 : longueur estimée par l'IA (photos, vidéo) : on la confirme ou on tape la vraie mesure
+                let left = plan.walls.filter { $0.estimated == true && $0.id != id }.count
+                let head = NSTextField(labelWithString: "≈ Longueur estimée, à vérifier")
+                head.font = .systemFont(ofSize: 12, weight: .semibold); head.textColor = Palette.warnText
+                stack.addArrangedSubview(head)
+                stack.addArrangedSubview(note("L'IA l'a estimée sur les photos ou la vidéo. Mesure ce mur au mètre : si c'est juste, confirme ; sinon tape la vraie longueur juste en dessous."))
+                let ok = ActionButton("C'est juste", symbol: "checkmark") { [weak self] in
+                    self?.editor.edit { p in if let k = p.walls.firstIndex(where: { $0.id == id }) { p.walls[k].estimated = nil } }
+                    if left > 0 { self?.nextEstimated(after: id) }
+                }
+                var views: [NSView] = [ok]
+                if left > 0 { views.append(ActionButton("Suivante (\(left))", symbol: "chevron.right") { [weak self] in self?.nextEstimated(after: id) }) }
+                let r = NSStackView(views: views); r.spacing = 8
+                stack.addArrangedSubview(r)
+            }
             stack.addArrangedSubview(row("Longueur", w.length) { v in self.editor.setWallLength(id, v) })
             stack.addArrangedSubview(row("Hauteur", w.height) { v in
                 guard v > 1 else { return }
@@ -697,6 +723,13 @@ final class Inspector: NSView {
                 let roofTxt = ["plat": "toit plat", "deux-pans": "2 pans", "quatre-pans": "4 pans"][plan.roof ?? ""] ?? ""
                 let lvl = [plan.level.map { Building.levelName($0) } ?? "", roofTxt].filter { !$0.isEmpty }.joined(separator: " · ")
                 let open: (String) -> () -> Void = { k in { [weak self] in self?.page = k; self?.reload() } }
+                // cotes estimées par l'IA (v1.40) : une ligne en ambre tant qu'il en reste à vérifier
+                let nEst = plan.walls.filter { $0.estimated == true }.count
+                if nEst > 0 {
+                    let l = NSStackView(views: [NavRow("ruler", "Cotes à vérifier", "\(nEst)", warn: true) { [weak self] in self?.nextEstimated(after: nil) }])
+                    l.orientation = .vertical; l.spacing = 0
+                    stack.addArrangedSubview(l)
+                }
                 var rows: [NSView] = [
                     NavRow("square.split.bottomrightquarter", "Pièces et surfaces", roomsM.isEmpty ? "" : "\(roomsM.count)", open("pieces")),
                     NavRow("paintpalette", "Murs et sols", "", open("matieres")),

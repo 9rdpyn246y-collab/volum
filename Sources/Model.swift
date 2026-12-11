@@ -63,6 +63,8 @@ struct Wall: Codable, Equatable {
     func sideColor(_ side: Double, plan: Plan) -> String { (side > 0 ? colorA : colorB) ?? color ?? plan.wallColor }
     /// Cote de ce mur masquée sur le plan.
     var hideDim: Bool?
+    /// Longueur estimée par l'IA (photos, vidéo) et pas encore vérifiée par l'utilisateur (v1.40) : cote en ambre « ≈ ».
+    var estimated: Bool?
     /// Mur en couches (v1.23) : de l'extérieur (côté normale) vers l'intérieur, et la composition choisie.
     var layers: [WallLayer]?
     var composition: String?

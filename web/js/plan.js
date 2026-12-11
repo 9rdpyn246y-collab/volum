@@ -17,12 +17,12 @@ import * as Ter from './terrain.js';
 import * as Pre from './precise.js';
 
 export const PAL = {
-  accent: '#0071E3', accentLight: '#94C4FC', electric: '#C77700', sheet: '#FFFFFF',
+  accent: '#0071E3', accentLight: '#94C4FC', electric: '#C77700', warn: '#9A6700', sheet: '#FFFFFF',
   ink: '#1F242B', text: '#333B45', dim: '#6E6E73',
 };
 // v1.35 : mode sombre (suit le réglage du Mac / de l'iPhone). L'impression et le PDF restent toujours clairs.
 const DARK = {
-  accent: '#0A84FF', accentLight: '#409CFF', electric: '#FF9F0A', sheet: '#1C1C1E',
+  accent: '#0A84FF', accentLight: '#409CFF', electric: '#FF9F0A', warn: '#FFB340', sheet: '#1C1C1E',
   ink: '#E5E5EA', text: '#D1D1D6', dim: '#98989D',
 };
 const darkMQ = typeof matchMedia === 'function' ? matchMedia('(prefers-color-scheme: dark)') : null;
@@ -715,7 +715,8 @@ export class PlanCanvas {
         const n = wallNormal(w), mid = mul(add(w.a, w.b), 0.5);
         const side = (mid.x - c.x) * n.x + (mid.y - c.y) * n.y >= 0 ? 1 : -1;
         const sel = editor.sel?.id === w.id;
-        this.drawDimension(w.a, w.b, side, w.thickness / 2, sel ? PAL.accent : PAL.dim);
+        // cote estimée par l'IA (v1.40) : en ambre, en pointillés, « ≈ », tant qu'on ne l'a pas vérifiée
+        this.drawDimension(w.a, w.b, side, w.thickness / 2, sel ? PAL.accent : w.estimated ? PAL.warn : PAL.dim, !!w.estimated);
         // cotes en chaîne : bouts du mur et bords des portes / fenêtres, sur une 2e ligne
         if (L.chain) {
           const len = wallLength(w), ts = [0, len];
@@ -1031,7 +1032,7 @@ export class PlanCanvas {
     }
   }
 
-  drawDimension(a, b, side, gap, color) {
+  drawDimension(a, b, side, gap, color, estimated = false) {
     const g = this.g, L = dist(a, b);
     if (L < 1) return;
     const dir = mul(sub(b, a), 1 / L), n = mul(P(dir.y, -dir.x), side);
@@ -1039,9 +1040,11 @@ export class PlanCanvas {
     const p1 = this.toView(add(a, mul(n, off))), p2 = this.toView(add(b, mul(n, off)));
     g.beginPath(); g.moveTo(p1.x, p1.y); g.lineTo(p2.x, p2.y);
     for (const [p, q] of [[a, p1], [b, p2]]) { const s = this.toView(add(p, mul(n, gap + this.cm(4)))); g.moveTo(s.x, s.y); g.lineTo(q.x + (q.x - s.x) * 0.3, q.y + (q.y - s.y) * 0.3); }
-    g.strokeStyle = rgba(color.length === 7 ? color : PAL.dim, 0.7); g.lineWidth = 1; g.stroke();
+    g.strokeStyle = rgba(color.length === 7 ? color : PAL.dim, 0.7); g.lineWidth = estimated ? 1.5 : 1;
+    if (estimated) g.setLineDash([4, 3]);
+    g.stroke(); g.setLineDash([]);
     if (L * this.scale < 30) return;
-    const text = fmtCm(L);
+    const text = (estimated ? '≈ ' : '') + fmtCm(L) + (estimated ? ' ?' : '');
     g.font = '600 11px ui-sans-serif, -apple-system, "Segoe UI", sans-serif';
     const tw = g.measureText(text).width;
     const mid = P((p1.x + p2.x) / 2 + n.x * 10, (p1.y + p2.y) / 2 + n.y * 10);

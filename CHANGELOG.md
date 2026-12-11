@@ -1,5 +1,12 @@
 # Journal des versions
 
+## v1.40 — 2026-12-11
+- Plan depuis une vidéo ou des photos : les longueurs estimées sont à vérifier.
+  - Quand l'IA dessine des murs d'après des photos ou une vidéo, leur cote s'affiche en ambre, en pointillés, avec « ≈ … ? ». L'IA te dit aussi qu'elle a estimé les longueurs et qu'il faut les vérifier.
+  - Dans le panneau de droite, la ligne « Cotes à vérifier » (avec le nombre) t'amène au premier mur. Mesure-le au mètre : « C'est juste » le valide, ou tape la vraie longueur. « Suivante » passe au mur d'après. Une fois validée, la cote redevient normale.
+  - Vidéo : les IA ne lisent pas les vidéos, alors Volum en tire 8 images. Sur le site : « Images d'une vidéo… » dans « Demander à … » (2 planches de 4 images numérotées, à glisser dans la conversation). Sur Mac : choisis la vidéo dans Plan → « Nouveau plan depuis des photos ou une vidéo… » ou dans les photos du panneau Claude.
+  - Le mur que tu as mesuré toi-même (« Mesure connue ») n'est pas marqué.
+
 ## v1.39 — 2026-12-11
 - Claude t'aide à faire un plan avec ton iPhone.
   - Demande-lui « Comment je fais un plan avec mon iPhone ? » (ou parle-lui de scan, de LiDAR ou de vidéo) : il te donne l'appli à installer (3d Scanner App, avec le lien App Store), comment scanner la pièce, quoi exporter (« All Data ») et comment l'importer dans Volum, étape par étape.
