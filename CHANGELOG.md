@@ -1,11 +1,12 @@
 # Journal des versions
 
-## v1.48 — 2026-12-11
+## v1.49 — 2026-12-11
 - « Demander à Claude » ne s'ouvre plus d'un coup : une fenêtre montre d'abord les étapes (ce qui va s'ouvrir, quoi coller ou envoyer, glisser tes photos, puis comment ramener la réponse dans Volum et l'annuler si besoin).
   - Lis tranquillement, puis clique « J'ai compris, ouvrir Claude ». « Retour » te ramène à ta question.
   - Case « Ne plus afficher ces étapes » quand tu connais la marche à suivre.
   - Pareil sur le site et sur le Mac, pour toutes les IA (Claude, ChatGPT, Gemini) et pour « Reprendre les vraies couleurs ».
 
+## v1.48 — 2026-12-11
 - Volum s'ouvre plus vite (le site l'a depuis la v1.45).
   - L'intro animée joue toujours à chaque ouverture, et Volum se prépare pendant ce temps : l'accueil, ta bibliothèque d'objets, le menu des meubles et la 3D du plan ouvert sont prêts quand elle se termine (le premier passage en 3D est plus rapide). Un clic ou une touche du clavier la passe.
   - L'accueil lit les projets récents en arrière-plan, et seulement les 12 affichés (avant : tous les projets, à chaque retour à l'accueil). Un projet déjà lu n'est relu que s'il a changé.
