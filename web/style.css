@@ -314,7 +314,7 @@ body:not(.view-3d-only) #btn-sun, body:not(.view-3d-only) #sun-pop { display: no
 .verify-box { margin: 10px 0 12px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--warn-text) 10%, transparent); border: 1px solid color-mix(in srgb, var(--warn-text) 30%, transparent); }
 .verify-box .btn-row { margin-top: 0; }
 
-/* ---------- v1.42 : À propos de Volum (le contenu est stylé par about.js, comme dans l'app Mac) ---------- */
+/* ---------- v1.44 : À propos de Volum (le contenu est stylé par about.js, comme dans l'app Mac) ---------- */
 .dialog.about { width: min(600px, 100%); height: min(760px, 88vh); max-height: none; padding: 0; overflow: hidden; position: relative; display: flex; }
 .dialog.about .about-root { flex: 1; min-width: 0; }
 .about-close { position: absolute; top: 12px; right: 12px; z-index: 2; border: 0; border-radius: 8px; background: var(--fill); color: var(--accent-text); font-weight: 600; padding: 5px 12px; min-height: 30px; cursor: pointer; }
