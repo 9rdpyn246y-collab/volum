@@ -1,7 +1,7 @@
 import Cocoa
 import WebKit
 
-/// « À propos de Volum » (v1.41) : Nouveautés, À venir, Notre histoire.
+/// « À propos de Volum » (v1.44) : Nouveautés, À venir, Notre histoire.
 /// Même code que le site (web/js/about.js, copié dans l'app par build-app.sh) et mêmes textes :
 /// CHANGELOG.md, la partie « À venir » d'A-FAIRE.md (A-VENIR.md) et HISTOIRE.md, relus à chaque ouverture.
 final class AboutWindow: NSObject, WKNavigationDelegate {

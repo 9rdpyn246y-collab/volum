@@ -1,6 +1,6 @@
 # Journal des versions
 
-## v1.41 — 2026-12-11
+## v1.44 — 2026-12-11
 - Nouveau : « À propos de Volum », sur le site et sur le Mac.
   - Sur le Mac : menu Volum → « À propos de Volum ». Sur le site : menu ⋯ → « À propos de Volum », ou le lien en bas de l'accueil.
   - **Nouveautés** : toutes les versions de Volum, de la plus récente à la première, avec une recherche (ex. « 3D », « PDF »).
