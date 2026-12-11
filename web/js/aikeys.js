@@ -1,14 +1,16 @@
 // Clés API (v1.29) : Claude, ChatGPT ou Gemini répondent et modifient le plan directement dans Volum, comme sur l'app Mac
 // (Sources/AIKeys.swift, Sources/ClaudeChat.swift). La clé reste dans ce navigateur, sur cet appareil.
 import * as Cat from './catalog.js';
-import { RULES, planContext } from './claude.js';
+import { RULES, planContext, SCAN_GUIDE } from './claude.js';
 
 export const SYSTEM = `Tu es l'assistant de Volum, une app de plans et de 3D. Tu parles français, simplement, et tu tutoies.
 Tu aides à aménager la pièce : conseils, dimensions, circulation, et tu modifies le plan avec tes outils quand c'est utile.
 
 ${RULES}
 
-Après avoir modifié le plan, dis en une ou deux phrases ce que tu as fait. Reste bref : l'utilisateur lit dans un petit panneau.`;
+Après avoir modifié le plan, dis en une ou deux phrases ce que tu as fait. Reste bref : l'utilisateur lit dans un petit panneau.
+
+${SCAN_GUIDE}`;
 
 const DEFAULT_MODEL = { claude: 'claude-opus-5-5', chatgpt: 'gpt-6.2-astra', gemini: 'gemini-3.8-flash' };
 export const CONSOLE = { claude: 'console.anthropic.com → API Keys', chatgpt: 'platform.openai.com → API keys', gemini: 'aistudio.google.com → Get API key' };

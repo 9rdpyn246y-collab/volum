@@ -28,7 +28,7 @@ final class WelcomeFlow: NSObject {
         Slide(symbol: "cube.transparent", title: "Ton plan en 3D",
               text: "Passe en 3D d'un clic. Lâche le petit personnage dans la pièce pour la visiter à hauteur d'yeux, à l'heure que tu veux. Clic droit pour ajouter une prise, une fenêtre ou un meuble."),
         Slide(symbol: "iphone.gen3.radiowaves.left.and.right", title: "Scanne avec ton iPhone",
-              text: "Importe le scan de 3D Scanner App (zip « All Data ») : murs, portes, fenêtres, meubles et vraies couleurs arrivent tout seuls. Ou pars de photos de la pièce."),
+              text: "Importe le scan de 3d Scanner App (zip « All Data ») : murs, portes, fenêtres, meubles et vraies couleurs arrivent tout seuls. Ou pars de photos de la pièce. Demande à Claude « Comment je fais un plan avec mon iPhone ? » : il te donne l'appli et les étapes."),
         Slide(symbol: "bolt.badge.checkmark", title: "Prises, lampes, norme",
               text: "Place prises, interrupteurs, lampes et spots. Volum vérifie la norme électrique NF C 15-100, garde des versions avant / après, et exporte un PDF propre."),
         Slide(symbol: "sparkles", title: "Une IA pour t'aider",
