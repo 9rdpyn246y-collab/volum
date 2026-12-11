@@ -35,6 +35,7 @@ enum Pick3D {
     static func addItem(_ kind: ItemKind, wall id: UUID, t: Double, side: Double, in plan: inout Plan) -> Item? {
         guard let w = plan.wall(id) else { return nil }
         var it = Item.make(kind)
+        if kind == .door { Doors.applyLast(&it) }
         it.wallID = id
         let half = kind.isOpening ? it.width / 2 : 4
         guard w.length > 2 * half else { return nil }

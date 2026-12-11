@@ -1022,19 +1022,16 @@ final class PlanCanvas: NSView {
                 for t in [t0, t1] { edge.move(to: toView(w.point(at: t) + n)); edge.line(to: toView(w.point(at: t) - n)) }
                 edge.stroke()
             } else {
-                // porte : battant + arc d'ouverture
-                let hinge = w.point(at: t0) + n * i.side
-                let leafEnd = hinge + w.normal * (i.side * (t1 - t0))
-                let leaf = NSBezierPath()
-                leaf.move(to: toView(hinge)); leaf.line(to: toView(leafEnd)); leaf.lineWidth = 2; leaf.stroke()
-                let arc = NSBezierPath()
-                let steps = 16
-                for k in 0...steps {
-                    let a = Double(k) / Double(steps) * .pi / 2
-                    let p = hinge + w.dir * (cos(a) * (t1 - t0)) + w.normal * (i.side * sin(a) * (t1 - t0))
-                    if k == 0 { arc.move(to: toView(p)) } else { arc.line(to: toView(p)) }
+                // porte : symbole selon son type (battant, double, coulissante, galandage, pliante, garage), v1.50
+                for part in Doors.symbol(w, i) {
+                    let path = NSBezierPath()
+                    for (k, q) in part.pts.enumerated() { if k == 0 { path.move(to: toView(q)) } else { path.line(to: toView(q)) } }
+                    if part.style == .cut { path.close(); Palette.sheet.setFill(); path.fill(); continue }
+                    path.lineWidth = part.style == .leaf ? 2 : 1
+                    if part.style == .arc { path.setLineDash([4, 3], count: 2, phase: 0) }
+                    if part.style == .hidden { path.setLineDash([6, 4], count: 2, phase: 0) }
+                    color.setStroke(); path.stroke()
                 }
-                arc.lineWidth = 1; arc.setLineDash([4, 3], count: 2, phase: 0); arc.stroke()
             }
             if selected { drawDimension(a: w.point(at: t0), b: w.point(at: t1), side: -1, gap: w.thickness / 2, color: Palette.electric) }
         }
@@ -1356,6 +1353,7 @@ final class PlanCanvas: NSView {
         default:
             guard let kind = editor.tool.itemKind else { return }
             var item = Item.make(kind)
+            if kind == .door { Doors.applyLast(&item) }   // le dernier type de porte choisi (v1.50)
             if kind.onWall {
                 guard let w = plan.walls.min(by: { $0.project(p).dist < $1.project(p).dist }),
                       w.project(p).dist < w.thickness / 2 + cm(30) else { NSSound.beep(); return }
@@ -1649,6 +1647,7 @@ final class PlanCanvas: NSView {
         let kind = ItemKind.allCases[sender.tag]
         guard let plan = editor.plan else { return }
         var item = Item.make(kind)
+        if kind == .door { Doors.applyLast(&item) }
         let p = contextPoint
         if kind.onWall {
             guard let w = plan.walls.min(by: { $0.project(p).dist < $1.project(p).dist }) else { return }
