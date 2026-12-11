@@ -15,6 +15,7 @@ function inline(s) {
     .replace(/`([^`]+)`/g, '<code>$1</code>')
     .replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g, '<a href="$2"' + linkTarget + '>$1</a>');
 }
+const noComments = (md) => String(md || '').replace(/<!--[\s\S]*?-->/g, '');
 const indentOf = (l) => l.match(/^\s*/)[0].length;
 
 /** Puces Markdown (« - » et sous-puces) en arbre ; une ligne sans puce continue la puce d'avant. */
@@ -45,7 +46,7 @@ export function parseChangelog(md) {
 
 /** Une partie « ## Titre » d'un fichier Markdown → [{ title, items }] (les « ### » font des groupes). */
 export function parseSection(md, title) {
-  const lines = String(md || '').split('\n');
+  const lines = noComments(md).split('\n');
   const start = lines.findIndex((l) => new RegExp('^##\\s+' + title + '\\s*$', 'i').test(l.trim()));
   if (start < 0) return [];
   const groups = [{ title: '', lines: [] }];
@@ -53,7 +54,6 @@ export function parseSection(md, title) {
     if (/^#{1,2}\s/.test(line)) break;
     const g = line.match(/^###\s+(.*)$/);
     if (g) { groups.push({ title: g[1].trim(), lines: [] }); continue; }
-    if (/^<!--/.test(line.trim())) continue;
     groups[groups.length - 1].lines.push(line);
   }
   return groups.map((g) => ({ title: g.title, items: bullets(g.lines) })).filter((g) => g.items.length);
@@ -63,9 +63,8 @@ export function parseSection(md, title) {
 export function parseStory(md) {
   const blocks = []; let para = [];
   const flush = () => { if (para.length) blocks.push({ kind: 'p', text: para.join(' ') }); para = []; };
-  for (const line of String(md || '').split('\n')) {
+  for (const line of noComments(md).split('\n')) {
     const t = line.trim();
-    if (/^<!--/.test(t)) continue;
     if (!t) { flush(); continue; }
     if (/^#\s/.test(t)) { flush(); continue; }
     if (/^#{2,}\s/.test(t)) { flush(); blocks.push({ kind: 'h', text: t.replace(/^#+\s*/, '') }); continue; }
