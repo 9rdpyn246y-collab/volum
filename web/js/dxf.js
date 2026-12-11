@@ -1,6 +1,7 @@
 // Export DXF du plan (même dessin que l'app Mac, Sources/DxfExport.swift).
 // DXF « R12 » en texte : s'ouvre dans AutoCAD, DraftSight, LibreCAD, SketchUp, ArchiCAD, Revit…
 // Unité : le centimètre (comme dans Volum). L'axe y est retourné (dans un DXF, y monte).
+import { doorSymbol } from './doors.js';
 import { dist, wallLength, wallDir, wallNormal, wallPoint, add, sub, mul, P, findRooms, centroid, furnCorners, ITEM_KINDS, fmtCm } from './model.js';
 import { USAGES, usageOf } from './norms.js';
 
@@ -104,13 +105,8 @@ export function planToDXF(plan) {
     if (i.kind === 'window') {
       for (const k of [-0.6, 0, 0.6]) w.line('FENETRES', add(wallPoint(wall, t0), mul(n, k)), add(wallPoint(wall, t1), mul(n, k)));
     } else {
-      const side = i.side || 1, r = t1 - t0, wn = wallNormal(wall), dir = wallDir(wall);
-      const hinge = add(wallPoint(wall, t0), mul(n, side));
-      w.line('PORTES', hinge, add(hinge, mul(wn, side * r)));
-      const a0 = deg(dir), a1 = deg(mul(wn, side));
-      // l'arc va du mur au battant, dans le bon sens
-      let d = a1 - a0; while (d > 180) d -= 360; while (d < -180) d += 360;
-      d > 0 ? w.arc('PORTES', hinge, r, a0, a0 + d) : w.arc('PORTES', hinge, r, a0 + d, a0);
+      // symbole selon le type de porte (v1.46) : les arcs sont faits de petits segments
+      for (const part of doorSymbol(wall, i)) if (part.style !== 'cut') for (let k = 1; k < part.pts.length; k++) w.line('PORTES', part.pts[k - 1], part.pts[k]);
     }
   }
 

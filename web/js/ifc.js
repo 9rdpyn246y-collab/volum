@@ -2,6 +2,7 @@
 // Export : IFC4 en texte (STEP). Un étage Volum = un IfcBuildingStorey ; murs (IfcWall, axe + volume), portes et fenêtres
 // (IfcDoor / IfcWindow dans une IfcOpeningElement), pièces (IfcSpace), meubles (IfcFurniture), prises, interrupteurs, lampes.
 // Import : les étages, les murs (axe ou volume rectangulaire), leur épaisseur et hauteur, les portes et les fenêtres.
+import { ifcOperation, styleFromIfc } from './doors.js';
 import { uid, P, dist, wallLength, wallDir, wallProject, findRooms, centroid, makePlan, makeItem, furnCorners } from './model.js';
 import { USAGES, usageOf } from './norms.js';
 import { levelName, elevation } from './building.js';
@@ -111,7 +112,7 @@ export function projectToIFC(project, name = 'Volum') {
         const fp = place(op, 0, 0, 0);
         const fShape = add(`IFCPRODUCTDEFINITIONSHAPE($,$,(${box(m(wd) / 2, 0, m(wd), i.kind === 'door' ? 0.05 : 0.07, m(i.height))}))`);
         const el = i.kind === 'door'
-          ? add(`IFCDOOR('${ifcGuid(i.id)}',$,'Porte',$,$,${fp},${fShape},$,${num(m(i.height))},${num(m(wd))},.DOOR.,.SINGLE_SWING_LEFT.,$)`)
+          ? add(`IFCDOOR('${ifcGuid(i.id)}',$,'Porte',$,$,${fp},${fShape},$,${num(m(i.height))},${num(m(wd))},.DOOR.,.${ifcOperation(w, i)}.,$)`)
           : add(`IFCWINDOW('${ifcGuid(i.id)}',$,'Fenêtre',$,$,${fp},${fShape},$,${num(m(i.height))},${num(m(wd))},.WINDOW.,.SINGLE_PANEL.,$)`);
         add(`IFCRELFILLSELEMENT('${ifcGuid()}',$,$,$,${opening},${el})`);
         inside.push(el);
@@ -353,7 +354,7 @@ export function importIFC(text, type = 'maison') {
     const it = makeItem(door ? 'door' : 'window');
     const st = storeys[plans.indexOf(plan)];
     Object.assign(it, { wallID: best.w.id, t: Math.min(Math.max(best.pr.t, wd / 2), wallLength(best.w) - wd / 2), width: wd, height: ht, elevation: Math.max(0, Math.round(cm(T.o[2]) - st.z)) });
-    if (door) it.elevation = 0;
+    if (door) { it.elevation = 0; const st = styleFromIfc(e.args[11]); if (st) it.style = st; }
     plan.items.push(it); door ? counts.doors++ : counts.windows++;
   }
   // poteaux et poutres : boîte englobante de leur volume (profil rectangle extrudé)
