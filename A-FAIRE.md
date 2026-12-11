@@ -20,6 +20,7 @@ Atouts de Volum à garder en avant : scan iPhone avec vraies couleurs, IA qui mo
 - Liste de courses / devis (choix de Marc, 2026-12-08).
 
 ## Fait
+- [x] v1.41 — Bouton « Schéma électrique » retiré de la page Plan électrique du panneau (demande de Marc ; reste dans les actions rapides et les menus) (Mac + site).
 - [x] v1.38 — Plus de plans d'exemple, demandé par Marc : chambre d'exemple du site (?demo) retirée, case « Poser une porte, une fenêtre, une lampe… » retirée du nouveau plan sur Mac (Mac + site). Choix fait seul : le rectangle aux mesures tapées reste (c'est la pièce de l'utilisateur, pas un exemple) ; le test anti-plantage garde ses éléments de test, hors de l'app.
 - [x] v1.37 — Panneau d'options en sous-pages (liste avec chevrons, retour « ‹ », valeur résumée sur chaque ligne) et onglets Mesures / Couleur pour un mur, demandé par Marc avec une capture de Pages (Mac + site). Choix faits seuls : c'est le panneau d'options (à droite) qui est découpé ; la page ouverte reste ouverte tant qu'on reste sur le même plan ; prises, lampes et meubles gardent une seule page (déjà courte).
 - [x] v1.36 — Fin du style Apple : ciel de la 3D sombre en mode sombre sur Mac (écran seulement, rendus et exports restent clairs), « Réduire les animations » respecté sur Mac (accueil) et site (inertie de la 3D coupée) (Mac + site).
