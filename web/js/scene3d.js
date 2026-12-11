@@ -383,7 +383,7 @@ export class Scene3D {
         if (o.i.kind === 'door' && this.walking) {
           // en visite, les portes sont ouvertes
         } else if (o.i.kind === 'door') {
-          // vantaux, rail, poignées selon le type de porte (v1.43)
+          // vantaux, rail, poignées selon le type de porte (v1.46)
           for (const q of doorParts(w, o.i, o.t0, o.t1, y0, y1)) {
             const [x, y, z] = at(q.t, q.y, q.off);
             box(m(q.dt), m(q.dy), m(q.dz), doorMats[q.mat], x, y, z, rot, R, q.mat === 'door' || q.mat === 'garage');

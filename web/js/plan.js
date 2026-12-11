@@ -321,7 +321,7 @@ export class PlanCanvas {
       const pr = wallProject(w, p);
       editor.change((plan) => {
         const i = makeItem(tool);
-        if (tool === 'door') applyLastStyle(i);   // le dernier type de porte choisi (v1.43)
+        if (tool === 'door') applyLastStyle(i);   // le dernier type de porte choisi (v1.46)
         i.wallID = w.id;
         i.t = Math.min(Math.max(pr.t, i.width / 2), wallLength(w) - i.width / 2);
         const n = wallNormal(w);
@@ -905,7 +905,7 @@ export class PlanCanvas {
         for (const k of [-0.6, 0.6]) { const a = V(add(wallPoint(w, t0), mul(n, k))), b = V(add(wallPoint(w, t1), mul(n, k))); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
         for (const t of [t0, t1]) { const a = V(add(wallPoint(w, t), n)), b = V(sub(wallPoint(w, t), n)); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
       } else {
-        // porte : symbole selon son type (battant, double, coulissante, galandage, pliante, garage), v1.43
+        // porte : symbole selon son type (battant, double, coulissante, galandage, pliante, garage), v1.46
         for (const part of doorSymbol(w, i)) {
           const st = part.style;
           if (st === 'cut') { this.path(part.pts.map(V)); g.fillStyle = PAL.sheet; g.fill(); continue; }

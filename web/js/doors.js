@@ -1,5 +1,5 @@
-// Types de portes (v1.43) : même code que Sources/Doors.swift sur Mac.
-// Une porte garde son type dans `style` (absent = simple battant, comme les fichiers d'avant la v1.43),
+// Types de portes (v1.46) : même code que Sources/Doors.swift sur Mac.
+// Une porte garde son type dans `style` (absent = simple battant, comme les fichiers d'avant la v1.46),
 // `side` = côté où elle s'ouvre (battant) ou côté du rail (coulissante en applique),
 // `hand` = côté des gonds / côté où elle se range en coulissant (1 = début du mur, -1 = fin ; absent = 1),
 // `leaf` = largeur du vantail principal d'une porte double battant (absent = moitié).

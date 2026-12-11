@@ -105,7 +105,7 @@ export function planToDXF(plan) {
     if (i.kind === 'window') {
       for (const k of [-0.6, 0, 0.6]) w.line('FENETRES', add(wallPoint(wall, t0), mul(n, k)), add(wallPoint(wall, t1), mul(n, k)));
     } else {
-      // symbole selon le type de porte (v1.43) : les arcs sont faits de petits segments
+      // symbole selon le type de porte (v1.46) : les arcs sont faits de petits segments
       for (const part of doorSymbol(wall, i)) if (part.style !== 'cut') for (let k = 1; k < part.pts.length; k++) w.line('PORTES', part.pts[k - 1], part.pts[k]);
     }
   }

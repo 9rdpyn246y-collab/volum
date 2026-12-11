@@ -921,7 +921,7 @@ function renderInspector() {
     const w = editor.plan.walls.find((x) => x.id === i.wallID);
     if (i.kind === 'door' || i.kind === 'window') {
       el.append(h('div', { class: 'sub' }, 'Fais-la glisser le long du mur.'));
-      // type de porte, sens d'ouverture et de coulissement (v1.43)
+      // type de porte, sens d'ouverture et de coulissement (v1.46)
       if (i.kind === 'door') el.append(selectField('Type', Doors.doorType(i).id, Doors.DOOR_TYPES.map((d) => [d.id, d.name]), (v) => ch(() => Doors.setDoorType(i, v))));
       el.append(numField('Largeur', i.width, 'cm', (v) => ch(() => { i.width = Math.max(v, 20); }), { min: 20 }));
       el.append(numField('Hauteur', i.height, 'cm', (v) => ch(() => { i.height = Math.max(v, 20); }), { min: 20 }));

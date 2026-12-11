@@ -182,7 +182,7 @@ export function runAction(plan, name, a) {
       const it = makeItem(kind);
       const ceiling = Math.max(...plan.walls.map((w) => w.height), (PLAN_TYPES[plan.type] || PLAN_TYPES.piece).height);
       if (a.type === 'spot') Object.assign(it, { style: 'spot', width: 8, height: 2, elevation: ceiling });
-      if (kind === 'door' && a.modele_porte) setDoorType(it, String(a.modele_porte), false);   // v1.43
+      if (kind === 'door' && a.modele_porte) setDoorType(it, String(a.modele_porte), false);   // v1.46
       if (num(a.largeur) > 0) it.width = num(a.largeur);
       if (num(a.hauteur) > 0) it.height = num(a.hauteur);
       if (num(a.hauteur_du_sol) !== null) it.elevation = num(a.hauteur_du_sol);
