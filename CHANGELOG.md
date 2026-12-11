@@ -1,5 +1,10 @@
 # Journal des versions
 
+## v1.38 — 2026-12-11
+- Plus aucun plan d'exemple, ni sur le site ni dans l'app Mac.
+  - Site : la chambre d'exemple (lien « ?demo ») est retirée.
+  - App Mac : un nouveau plan ne pose plus de porte, fenêtre, lampe, prise et interrupteur d'exemple (la case est retirée). Le plan part avec ses murs seulement ; choisis « Forme libre » pour partir d'une feuille vide.
+
 ## v1.37 — 2026-12-11
 - Le panneau d'options est plus léger, comme dans les apps d'Apple (Pages, Réglages).
   - Quand rien n'est choisi, il montre un résumé du plan, puis une liste courte : Pièces et surfaces, Murs et sols, Norme électrique, Plan électrique, Étages et toit, Terrain et parcelle, Versions (et Lignes de construction s'il y en a). Chaque ligne montre l'essentiel (nombre de circuits, alertes de la norme…) et ouvre sa page avec un clic. La flèche « ‹ » en haut ramène à la liste.

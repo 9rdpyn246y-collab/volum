@@ -349,8 +349,7 @@ final class Editor {
 
     enum RoomShape: Int { case rectangle, lShape, free }
 
-    /// Crée un plan. Une forme (rectangle ou en L) est posée avec ses mesures ; avec `extras`, une porte, une fenêtre et une lampe.
-    /// Ajoute un étage au-dessus (ou un sous-sol) du plan ouvert, et l'ouvre.
+        /// Ajoute un étage au-dessus (ou un sous-sol) du plan ouvert, et l'ouvre.
     func addLevel(up: Bool) {
         guard plan != nil, let i = currentIndex else { return }
         editProject { pr in
@@ -371,8 +370,10 @@ final class Editor {
         currentIndex = first
     }
 
+    /// Crée un plan. Une forme (rectangle ou en L) est posée avec ses mesures, sans rien dedans.
+    /// `extras` (porte, fenêtre, lampe, prise, interrupteur) ne sert qu'au test anti-plantage : l'app ne le propose plus (v1.38).
     func addPlan(type: PlanType, name: String? = nil, shape: RoomShape = .rectangle,
-                 width: Double? = nil, depth: Double? = nil, height: Double? = nil, extras: Bool = true) {
+                 width: Double? = nil, depth: Double? = nil, height: Double? = nil, extras: Bool = false) {
         let n = (name?.isEmpty == false ? name! : nextName(for: type))
         var p = Plan(name: n, type: type)
         let w = width ?? (type == .piece ? 350 : type == .maison ? 1000 : 1500)

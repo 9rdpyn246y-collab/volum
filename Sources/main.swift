@@ -755,7 +755,7 @@ final class MainController: NSObject, NSToolbarDelegate {
         }
     }
 
-    /// Fenêtre « Nouveau plan » : type, forme, mesures, et éléments de départ.
+    /// Fenêtre « Nouveau plan » : type, forme et mesures. Le plan part vide (que les murs), sans éléments d'exemple (v1.38).
     func newPlanDialog(type: PlanType?) {
         let a = NSAlert()
         a.messageText = "Nouveau plan"
@@ -768,8 +768,6 @@ final class MainController: NSObject, NSToolbarDelegate {
         let name = NSTextField(string: "")
         name.placeholderString = "ex. Ma chambre"
         let wf = NSTextField(string: "350"), df = NSTextField(string: "300"), hf = NSTextField(string: "250")
-        let extras = NSButton(checkboxWithTitle: "Poser une porte, une fenêtre, une lampe, une prise et un interrupteur", target: nil, action: nil)
-        extras.state = .on
         let grid = NSGridView(views: [
             [NSTextField(labelWithString: "Nom"), name],
             [NSTextField(labelWithString: "Type"), typePop],
@@ -777,14 +775,13 @@ final class MainController: NSObject, NSToolbarDelegate {
             [NSTextField(labelWithString: "Largeur"), wf],
             [NSTextField(labelWithString: "Longueur"), df],
             [NSTextField(labelWithString: "Hauteur"), hf],
-            [NSGridCell.emptyContentView, extras],
         ])
         grid.rowSpacing = 8
         grid.column(at: 0).xPlacement = .trailing
         for f in [wf, df, hf] { f.translatesAutoresizingMaskIntoConstraints = false; f.widthAnchor.constraint(equalToConstant: 80).isActive = true }
         name.translatesAutoresizingMaskIntoConstraints = false
         name.widthAnchor.constraint(equalToConstant: 240).isActive = true
-        grid.frame = NSRect(x: 0, y: 0, width: 420, height: 230)
+        grid.frame = NSRect(x: 0, y: 0, width: 420, height: 200)
         a.accessoryView = grid
         a.addButton(withTitle: "Créer")
         a.addButton(withTitle: "Annuler")
@@ -795,7 +792,7 @@ final class MainController: NSObject, NSToolbarDelegate {
         let shape = Editor.RoomShape(rawValue: shapePop.indexOfSelectedItem) ?? .rectangle
         if showing3D { set3D(false) }
         editor.addPlan(type: t, name: name.stringValue.trimmingCharacters(in: .whitespaces), shape: shape,
-                       width: num(wf), depth: num(df), height: num(hf), extras: extras.state == .on)
+                       width: num(wf), depth: num(df), height: num(hf))
         root.window?.makeFirstResponder(canvas)
     }
     lazy var claudeButton: NSButton = {
