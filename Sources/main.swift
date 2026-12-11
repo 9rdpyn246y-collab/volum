@@ -415,6 +415,8 @@ final class MainController: NSObject, NSToolbarDelegate {
     var showing3D = false
     private var showing3DBefore = false
     var scenePlanID: UUID?
+    /// v1.36 : suit le passage clair / sombre du Mac pour refaire le ciel de la 3D
+    private var appearanceObs: NSKeyValueObservation?
     static let furnitureSegment = Tool.allCases.count
     lazy var furnitureMenu = MainController.furnitureMenu(target: self, action: #selector(addFurniture(_:)))
     lazy var fitButton: NSButton = {
@@ -1031,6 +1033,14 @@ final class MainController: NSObject, NSToolbarDelegate {
         let pov = scnView.pointOfView?.transform
         let samePlan = scnView.scene != nil && scenePlanID == plan.id
         let scene = Scene3D.build(plan, walk: scnView.walking)
+        // v1.36 (règles d'Apple) : en mode sombre, le ciel de jour s'assombrit pour ne pas éblouir (comme sur le site).
+        // Seulement à l'écran : les rendus, le PDF et les exports gardent le ciel clair.
+        if NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua, let sky = scene.background.contents as? NSColor {
+            scene.background.contents = View3D.mix(sky, Palette.rgb(0x2C3340), 0.85)
+        }
+        if appearanceObs == nil {
+            appearanceObs = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in DispatchQueue.main.async { self?.rebuild3D() } }
+        }
         scenePlanID = plan.id
         scnView.scene = scene
         if samePlan, let t = pov, let cam = scene.rootNode.childNode(withName: "camera", recursively: false) {

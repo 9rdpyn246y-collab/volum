@@ -1,5 +1,11 @@
 # Journal des versions
 
+## v1.36 — 2026-12-11
+- Suite du style Apple.
+  - App Mac : en mode sombre, le ciel de la 3D s'assombrit aussi (comme sur le site), et il change tout seul quand le Mac passe en clair ou en sombre. Les rendus, le PDF et les exports gardent le ciel clair.
+  - « Réduire les animations » est respecté partout : sur le Mac, l'accueil change de page sans fondu ; sur le site, la 3D s'arrête net quand tu la lâches (plus d'inertie), en plus des cartes et de l'intro.
+  - Rappel : l'effet « verre » sur la barre du haut et les boutons de la 3D, et le titre « Volum » plus fin, sont en place sur le site depuis la 1.35 ; sur le Mac, les barres utilisent déjà les matériaux d'Apple.
+
 ## v1.35 — 2026-12-10
 - Volum suit maintenant les règles de design d'Apple (site et app Mac).
   - Mode sombre : si ton Mac ou ton iPhone est en sombre, Volum passe en sombre tout seul (plan, panneaux, menus, schéma électrique). Le PDF, les façades et les images exportées restent toujours clairs.

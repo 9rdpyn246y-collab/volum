@@ -196,6 +196,8 @@ final class WelcomeFlow: NSObject {
     }
 
     private func fade(_ change: @escaping () -> Void) {
+        // v1.36 : « Réduire les animations » du Mac → on change de page sans fondu
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { change(); return }
         NSAnimationContext.runAnimationGroup({ c in c.duration = 0.2; content.animator().alphaValue = 0 }, completionHandler: {
             change()
             NSAnimationContext.runAnimationGroup { c in c.duration = 0.25; self.content.animator().alphaValue = 1 }

@@ -154,7 +154,10 @@ export class Scene3D {
     matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { this.applyHour?.(); this.render?.(); });
     this.camera = new THREE.PerspectiveCamera(45, 1, 0.05, 500);
     this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-    this.controls.enableDamping = true;
+    // v1.36 : « Réduire les animations » → la vue s'arrête net (pas d'inertie après avoir tourné)
+    const calm = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+    this.controls.enableDamping = !calm?.matches;
+    calm?.addEventListener?.('change', () => { this.controls.enableDamping = !calm.matches; });
     this.controls.maxPolarAngle = Math.PI * 0.495;
     this.controls.addEventListener('change', () => this.render());
 
