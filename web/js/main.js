@@ -1902,7 +1902,8 @@ function refreshSave() {
 // ---------- démarrage ----------
 async function start() {
   Lib.refresh();
-  VERSION = (await fetchVersion()) || VERSION;
+  // v1.45 : le numéro de version arrive pendant que la page se prépare (on ne l'attend plus avant de commencer)
+  const versionReady = fetchVersion();
   buildTools();
   plan2d = new PlanCanvas($('#plan'), { onLength: (typed) => updateHint(typed) });
   window.__volumPlan2d = plan2d;   // pour les tests automatiques
@@ -1938,7 +1939,10 @@ async function start() {
   $('#plan-select').addEventListener('change', (e) => { if (e.target.value === 'new') addPlan(); else editor.setPlan(+e.target.value); });
   $('#home-import').onclick = () => $('#file-input').click();
 
+  VERSION = (await versionReady) || VERSION;
   const skipIntro = new URLSearchParams(location.search).has('nointro') || sessionStorage.getItem('volum.intro');
+  // v1.45 : pendant l'intro, la 3D (three.js, le plus gros fichier) se charge en arrière-plan
+  if (!skipIntro) import('./scene3d.js').catch(() => {});
   if (!skipIntro) { showHome(); await playIntro(VERSION.version); sessionStorage.setItem('volum.intro', '1'); }
   else showHome();
 
