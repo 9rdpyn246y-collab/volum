@@ -1,5 +1,8 @@
 # Journal des versions
 
+## v1.47 — 2026-12-11
+- Panneau d'options, page « Plan électrique » : le bouton « Schéma électrique » est retiré (il débordait du panneau). Le schéma s'ouvre toujours depuis la liste du panneau (« Schéma électrique… ») et depuis les menus.
+
 ## v1.40 — 2026-12-11
 - Plan depuis une vidéo ou des photos : les longueurs estimées sont à vérifier.
   - Quand l'IA dessine des murs d'après des photos ou une vidéo, leur cote s'affiche en ambre, en pointillés, avec « ≈ … ? ». L'IA te dit aussi qu'elle a estimé les longueurs et qu'il faut les vérifier.
