@@ -11,6 +11,7 @@ import * as Video from './video.js';
 import { buildPrompt, aiLink, AIS, currentAI, setAI, parseActions, applyActions, runAction, SCAN_QUESTION } from './claude.js';
 import * as Keys from './aikeys.js';
 import { describe as describeChanges, USER, VOLUM, aiAuthor } from './journal.js';
+import { mountAbout } from './about.js';
 import * as Elec from './electric.js';
 import * as Sym from './symbols.js';
 import * as Bld from './building.js';
@@ -204,7 +205,8 @@ function showHome() {
     rc.append(card);
     requestAnimationFrame(() => drawThumb(cv, p.plans[0]));
   }
-  $('#home-foot').textContent = 'Tes projets restent dans ce navigateur. Pour les garder ou les passer sur un autre ordinateur (ou sur le Mac) : menu ⋯ → Enregistrer en .volum.' + (VERSION.version ? '  ·  Volum v' + VERSION.version : '');
+  $('#home-foot').replaceChildren('Tes projets restent dans ce navigateur. Pour les garder ou les passer sur un autre ordinateur (ou sur le Mac) : menu ⋯ → Enregistrer en .volum.  ·  ',
+    h('button', { class: 'link-btn', onclick: () => showAbout() }, 'À propos de Volum' + (VERSION.version ? ' v' + VERSION.version : '')));
 }
 
 async function startNew(type) {
@@ -1093,6 +1095,7 @@ function buildMenu() {
     item('Visite 3D à hauteur d\'yeux', async () => { if (view === 'plan') setView('3d'); await ensure3D(); toggleWalk(); }),
     h('hr'),
     item('Raccourcis clavier', showShortcuts),
+    item('À propos de Volum', () => showAbout()),
     h('div', { class: 'lbl' }, 'Volum ' + (VERSION.version ? 'v' + VERSION.version : 'web')),
   );
 }
@@ -1725,6 +1728,29 @@ function showShortcuts() {
     ...rows.map(([k, l]) => h('div', { class: 'stat' }, h('span', {}, l), h('b', {}, k))),
     h('div', { class: 'actions' }, h('button', { class: 'btn primary', onclick: () => { back.hidden = true; } }, 'OK')));
   back.append(box); back.hidden = false; back.onclick = (e) => { if (e.target === back) back.hidden = true; };
+}
+
+// ---------- À propos (v1.42) : Nouveautés, À venir, Notre histoire (même code que l'app Mac : about.js) ----------
+async function aboutText(name) {
+  // en ligne : copiés par build-web.sh dans about/ ; en local (python3 -m http.server dans web/) : à la racine du dépôt
+  for (const url of ['about/' + name, '../' + name]) {
+    try { const r = await fetch(url, { cache: 'no-cache' }); if (r.ok) return await r.text(); } catch { /* suivant */ }
+  }
+  return '';
+}
+async function showAbout(page) {
+  const back = $('#dialog'); back.innerHTML = '';
+  const close = () => { back.hidden = true; back.innerHTML = ''; removeEventListener('keydown', onKey, true); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  const root = h('div', { class: 'about-root' }, h('p', { class: 'muted', style: 'text-align:center;padding:40px' }, 'Chargement…'));
+  const box = h('div', { class: 'dialog about', role: 'dialog', 'aria-label': 'À propos de Volum' },
+    h('button', { class: 'about-close', 'aria-label': 'Fermer', onclick: close }, 'OK'), root);
+  back.append(box); back.hidden = false; back.onclick = (e) => { if (e.target === back) close(); };
+  addEventListener('keydown', onKey, true);
+  const [changelog, roadmap, story] = await Promise.all(['CHANGELOG.md', 'A-VENIR.md', 'HISTOIRE.md'].map(aboutText));
+  if (back.hidden) return;
+  root.innerHTML = '';
+  mountAbout(root, { version: VERSION.version, icon: 'icon.png', changelog, roadmap: roadmap || await aboutText('A-FAIRE.md'), story, page });
 }
 
 // ---------- fichiers ----------

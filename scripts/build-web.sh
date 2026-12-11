@@ -17,5 +17,10 @@ printf '{"version":"%s","sha":"%s","date":"%s"}\n' "$VERSION" "$SHA" "$(date -u 
 find "$OUT" -name '*.js' -o -name '*.html' | while read -r f; do
   sed -i.bak -E "s/\.(js|css)(['\"])/.\1?v=$SHORT\2/g" "$f" && rm -f "$f.bak"
 done
+# « À propos » (v1.42) : journal des versions, partie « À venir » de la feuille de route, histoire de Volum
+mkdir -p "$OUT/about"
+cp CHANGELOG.md "$OUT/about/"
+[ -f HISTOIRE.md ] && cp HISTOIRE.md "$OUT/about/"
+awk '/^## À venir/{f=1} /^## /&&!/^## À venir/{f=0} f' A-FAIRE.md > "$OUT/about/A-VENIR.md"
 touch "$OUT/.nojekyll"
 echo "Site prêt dans $OUT (Volum v$VERSION, $SHORT)"

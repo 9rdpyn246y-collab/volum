@@ -1436,6 +1436,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             guard ok, Store.projectsRoot.path == before.path else { print("SMOKE ÉCHEC dossier des projets"); exit(24) }
         }
         step("fenêtre Claude") { ClaudeWindow.shared.load(URL(string: "about:blank")!) }
+        step("À propos (Nouveautés, À venir, histoire)") {
+            guard let h = AboutWindow.html(), h.contains("mountAbout"), AboutWindow.text("CHANGELOG", "md").contains("## v") else { print("SMOKE ÉCHEC À propos"); exit(47) }
+            AboutWindow.show(); AboutWindow.shared?.window.orderOut(nil)
+        }
         step("vraies couleurs du scan (photos + profondeur)") {
             guard let hex = ScanColors.selfTest() else { print("SMOKE ÉCHEC couleurs du scan"); exit(20) }
             print("SMOKE couleurs du scan : mur \(hex)")
@@ -1827,6 +1831,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     }
     @objc func showElevations() { ElevationWindow.show() }
     @objc func showQuantities() { QuantitiesWindow.show() }
+    @objc func showAbout() { AboutWindow.show() }
     @objc func showSchema() { if Editor.shared.plan != nil { SchemaWindow.show() } }
     @objc func renderImageHD() { main.renderMedia("image") }
     @objc func renderPanorama() { main.renderMedia("pano") }
@@ -2184,7 +2189,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
         let appItem = NSMenuItem(); mainMenu.addItem(appItem)
         let appMenu = NSMenu()
-        appMenu.addItem(withTitle: "À propos de \(appName)", action: #selector(NSApplication.orderFrontStandardAboutPanel(_:)), keyEquivalent: "")
+        appMenu.addItem(withTitle: "À propos de \(appName)", action: #selector(AppDelegate.showAbout), keyEquivalent: "")
         appMenu.addItem(withTitle: "Rechercher des mises à jour…", action: #selector(AppDelegate.checkForUpdatesManually), keyEquivalent: "")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Revoir la présentation de Volum…", action: #selector(AppDelegate.showWelcomeMenu), keyEquivalent: "")
