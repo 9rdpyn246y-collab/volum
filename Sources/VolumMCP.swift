@@ -14,6 +14,7 @@ enum VolumMCP {
     Volum est une app Mac de plans et de 3D. Commence par lire_plan pour voir le plan ouvert (murs, portes, fenêtres, prises, meubles, pièces).
     Parle français, simplement, et tutoie. Après chaque modification, dis en une phrase ce que tu as fait : l'utilisateur la voit tout de suite dans Volum (et peut annuler avec ⌘Z ou l'outil annuler).
     Pour les vraies couleurs ou matières, regarde les photos de la pièce avec voir_photos puis utilise couleurs_reelles.
+    Si on te demande comment faire un plan à partir d'un scan iPhone (LiDAR), d'une vidéo ou de photos, appelle guide_scan et guide la personne pas à pas, avec le nom et le lien de l'appli à installer.
     """
 
     // MARK: les outils proposés à Claude
@@ -33,6 +34,9 @@ enum VolumMCP {
             ["name": "ouvrir_plan",
              "description": "Ouvre un autre plan du projet, par son numéro (voir lister_plans).",
              "inputSchema": obj(["numero": ["type": "number"]], ["numero"])],
+            ["name": "guide_scan",
+             "description": "Le guide pour faire un plan avec un iPhone : quelle appli installer (nom + lien App Store), comment scanner une pièce au LiDAR, quoi exporter, comment l'importer dans Volum, et que faire sans LiDAR ou avec une vidéo. À appeler dès qu'on demande comment faire un plan à partir d'un scan, d'une vidéo ou de photos.",
+             "inputSchema": obj([:], [])],
             ["name": "annuler",
              "description": "Annule la dernière modification du plan (comme ⌘Z).",
              "inputSchema": obj([:], [])],
@@ -60,7 +64,7 @@ enum VolumMCP {
         case "initialize":
             let asked = (req["params"] as? [String: Any])?["protocolVersion"] as? String
             return ok(["protocolVersion": asked ?? protocolVersion,
-                       "capabilities": ["tools": ["listChanged": false]],
+                       "capabilities": ["tools": ["listChanged": false], "prompts": ["listChanged": false]],
                        "serverInfo": ["name": "volum", "title": "Volum", "version": currentVersion],
                        "instructions": instructions])
         case "ping": return ok([:])
@@ -68,13 +72,25 @@ enum VolumMCP {
         case "tools/call":
             let p = req["params"] as? [String: Any] ?? [:]
             let name = p["name"] as? String ?? ""
+            if name == "guide_scan" { return ok(text(ScanGuide.text)) }   // pas besoin de l'app ouverte
             return ok(call(name, p["arguments"] as? [String: Any] ?? [:]))
         case "resources/list": return ok(["resources": []])
-        case "prompts/list": return ok(["prompts": []])
+        case "prompts/list": return ok(["prompts": [scanPrompt]])
+        case "prompts/get":
+            guard ((req["params"] as? [String: Any])?["name"] as? String) == "plan_depuis_scan" else {
+                return ["jsonrpc": "2.0", "id": rid, "error": ["code": -32602, "message": "Invite inconnue."]]
+            }
+            return ok(["description": scanPrompt["description"] ?? "",
+                       "messages": [["role": "user", "content": ["type": "text", "text":
+                           "Je veux faire le plan de ma pièce avec mon iPhone (scan LiDAR, vidéo ou photos). Guide-moi pas à pas, une étape à la fois, et donne-moi l'appli à installer.\n\n" + ScanGuide.text]]]])
         default:
             return ["jsonrpc": "2.0", "id": rid, "error": ["code": -32601, "message": "Méthode inconnue : \(method)"]]
         }
     }
+
+    /// L'invite proposée dans l'app Claude (bouton « + » → Volum).
+    static let scanPrompt: [String: Any] = ["name": "plan_depuis_scan", "title": "Faire un plan avec mon iPhone",
+        "description": "Scan LiDAR, vidéo ou photos : l'appli à installer et les étapes jusqu'au plan dans Volum."]
 
     static func text(_ s: String, error: Bool = false) -> [String: Any] {
         ["content": [["type": "text", "text": s]], "isError": error]

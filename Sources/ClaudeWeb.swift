@@ -44,6 +44,8 @@ enum ClaudeWeb {
         if photos > 0 {
             s += "\n\nJe joins \(photos == 1 ? "une photo" : "\(photos) photos") de la pièce : sers-t'en pour repérer les meubles, les fenêtres, les prises et les dimensions probables."
         }
+        if ScanGuide.asked(question) || (Editor.shared.plan?.walls.isEmpty ?? true) { s += "\n\n" + ScanGuide.text }
+        else { s += "\n" + ScanGuide.hint }
         s += "\n\nPlan actuel (JSON) :\n" + session.planContext()
         s += "\n\nMa question : " + question
         return s

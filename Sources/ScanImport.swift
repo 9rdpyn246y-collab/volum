@@ -168,6 +168,7 @@ enum ScanImport {
         open.prompt = "Importer"
         open.canChooseDirectories = true
         open.title = "Choisis le scan : le zip « All Data » de 3D Scanner App (le plus complet), ou un fichier USDZ"
+        open.message = "Pas encore de scan ? Installe « \(ScanGuide.appName) » sur un iPhone Pro (LiDAR), scanne en mode RoomPlan, puis Partager → « All Data ». Ou demande à Claude : « Comment je fais un plan avec mon iPhone ? »"
         var types: [UTType] = [.usdz, .usd, .zip, .json, .folder]
         if let t = UTType(filenameExtension: "usda") { types.append(t) }
         if let t = UTType(filenameExtension: "usdc") { types.append(t) }

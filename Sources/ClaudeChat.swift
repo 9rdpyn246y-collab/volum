@@ -49,7 +49,7 @@ final class ClaudeSession {
 
     Après avoir modifié le plan, dis en une ou deux phrases ce que tu as fait. Reste bref : l'utilisateur lit dans un petit panneau.
     S'il y a des photos de la pièce, sers-t'en pour repérer les meubles existants, les fenêtres, les prises et les dimensions probables, et propose de les ajouter au plan.
-    """
+    """ + "\n" + ScanGuide.text
 
     /// Les règles du repère du plan, partagées avec le mode claude.ai (ClaudeWeb).
     static let rules = """
@@ -494,9 +494,10 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
 
             Encore plus simple avec l'app Claude pour Mac : bouton 🔗 en haut (« Brancher Volum à l'app Claude »), et Claude voit et modifie ton plan en direct.
             Tu as une clé API Claude ? Bouton clé en haut : je répondrai directement ici.
+            Pour faire le plan avec ton iPhone (scan LiDAR, vidéo ou photos), demande : « Comment je fais un plan avec mon iPhone ? ». Claude te donne l'appli et les étapes.
             """ : "\nTu as une clé API \(ai.name) ? Bouton clé en haut : \(ai.name) répondra directement ici.\nPour changer d'IA : menu Volum → Choisir mon IA."))
         } else {
-            append(ai.name, "Salut ! Je vois ton plan. Demande-moi par exemple : « aménage la chambre avec un lit 140, un bureau et une armoire », ou ajoute des photos de la pièce pour que je les compare au plan.")
+            append(ai.name, "Salut ! Je vois ton plan. Demande-moi par exemple : « aménage la chambre avec un lit 140, un bureau et une armoire », ou ajoute des photos de la pièce pour que je les compare au plan.\nPour faire le plan avec ton iPhone (scan LiDAR, vidéo ou photos), demande-moi : « Comment je fais un plan avec mon iPhone ? »")
         }
     }
 

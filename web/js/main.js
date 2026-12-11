@@ -7,7 +7,7 @@ import {
 } from './model.js';
 import * as Cat from './catalog.js';
 import { newVersion, switchVersion, deleteCurrentVersion, straighten, wallNormal, makeWall, makeItem as makeItemFor } from './model.js';
-import { buildPrompt, aiLink, AIS, currentAI, setAI, parseActions, applyActions, runAction } from './claude.js';
+import { buildPrompt, aiLink, AIS, currentAI, setAI, parseActions, applyActions, runAction, SCAN_QUESTION } from './claude.js';
 import * as Keys from './aikeys.js';
 import { describe as describeChanges, USER, VOLUM, aiAuthor } from './journal.js';
 import * as Elec from './electric.js';
@@ -1163,6 +1163,8 @@ function askClaude() {
     h('h3', {}, 'Demander à ' + ai.name),
     h('p', { class: 'muted small' }, `Avec ton compte ${ai.name}, sans clé API : Volum ouvre ${ai.site} avec ta question et tout le plan (cotes, murs, portes, prises, meubles). Tu peux y glisser des photos de la pièce pour les couleurs et les matières.`),
     q,
+    h('p', { class: 'muted small', style: 'margin:6px 0 0' }, 'Faire le plan avec ton iPhone (scan LiDAR, vidéo ou photos) ? ',
+      h('button', { type: 'button', class: 'link', onclick: () => { q.value = SCAN_QUESTION; q.focus(); } }, 'Demande-lui l\'appli et les étapes')),
     h('div', { class: 'actions', style: 'justify-content:space-between;align-items:center;margin:8px 0 14px' },
       h('button', { type: 'button', class: 'btn primary', onclick: send }, 'Ouvrir dans ' + ai.site),
       h('span', {}, h('button', { type: 'button', class: 'link', onclick: () => editKey(ai) }, 'Clé API…'), ' · ',
@@ -1261,7 +1263,7 @@ function importLibrary(folder, after) {
 const SLIDES = [
   ['M4 7V4h3M17 4h3v3M20 17v3h-3M7 20H4v-3', 'Bienvenue dans Volum', 'Dessine le plan de ta chambre, d\'une pièce, de toute la maison ou de l\'extérieur, avec les vraies cotes. Volum s\'occupe des surfaces et des hauteurs.'],
   ['M12 3 4 7.5v9L12 21l8-4.5v-9L12 3Z M4 7.5 12 12l8-4.5M12 12v9', 'Ton plan en 3D', 'Passe en 3D d\'un clic. Lâche le petit personnage dans la pièce pour la visiter à hauteur d\'yeux, à l\'heure que tu veux. Clic droit pour ajouter une prise, une fenêtre ou un meuble.'],
-  ['M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z M11 18h2', 'Scan iPhone et photos', 'Sur l\'app Mac, importe le scan de ton iPhone : murs, portes, meubles et vraies couleurs arrivent tout seuls. Les plans passent du Mac au site avec les fichiers .volum.'],
+  ['M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1Z M11 18h2', 'Scan iPhone et photos', 'Scanne la pièce avec 3d Scanner App sur un iPhone Pro, puis importe-la dans l\'app Mac : murs, portes, meubles et vraies couleurs arrivent tout seuls. Pas de LiDAR ? Demande à l\'IA « ' + SCAN_QUESTION + ' » : elle te guide. Les plans passent du Mac au site avec les fichiers .volum.'],
   ['M13 2 4 14h7l-1 8 9-12h-7l1-8Z', 'Prises, lampes, norme', 'Place prises, interrupteurs, lampes et spots. Volum vérifie la norme électrique NF C 15-100 et garde des versions avant / après travaux.'],
   ['M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6', 'Une IA pour t\'aider', 'Demande à Claude, ChatGPT ou Gemini d\'aménager la pièce : elle voit ton plan et le modifie pour toi. On la choisit juste après.'],
 ];
