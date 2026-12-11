@@ -789,7 +789,6 @@ function renderInspector() {
       h('button', { class: 'btn', onclick: () => { editor.acting(VOLUM, () => ch((p) => { Elec.propose(p); })); setElectric(true); } }, (plan.circuits || []).length ? 'Refaire les circuits' : 'Proposer les circuits'),
       h('select', { class: 'btn', onchange: (e) => { const k = e.target.value; e.target.value = ''; if (k) ch((p) => { (p.circuits ||= []).push(Elec.newCircuit(k, p)); }); } },
         h('option', { value: '' }, '+ Circuit'), ['eclairage', 'prises', 'specialise'].map((k) => h('option', { value: k }, Elec.kindLabel(k))))));
-    el.append(h('button', { class: 'btn', style: 'margin-top:6px', onclick: showSchema }, 'Schéma électrique (tableau, câbles)…'));
     }
     // bâtiment : étages et toit
     if (pg === 'etages') {
