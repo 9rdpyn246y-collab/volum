@@ -7,6 +7,7 @@ import * as Cat from './catalog.js';
 import * as Bld from './building.js';
 import { slabOf, baseOf } from './structure.js';
 import * as Ter from './terrain.js';
+import { doorParts } from './doors.js';
 
 const m = (cm) => cm / 100;
 const WALK_EYE = 160, WALK_RADIUS = 22;
@@ -346,6 +347,7 @@ export class Scene3D {
 
     // ---- murs ----
     const doorMat = mat('#8C6140', { rough: 0.6 });
+    const doorMats = { door: doorMat, garage: mat('#E3E5E8', { rough: 0.45 }), groove: mat('#A9AEB5', { rough: 0.5 }), metal: mat('#C9CCD1', { rough: 0.25 }) };
     const glassMat = mat('#9ECCFF', { rough: 0.05, opacity: 0.35 });
     const frameMat = mat('#F7F7F7', { rough: 0.4 });
     const plastic = mat('#FAFAFA', { rough: 0.3 });
@@ -381,10 +383,11 @@ export class Scene3D {
         if (o.i.kind === 'door' && this.walking) {
           // en visite, les portes sont ouvertes
         } else if (o.i.kind === 'door') {
-          const [x, y, z] = at((o.t0 + o.t1) / 2, (y0 + y1) / 2);
-          box(ow - 0.01, oh - 0.005, 0.04, doorMat, x, y, z, rot);
-          const [hx, hy, hz] = at(o.t1 - 8, y0 + 100, (T / 2 + 1) * o.i.side);
-          box(0.12, 0.02, 0.03, mat('#C9CCD1', { rough: 0.25 }), hx, hy, hz, rot, R, false);
+          // vantaux, rail, poignées selon le type de porte (v1.43)
+          for (const q of doorParts(w, o.i, o.t0, o.t1, y0, y1)) {
+            const [x, y, z] = at(q.t, q.y, q.off);
+            box(m(q.dt), m(q.dy), m(q.dz), doorMats[q.mat], x, y, z, rot, R, q.mat === 'door' || q.mat === 'garage');
+          }
         } else {
           const [x, y, z] = at((o.t0 + o.t1) / 2, (y0 + y1) / 2);
           box(ow, oh, 0.012, glassMat, x, y, z, rot, R, false);

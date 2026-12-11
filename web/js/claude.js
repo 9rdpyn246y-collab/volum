@@ -1,5 +1,6 @@
 // Demander à Claude sans clé API (comme l'app Mac) : Volum prépare la question avec tout le plan, la copie et ouvre claude.ai.
 // Claude termine sa réponse par un bloc ```volum (liste d'actions JSON) ; « Appliquer la réponse » relit ce bloc et modifie le plan.
+import { setDoorType } from './doors.js';
 import * as Cat from './catalog.js';
 import { uid, P, wallLength, findRooms, makeItem, makeWall, PLAN_TYPES, ITEM_KINDS } from './model.js';
 
@@ -44,7 +45,7 @@ export function planContext(plan) {
   const d = { nom: plan.name, type: (PLAN_TYPES[plan.type] || PLAN_TYPES.piece).label, sol: plan.floor, couleur_murs: plan.wallColor };
   d.murs = plan.walls.map((w) => ({ id: short(w.id), a: [r1(w.a.x), r1(w.a.y)], b: [r1(w.b.x), r1(w.b.y)], longueur: r1(wallLength(w)), epaisseur: r1(w.thickness), hauteur: r1(w.height), ...(w.estimated ? { a_verifier: true } : {}) }));
   d.elements = plan.items.map((i) => {
-    const e = { id: short(i.id), type: i.style === 'spot' ? 'Spot' : (KIND_LABEL[i.kind] || i.kind), largeur: r1(i.width), hauteur: r1(i.height), hauteur_du_sol: r1(i.elevation) };
+    const e = { id: short(i.id), type: i.style === 'spot' ? 'Spot' : (KIND_LABEL[i.kind] || i.kind), largeur: r1(i.width), hauteur: r1(i.height), hauteur_du_sol: r1(i.elevation), ...(i.kind === 'door' && i.style ? { modele_porte: i.style } : {}) };
     if (i.wallID) { e.wall_id = short(i.wallID); e.t = r1(i.t); } else { e.x = r1(i.pos.x); e.y = r1(i.pos.y); }
     return e;
   });
@@ -58,7 +59,7 @@ const ACTIONS = () => `- ajouter_meuble : ajoute un meuble du catalogue. Paramè
 - modifier_meuble : déplace, tourne, redimensionne ou recolore un meuble. Paramètres : id, x?, y?, rotation?, largeur?, profondeur?, hauteur?, couleur?, nom?.
 - supprimer : supprime un meuble, un mur ou un élément. Paramètres : id.
 - ajouter_mur : ajoute un mur de (x1, y1) à (x2, y2). Paramètres : x1, y1, x2, y2, epaisseur?, hauteur?, estime? (true par défaut : longueur estimée, à vérifier ; false si l'utilisateur a donné la mesure).
-- ajouter_element : porte, fenêtre, prise ou interrupteur sur un mur (wall_id, t), ou lampe / spot au plafond (x, y). Suis la norme NF C 15-100 (prises à 30 cm du sol, interrupteurs à 110 cm près des portes). Paramètres : type (porte|fenetre|prise|interrupteur|lampe|spot), wall_id?, t?, x?, y?, largeur?, hauteur?, hauteur_du_sol?.
+- ajouter_element : porte, fenêtre, prise ou interrupteur sur un mur (wall_id, t), ou lampe / spot au plafond (x, y). Suis la norme NF C 15-100 (prises à 30 cm du sol, interrupteurs à 110 cm près des portes). Paramètres : type (porte|fenetre|prise|interrupteur|lampe|spot), wall_id?, t?, x?, y?, largeur?, hauteur?, hauteur_du_sol?, modele_porte? (battant|double|va-et-vient|coulissante|coulissante-double|galandage|galandage-double|pliante|garage ; battant par défaut).
 - changer_matieres : matière du sol et/ou couleur des murs. Paramètres : sol? (${Cat.FLOORS.map((f) => f.id).join('|')}), murs? (${Cat.WALL_COLORS.map((c) => c.id).join('|')}).
 - couleurs_reelles : vraies couleurs vues sur des photos. Paramètres : murs? (#RRGGBB), sol_type?, sol_couleur? (#RRGGBB), meubles? ([{id, couleur: #RRGGBB}]), remarques?.`;
 
@@ -181,6 +182,7 @@ export function runAction(plan, name, a) {
       const it = makeItem(kind);
       const ceiling = Math.max(...plan.walls.map((w) => w.height), (PLAN_TYPES[plan.type] || PLAN_TYPES.piece).height);
       if (a.type === 'spot') Object.assign(it, { style: 'spot', width: 8, height: 2, elevation: ceiling });
+      if (kind === 'door' && a.modele_porte) setDoorType(it, String(a.modele_porte), false);   // v1.43
       if (num(a.largeur) > 0) it.width = num(a.largeur);
       if (num(a.hauteur) > 0) it.height = num(a.hauteur);
       if (num(a.hauteur_du_sol) !== null) it.elevation = num(a.hauteur_du_sol);

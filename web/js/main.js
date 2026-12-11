@@ -17,6 +17,7 @@ import * as Sym from './symbols.js';
 import * as Bld from './building.js';
 import * as Lib from './library.js';
 import * as Struct from './structure.js';
+import * as Doors from './doors.js';
 import * as Ter from './terrain.js';
 import * as Pre from './precise.js';
 import { checkNorms, completeNorms, usageOf, setUsage, spotGrid, roomCenter, USAGES, isSpot, makeSpot, pointIn as pointInPoly } from './norms.js';
@@ -546,7 +547,7 @@ function menu3D(x, y) {
     const w = plan.walls.find((q) => q.id === pk.id);
     for (const k of ['door', 'window', 'outlet', 'lightSwitch']) {
       E.push(['Ajouter ici : ' + ITEM_KINDS[k].label.toLowerCase(), () => ch((p) => {
-        const it = makeItemFor(k); const half = ITEM_KINDS[k].opening ? it.width / 2 : 4;
+        const it = makeItemFor(k); if (k === 'door') Doors.applyLastStyle(it); const half = ITEM_KINDS[k].opening ? it.width / 2 : 4;
         if (wallLength(w) <= 2 * half) return;
         it.wallID = w.id; it.side = pk.side; it.t = Math.min(Math.max(Math.round(pk.t / 5) * 5, half), wallLength(w) - half);
         p.items.push(it); editor.sel = { kind: 'item', id: it.id };
@@ -916,12 +917,35 @@ function renderInspector() {
       h('button', { class: 'btn', onclick: () => offsetWall(w) }, 'Décaler…'), del));
   } else if (editor.sel.kind === 'item') {
     const i = sel, k = ITEM_KINDS[i.kind];
-    el.append(h('h3', {}, isSpot(i) ? 'Spot encastré' : k.label));
+    el.append(h('h3', {}, isSpot(i) ? 'Spot encastré' : i.kind === 'door' ? Doors.doorLabel(i) : k.label));
     const w = editor.plan.walls.find((x) => x.id === i.wallID);
     if (i.kind === 'door' || i.kind === 'window') {
       el.append(h('div', { class: 'sub' }, 'Fais-la glisser le long du mur.'));
+      // type de porte, sens d'ouverture et de coulissement (v1.43)
+      if (i.kind === 'door') el.append(selectField('Type', Doors.doorType(i).id, Doors.DOOR_TYPES.map((d) => [d.id, d.name]), (v) => ch(() => Doors.setDoorType(i, v))));
       el.append(numField('Largeur', i.width, 'cm', (v) => ch(() => { i.width = Math.max(v, 20); }), { min: 20 }));
       el.append(numField('Hauteur', i.height, 'cm', (v) => ch(() => { i.height = Math.max(v, 20); }), { min: 20 }));
+      if (i.kind === 'door' && w) {
+        const t = Doors.doorType(i);
+        if (t.leaf) {
+          el.append(numField('Vantail principal', Math.round(Doors.mainLeaf(i)), 'cm', (v) => ch(() => { i.leaf = Math.min(Math.max(v, 20), i.width - 20); if (Math.abs(i.leaf - i.width / 2) < 0.5) delete i.leaf; }), { min: 20 }));
+          el.append(h('p', { class: 'muted small' }, `Autre vantail : ${Math.round(i.width - Doors.mainLeaf(i))} cm.`));
+        }
+        if (Doors.hasSide(i)) {
+          const lab = t.slide ? 'Rail' : t.garage ? 'Se range' : t.fold ? 'Se replie' : 'S\'ouvre vers';
+          el.append(selectField(lab, String(i.side === -1 ? -1 : 1), [1, -1].map((s) => [String(s), wallSideName(editor.plan, w, s).replace('Côté', 'côté')]), (v) => ch(() => { i.side = +v; })));
+        }
+        if (Doors.hasHand(i)) {
+          const opts = t.slide || t.pocket ? [['gauche', 'Vers la gauche'], ['droite', 'Vers la droite']]
+            : t.leaf ? [['gauche', 'Grand vantail à gauche'], ['droite', 'Grand vantail à droite']]
+            : t.fold || t.both ? [['gauche', 'À gauche'], ['droite', 'À droite']]
+            : [['gauche', 'Poussant gauche'], ['droite', 'Poussant droite']];
+          el.append(selectField(t.slide || t.pocket ? 'Coulisse' : t.fold ? 'Se replie' : t.both ? 'Gonds' : 'Sens', Doors.handOf(w, i), opts, (v) => ch(() => Doors.setHand(w, i, v))));
+          el.append(h('p', { class: 'muted small' }, t.slide ? `Vu depuis le côté du rail (${wallSideName(editor.plan, w, i.side === -1 ? -1 : 1).toLowerCase()}).`
+            : t.pocket ? `Vu depuis le ${wallSideName(editor.plan, w, i.side === -1 ? -1 : 1).toLowerCase()}.`
+            : t.fold ? 'Vu depuis l\'autre côté.' : 'Vu depuis le côté où l\'on pousse la porte.'));
+        }
+      }
       if (i.kind === 'window') el.append(numField('Allège (du sol)', i.elevation, 'cm', (v) => ch(() => { i.elevation = Math.max(v, 0); })));
     } else if (i.kind === 'lamp') {
       el.append(h('div', { class: 'sub' }, isSpot(i) ? 'Spot encastré dans le plafond.' : 'Lampe au plafond.'));
@@ -976,7 +1000,7 @@ function renderInspector() {
     }
     if (w) el.append(numField('Depuis le début du mur', i.t, 'cm', (v) => ch(() => { i.t = Math.min(Math.max(v, 0), wallLength(w)); })));
     const row = h('div', { class: 'btn-row' });
-    if (k.onWall && i.kind !== 'window') row.append(h('button', { class: 'btn', onclick: () => ch(() => { i.side = -i.side; }) }, i.kind === 'door' ? 'Ouvrir de l\'autre côté' : 'Changer de côté'));
+    if (k.onWall && i.kind !== 'window' && i.kind !== 'door') row.append(h('button', { class: 'btn', onclick: () => ch(() => { i.side = -i.side; }) }, 'Changer de côté'));
     row.append(del);
     el.append(row);
   } else {
