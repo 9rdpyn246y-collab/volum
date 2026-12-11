@@ -1,10 +1,13 @@
 # Journal des versions
 
-## v1.42 — 2026-12-11
+## v1.48 — 2026-12-11
 - « Demander à Claude » ne s'ouvre plus d'un coup : une fenêtre montre d'abord les étapes (ce qui va s'ouvrir, quoi coller ou envoyer, glisser tes photos, puis comment ramener la réponse dans Volum et l'annuler si besoin).
   - Lis tranquillement, puis clique « J'ai compris, ouvrir Claude ». « Retour » te ramène à ta question.
   - Case « Ne plus afficher ces étapes » quand tu connais la marche à suivre.
   - Pareil sur le site et sur le Mac, pour toutes les IA (Claude, ChatGPT, Gemini) et pour « Reprendre les vraies couleurs ».
+
+## v1.47 — 2026-12-11
+- Panneau d'options, page « Plan électrique » : le bouton « Schéma électrique » est retiré (il débordait du panneau). Le schéma s'ouvre toujours depuis la liste du panneau (« Schéma électrique… ») et depuis les menus.
 
 ## v1.40 — 2026-12-11
 - Plan depuis une vidéo ou des photos : les longueurs estimées sont à vérifier.
