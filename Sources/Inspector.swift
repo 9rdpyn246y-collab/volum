@@ -850,7 +850,6 @@ final class Inspector: NSView {
                 ActionButton("", symbol: "plus") { [weak self] in self?.addCircuitMenu() },
             ])
             stack.addArrangedSubview(elButtons)
-            stack.addArrangedSubview(ActionButton("Schéma électrique (tableau, câbles)…", symbol: "bolt.horizontal") { SchemaWindow.show() })
             }
 
             // bâtiment : étages et toit

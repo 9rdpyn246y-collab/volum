@@ -1,12 +1,15 @@
 # Journal des versions
 
-## v1.44 — 2026-12-11
+## v1.48 — 2026-12-11
 - Nouveau : « À propos de Volum », sur le site et sur le Mac.
   - Sur le Mac : menu Volum → « À propos de Volum ». Sur le site : menu ⋯ → « À propos de Volum », ou le lien en bas de l'accueil.
   - **Nouveautés** : toutes les versions de Volum, de la plus récente à la première, avec une recherche (ex. « 3D », « PDF »).
   - **À venir** : ce qui est prévu pour les prochaines versions.
   - **Notre histoire** : d'où vient Volum, pourquoi on l'a fait, d'où vient son nom et à qui il s'adresse.
   - Tout se met à jour tout seul à chaque version, et le site et le Mac montrent la même chose.
+
+## v1.47 — 2026-12-11
+- Panneau d'options, page « Plan électrique » : le bouton « Schéma électrique » est retiré (il débordait du panneau). Le schéma s'ouvre toujours depuis la liste du panneau (« Schéma électrique… ») et depuis les menus.
 
 ## v1.40 — 2026-12-11
 - Plan depuis une vidéo ou des photos : les longueurs estimées sont à vérifier.

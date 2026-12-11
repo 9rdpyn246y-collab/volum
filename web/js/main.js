@@ -1782,7 +1782,7 @@ function showShortcuts() {
   back.append(box); back.hidden = false; back.onclick = (e) => { if (e.target === back) back.hidden = true; };
 }
 
-// ---------- À propos (v1.44) : Nouveautés, À venir, Notre histoire (même code que l'app Mac : about.js) ----------
+// ---------- À propos (v1.48) : Nouveautés, À venir, Notre histoire (même code que l'app Mac : about.js) ----------
 async function aboutText(name) {
   // en ligne : copiés par build-web.sh dans about/ ; en local (python3 -m http.server dans web/) : à la racine du dépôt
   for (const url of ['about/' + name, '../' + name]) {
