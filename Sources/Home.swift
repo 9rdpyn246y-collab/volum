@@ -10,15 +10,37 @@ struct RecentProject {
 
     var name: String { dir.lastPathComponent }
 
+    /// Projets déjà lus, gardés tant que leur fichier ne change pas (v1.48 : l'accueil ne relit que ce qui a changé).
+    private static var cache: [String: RecentProject] = [:]
+    private static let lock = NSLock()
+
     /// Les projets, du plus récemment modifié au plus ancien.
+    /// v1.48 : on trie d'abord par date (lecture rapide), puis on ne lit que les `limit` premiers, en parallèle.
+    /// Peut être appelé hors du fil principal.
     static func list(limit: Int = 12) -> [RecentProject] {
-        let all = Store.listProjects().compactMap { dir -> RecentProject? in
+        let dated = Store.listProjects().map { dir -> (URL, Date) in
             let file = dir.appendingPathComponent("projet.json")
-            let date = (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
-            let p = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Project.self, from: $0) } ?? Project()
-            return RecentProject(dir: dir, project: p, modified: date)
+            return (dir, (try? file.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast)
         }
-        return Array(all.sorted { $0.modified > $1.modified }.prefix(limit))
+        let top = Array(dated.sorted { $0.1 > $1.1 }.prefix(limit))
+        var out = [RecentProject?](repeating: nil, count: top.count)
+        let outLock = NSLock()
+        DispatchQueue.concurrentPerform(iterations: top.count) { i in
+            let (dir, date) = top[i]
+            let key = dir.standardizedFileURL.path
+            lock.lock(); let hit = cache[key]; lock.unlock()
+            let r: RecentProject
+            if let h = hit, h.modified == date {
+                r = h
+            } else {
+                let file = dir.appendingPathComponent("projet.json")
+                let p = (try? Data(contentsOf: file)).flatMap { try? JSONDecoder().decode(Project.self, from: $0) } ?? Project()
+                r = RecentProject(dir: dir, project: p, modified: date)
+                lock.lock(); cache[key] = r; lock.unlock()
+            }
+            outLock.lock(); out[i] = r; outLock.unlock()
+        }
+        return out.compactMap { $0 }
     }
 }
 
@@ -241,9 +263,20 @@ final class HomeView: NSView {
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); layer?.backgroundColor = cg(Palette.sheet) }
 
     /// Relit les projets du disque et refait la grille des projets récents.
+    /// v1.48 : les projets sont lus en arrière-plan, la grille est faite quand ils sont prêts.
+    private var loadGeneration = 0
     func reload() {
+        loadGeneration += 1
+        let gen = loadGeneration
+        if ProcessInfo.processInfo.environment["VOLUM_SMOKE"] != nil { show(RecentProject.list()); return }
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            let recents = RecentProject.list()
+            DispatchQueue.main.async { guard let self = self, gen == self.loadGeneration else { return }; self.show(recents) }
+        }
+    }
+
+    private func show(_ recents: [RecentProject]) {
         recentGrid.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        let recents = RecentProject.list()
         recentTitle.isHidden = recents.isEmpty
         recentGrid.isHidden = recents.isEmpty
         let open = Store.currentDir.standardizedFileURL

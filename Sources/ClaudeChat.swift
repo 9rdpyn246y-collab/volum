@@ -569,7 +569,7 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
     /// Sans clé API : copie la question + le plan et ouvre claude.ai.
     func askOnWeb(_ text: String) {
         let n = editor.plan?.photos.count ?? 0
-        guard ClaudeWeb.confirmSteps(ClaudeWeb.askSteps(session, question: text, photos: n)) else { return }   // v1.48
+        guard ClaudeWeb.confirmSteps(ClaudeWeb.askSteps(session, question: text, photos: n)) else { return }   // v1.49
         input.stringValue = ""
         append("Toi", text)
         let prefilled = ClaudeWeb.ask(session, question: text, photos: n)
@@ -591,7 +591,7 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
     /// Vraies couleurs sans clé API : demande copiée, claude.ai ouvert, photos montrées dans le Finder.
     func askColorsOnWeb() {
         let n = editor.plan?.photos.count ?? 0
-        guard ClaudeWeb.confirmSteps(ClaudeWeb.askSteps(session, question: "", photos: n, colors: true)) else { return }   // v1.48
+        guard ClaudeWeb.confirmSteps(ClaudeWeb.askSteps(session, question: "", photos: n, colors: true)) else { return }   // v1.49
         let prefilled = ClaudeWeb.askColors()
         let ai = AIChoice.current
         append("Volum", (prefilled ? "J'ai ouvert \(ai.name) avec la demande des couleurs." : "J'ai ouvert \(ai.name) et copié la demande des couleurs : colle-la (⌘V).")
@@ -681,11 +681,39 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
         reloadPhotos()
     }
 
+    /// Photos affichées (dossier + noms) : v1.48, on ne relit plus les photos du disque à chaque modification du plan.
+    private var shownPhotos: [String]?
+    private static var thumbCache: [String: NSImage] = [:]
+    private static func thumbnail(_ im: NSImage) -> NSImage {
+        let w: CGFloat = 148, h: CGFloat = 112
+        let k = max(w / max(im.size.width, 1), h / max(im.size.height, 1))
+        guard k < 1 else { return im }
+        let pw = Int(im.size.width * k * 2), ph = Int(im.size.height * k * 2)   // 2× pour l'écran Retina
+        guard let cg = im.cgImage(forProposedRect: nil, context: nil, hints: nil),
+              let ctx = CGContext(data: nil, width: pw, height: ph, bitsPerComponent: 8, bytesPerRow: 0,
+                                  space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { return im }
+        ctx.interpolationQuality = .high
+        ctx.draw(cg, in: CGRect(x: 0, y: 0, width: pw, height: ph))
+        guard let small = ctx.makeImage() else { return im }
+        return NSImage(cgImage: small, size: NSSize(width: CGFloat(pw) / 2, height: CGFloat(ph) / 2))
+    }
     private func reloadPhotos() {
+        let names = editor.plan?.photos ?? []
+        let dir = Store.photosDir
+        let key = [dir.path] + names
+        guard key != shownPhotos else { return }
+        shownPhotos = key
         photos.arrangedSubviews.forEach { $0.removeFromSuperview() }
-        for name in editor.plan?.photos ?? [] {
+        for name in names {
             let iv = NSImageView()
-            iv.image = NSImage(contentsOf: Store.photosDir.appendingPathComponent(name))
+            let path = dir.appendingPathComponent(name).path
+            if let im = ClaudePanel.thumbCache[path] { iv.image = im } else {
+                // petite vignette fabriquée une fois (les photos d'iPhone font plusieurs Mo)
+                let im = NSImage(contentsOfFile: path).map { ClaudePanel.thumbnail($0) }
+                if let im = im { ClaudePanel.thumbCache[path] = im }
+                iv.image = im
+            }
             iv.imageScaling = .scaleProportionallyUpOrDown
             iv.wantsLayer = true
             iv.layer?.cornerRadius = 6
