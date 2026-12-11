@@ -1,4 +1,4 @@
-// ScanGuide — le guide « faire un plan avec un iPhone : scan LiDAR, vidéo ou photos » donné à Claude (v1.38).
+// ScanGuide — le guide « faire un plan avec un iPhone : scan LiDAR, vidéo ou photos » donné à Claude (v1.39).
 // Même texte que SCAN_GUIDE dans web/js/claude.js : le modifier des deux côtés.
 // Il part avec « Demander à Claude » quand la question parle de scan / vidéo / iPhone (ou quand le plan est vide),
 // dans les consignes de la clé API, et dans le connecteur de l'app Claude (outil guide_scan et invite plan_depuis_scan).

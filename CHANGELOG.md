@@ -1,11 +1,16 @@
 # Journal des versions
 
-## v1.38 — 2026-12-11
+## v1.39 — 2026-12-11
 - Claude t'aide à faire un plan avec ton iPhone.
   - Demande-lui « Comment je fais un plan avec mon iPhone ? » (ou parle-lui de scan, de LiDAR ou de vidéo) : il te donne l'appli à installer (3d Scanner App, avec le lien App Store), comment scanner la pièce, quoi exporter (« All Data ») et comment l'importer dans Volum, étape par étape.
   - Sans LiDAR ou avec une vidéo : il t'explique quelles photos prendre (ou quelles images tirer de la vidéo) et quoi mesurer, puis dessine le plan avec toi.
   - Marche partout : « Demander à Claude » (site et Mac), la clé API, et l'app Claude branchée à Volum (nouvel outil « guide du scan » et invite « Faire un plan avec mon iPhone »).
   - Un lien « Demande-lui l'appli et les étapes » dans la fenêtre « Demander à … » du site, une ligne d'aide dans le panneau Claude du Mac et dans la fenêtre d'import du scan.
+
+## v1.38 — 2026-12-11
+- Plus aucun plan d'exemple, ni sur le site ni dans l'app Mac.
+  - Site : la chambre d'exemple (lien « ?demo ») est retirée.
+  - App Mac : un nouveau plan ne pose plus de porte, fenêtre, lampe, prise et interrupteur d'exemple (la case est retirée). Le plan part avec ses murs seulement ; choisis « Forme libre » pour partir d'une feuille vide.
 
 ## v1.37 — 2026-12-11
 - Le panneau d'options est plus léger, comme dans les apps d'Apple (Pages, Réglages).

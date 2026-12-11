@@ -1843,12 +1843,9 @@ async function start() {
   if (!skipIntro) { showHome(); await playIntro(VERSION.version); sessionStorage.setItem('volum.intro', '1'); }
   else showHome();
 
-  // tout premier passage sur le site : la présentation (sauf liens de démo ou de test)
+  // tout premier passage sur le site : la présentation (sauf liens de test)
   const qs = new URLSearchParams(location.search);
-  if (!localStorage.getItem('volum.bienvenue') && !qs.has('demo') && !qs.has('nowelcome')) showWelcome(0);
-
-  // ?demo : ouvre directement un projet d'exemple
-  if (new URLSearchParams(location.search).has('demo')) editor.open(demoProject());
+  if (!localStorage.getItem('volum.bienvenue') && !qs.has('nowelcome')) showWelcome(0);
 
   setInterval(checkUpdate, 60 * 1000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
@@ -1858,24 +1855,5 @@ async function start() {
     e.preventDefault(); e.returnValue = '';   // le navigateur demande de confirmer
   });
 }
-
-/** Petite chambre d'exemple (pour la démo). */
-function demoProject() {
-  const p = newProject('Chambre exemple', 'piece', { w: 380, d: 320 });
-  const pl = p.plans[0]; pl.name = 'Chambre';
-  const [top, right, bottom, left] = pl.walls;
-  const it = (kind, wall, t, extra = {}) => { const i = { id: uid(), kind, wallID: wall.id, t, pos: P(0, 0), side: -1, ...ITEM_DEFAULTS[kind], ...extra }; pl.items.push(i); };
-  it('door', bottom, 60, { side: -1 });
-  it('window', top, 200, {});
-  it('outlet', left, 80); it('outlet', right, 250); it('lightSwitch', bottom, 120);
-  pl.items.push({ id: uid(), kind: 'lamp', wallID: null, t: 0, pos: P(190, 160), side: 1, ...ITEM_DEFAULTS.lamp });
-  const put = (id, x, y, rot = 0) => { const m = Cat.model(id); pl.furniture.push({ id: uid(), model: m.id, name: m.name, shape: m.shape, pos: P(x, y), rotation: rot, width: m.width, depth: m.depth, height: m.height, color: m.color }); };
-  put('lit-140', 120, 105); put('chevet', 25, 30); put('bureau-120', 310, 260, 180); put('chaise-bureau', 310, 215, 180); put('armoire-2', 345, 105, 90); put('tapis', 140, 230);
-  return p;
-}
-const ITEM_DEFAULTS = {
-  door: { width: 83, height: 204, elevation: 0 }, window: { width: 120, height: 115, elevation: 95 },
-  outlet: { width: 8, height: 8, elevation: 30 }, lightSwitch: { width: 8, height: 8, elevation: 110 }, lamp: { width: 30, height: 20, elevation: 230 },
-};
 
 start();

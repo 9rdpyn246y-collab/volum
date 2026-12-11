@@ -16,7 +16,7 @@ Laisse au moins 60 à 70 cm de passage devant les armoires, autour du lit et dev
 Éléments sur les murs : wall_id + t = distance en cm depuis le point a du mur jusqu'au centre de l'élément.
 Les identifiants courts (8 caractères) suffisent.`;
 
-// Guide « faire un plan avec un iPhone : scan LiDAR, vidéo ou photos » (v1.38). Même texte que Sources/ScanGuide.swift : le modifier des deux côtés.
+// Guide « faire un plan avec un iPhone : scan LiDAR, vidéo ou photos » (v1.39). Même texte que Sources/ScanGuide.swift : le modifier des deux côtés.
 export const SCAN_APP = { name: '3d Scanner App', url: 'https://apps.apple.com/fr/app/3d-scanner-app/id1419913995' };
 export const SCAN_GUIDE = `Guide « faire un plan avec un iPhone : scan LiDAR, vidéo ou photos ». Si la personne demande comment faire un plan à partir d'un scan, d'une vidéo, de photos ou du LiDAR, guide-la pas à pas (une ou deux étapes à la fois si elle débute) et donne-lui le nom et le lien de l'appli :
 1. L'appli à installer : « 3d Scanner App » (gratuite, avec options payantes), sur l'App Store : https://apps.apple.com/fr/app/3d-scanner-app/id1419913995
