@@ -14,7 +14,8 @@ Meubles : pos = centre ; width le long de x et depth le long de y quand rotation
 Donc pour plaquer un meuble contre le mur du bas, tourne-le de 180°. Contre le mur de gauche : rotation 270 ; de droite : 90.
 Laisse au moins 60 à 70 cm de passage devant les armoires, autour du lit et devant le bureau. Ne bloque pas les portes (regarde leur largeur et leur ouverture) ni les fenêtres avec des meubles hauts.
 Éléments sur les murs : wall_id + t = distance en cm depuis le point a du mur jusqu'au centre de l'élément.
-Les identifiants courts (8 caractères) suffisent.`;
+Les identifiants courts (8 caractères) suffisent.
+Longueurs estimées : quand tu dessines des murs d'après des photos, une vidéo ou un croquis sans cotes, leurs longueurs sont des estimations. Volum les marque « à vérifier » (cote en ambre, « ≈ ») jusqu'à ce que l'utilisateur les confirme ou tape la vraie mesure. Dis-le clairement dans ta réponse : « J'ai estimé les longueurs : vérifie-les au mètre, elles sont en ambre sur le plan (ligne « Cotes à vérifier »). » Mets estime = false seulement pour un mur dont l'utilisateur t'a donné la vraie longueur. Dans le plan (JSON), a_verifier = true marque les murs pas encore vérifiés.`;
 
 // Guide « faire un plan avec un iPhone : scan LiDAR, vidéo ou photos » (v1.39). Même texte que Sources/ScanGuide.swift : le modifier des deux côtés.
 export const SCAN_APP = { name: '3d Scanner App', url: 'https://apps.apple.com/fr/app/3d-scanner-app/id1419913995' };
@@ -25,8 +26,8 @@ export const SCAN_GUIDE = `Guide « faire un plan avec un iPhone : scan LiDAR, v
 3. Exporter : bouton Partager du scan → « All Data ». C'est un fichier zip, le format le plus complet pour Volum : toutes les pièces, portes, fenêtres et meubles avec leurs vraies dimensions, plus les photos du scan pour les vraies couleurs. L'envoyer sur le Mac (AirDrop, iCloud Drive ou mail). L'export USDZ marche aussi, mais il ne donne qu'une pièce.
 4. Importer dans l'app Volum sur Mac : menu Plan → « Nouveau plan depuis un scan iPhone (zip All Data ou USDZ)… », puis choisir le zip. Murs, portes, fenêtres, meubles et couleurs arrivent tout seuls. Ensuite : vérifier 2 ou 3 cotes au mètre, et ajouter les prises et interrupteurs (le scan ne les voit pas).
    Sur le site Volum, l'import du scan n'existe pas encore : importer sur l'app Mac, enregistrer le projet (.volum), puis l'ouvrir sur le site.
-5. Sans LiDAR (iPhone non Pro, Android) ou avec une vidéo : Volum ne lit pas les vidéos. Prendre 6 à 10 photos de la pièce (ou des captures d'écran de la vidéo à différents moments) qui montrent chaque mur, chaque coin, les portes et les fenêtres, et mesurer au mètre au moins le plus grand mur et la hauteur sous plafond. Puis :
-   - sur l'app Mac : menu Plan → « Nouveau plan depuis des photos… » : Claude dessine un plan de départ, à ajuster ;
+5. Sans LiDAR (iPhone non Pro, Android) ou avec une vidéo : filmer lentement le tour de la pièce, ou prendre 6 à 10 photos. Les IA ne lisent pas les vidéos : Volum en tire 8 images (sur le site : « Images d'une vidéo… » dans « Demander à Claude » ; sur Mac : choisir la vidéo dans « Nouveau plan depuis des photos ou une vidéo… » ou dans les photos du panneau Claude). Il faut y voir chaque mur, chaque coin, les portes et les fenêtres. Mesurer aussi au mètre au moins le plus grand mur et la hauteur sous plafond. Les longueurs que Claude estime sont marquées « à vérifier » (en ambre) sur le plan : on les confirme ou on tape la vraie mesure, une par une. Puis :
+   - sur l'app Mac : menu Plan → « Nouveau plan depuis des photos ou une vidéo… » : Claude dessine un plan de départ, à ajuster ;
    - sinon, ici : envoyer les photos et les mesures à Claude, qui dessine les murs, portes et fenêtres (actions ajouter_mur et ajouter_element).
    Une photo d'un plan papier ou d'un croquis avec les cotes marche aussi.`;
 export const SCAN_HINT = "Si on te demande comment faire un plan à partir d'un scan iPhone (LiDAR), d'une vidéo ou de photos, donne le guide pas à pas avec le nom et le lien de l'appli (3d Scanner App, export « All Data », menu Plan → « Nouveau plan depuis un scan iPhone… » de l'app Mac).";
@@ -41,7 +42,7 @@ export function scanAsked(q) {
 export function planContext(plan) {
   if (!plan) return 'Aucun plan ouvert.';
   const d = { nom: plan.name, type: (PLAN_TYPES[plan.type] || PLAN_TYPES.piece).label, sol: plan.floor, couleur_murs: plan.wallColor };
-  d.murs = plan.walls.map((w) => ({ id: short(w.id), a: [r1(w.a.x), r1(w.a.y)], b: [r1(w.b.x), r1(w.b.y)], longueur: r1(wallLength(w)), epaisseur: r1(w.thickness), hauteur: r1(w.height) }));
+  d.murs = plan.walls.map((w) => ({ id: short(w.id), a: [r1(w.a.x), r1(w.a.y)], b: [r1(w.b.x), r1(w.b.y)], longueur: r1(wallLength(w)), epaisseur: r1(w.thickness), hauteur: r1(w.height), ...(w.estimated ? { a_verifier: true } : {}) }));
   d.elements = plan.items.map((i) => {
     const e = { id: short(i.id), type: i.style === 'spot' ? 'Spot' : (KIND_LABEL[i.kind] || i.kind), largeur: r1(i.width), hauteur: r1(i.height), hauteur_du_sol: r1(i.elevation) };
     if (i.wallID) { e.wall_id = short(i.wallID); e.t = r1(i.t); } else { e.x = r1(i.pos.x); e.y = r1(i.pos.y); }
@@ -56,7 +57,7 @@ export function planContext(plan) {
 const ACTIONS = () => `- ajouter_meuble : ajoute un meuble du catalogue. Paramètres : modele (id du catalogue), x, y, rotation?, largeur?, profondeur?, hauteur?, couleur? (${Cat.COLORS.map((c) => c.id).join('|')} ou #RRGGBB), nom?.
 - modifier_meuble : déplace, tourne, redimensionne ou recolore un meuble. Paramètres : id, x?, y?, rotation?, largeur?, profondeur?, hauteur?, couleur?, nom?.
 - supprimer : supprime un meuble, un mur ou un élément. Paramètres : id.
-- ajouter_mur : ajoute un mur de (x1, y1) à (x2, y2). Paramètres : x1, y1, x2, y2, epaisseur?, hauteur?.
+- ajouter_mur : ajoute un mur de (x1, y1) à (x2, y2). Paramètres : x1, y1, x2, y2, epaisseur?, hauteur?, estime? (true par défaut : longueur estimée, à vérifier ; false si l'utilisateur a donné la mesure).
 - ajouter_element : porte, fenêtre, prise ou interrupteur sur un mur (wall_id, t), ou lampe / spot au plafond (x, y). Suis la norme NF C 15-100 (prises à 30 cm du sol, interrupteurs à 110 cm près des portes). Paramètres : type (porte|fenetre|prise|interrupteur|lampe|spot), wall_id?, t?, x?, y?, largeur?, hauteur?, hauteur_du_sol?.
 - changer_matieres : matière du sol et/ou couleur des murs. Paramètres : sol? (${Cat.FLOORS.map((f) => f.id).join('|')}), murs? (${Cat.WALL_COLORS.map((c) => c.id).join('|')}).
 - couleurs_reelles : vraies couleurs vues sur des photos. Paramètres : murs? (#RRGGBB), sol_type?, sol_couleur? (#RRGGBB), meubles? ([{id, couleur: #RRGGBB}]), remarques?.`;
@@ -170,6 +171,7 @@ export function runAction(plan, name, a) {
       const w = makeWall(P(x1, y1), P(x2, y2), plan.type);
       if (num(a.epaisseur) > 0) w.thickness = num(a.epaisseur);
       if (num(a.hauteur) > 0) w.height = num(a.hauteur);
+      if (a.estime !== false && a.estime !== 'false') w.estimated = true;   // v1.40 : à vérifier par l'utilisateur
       plan.walls.push(w);
       return [true, 'Mur ajouté, id ' + short(w.id) + '.'];
     }
