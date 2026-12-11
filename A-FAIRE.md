@@ -8,6 +8,18 @@ Chaque version arrive par la mise à jour automatique.
 - Chaque push sur `main` remet le site en ligne (workflow « Site web ») ; la page ouverte propose « Rafraîchir » dès qu'une nouvelle version est en ligne.
 - Pas encore dans le web (à rattraper) : connecteur app Claude (Mac seulement : le site ne peut pas lancer de connecteur local ; il a « Demander à Claude » par claude.ai), plan depuis des photos, scan iPhone (USDZ et All Data), création d'objets depuis une image ou un lien (l'import marche sur le site), vraies couleurs depuis les photos.
 
+## À venir
+<!-- Affiché dans Volum → À propos → À venir (site et Mac). Écrire simplement, pour tout le monde, une idée par ligne.
+     Quand une idée sort : la retirer d'ici et l'écrire dans CHANGELOG.md (elle passe dans « Nouveautés »). -->
+### Sur le site comme sur le Mac
+- Importer le scan de ton iPhone (3d Scanner App) directement sur le site.
+- Créer tes propres objets à partir d'une photo ou d'un lien, sur le site.
+- Retrouver les vraies couleurs de ta pièce à partir des photos du scan, sur le site.
+
+### Plus tard
+- Des rendus encore plus réalistes : une lumière calculée comme en photo et des matières plus vraies.
+- La vidéo d'une visite libre de ton projet, en marchant où tu veux.
+
 ## En cours
 Ordre validé par Marc le 2026-12-09 : de v1.17 à v1.28, une MAJ par étape (Mac + site), puis les clés API ChatGPT / Gemini.
 
