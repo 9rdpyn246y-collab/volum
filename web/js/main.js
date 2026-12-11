@@ -1167,9 +1167,11 @@ function askClaude() {
   const reply = h('textarea', { rows: 4, placeholder: `Colle ici la réponse de ${ai.name} (bouton « Copier » sous sa réponse)`, style: 'width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--surface)' });
   const note = h('p', { class: 'muted small', id: 'claude-note' }, '');
   const changesBox = h('div', { class: 'ai-changes', id: 'ai-changes' });
-  const send = async () => {
+  const send = async (confirmed = false) => {
     const text = q.value.trim(); if (!text) { q.focus(); return; }
     claudeText = text;
+    // v1.42 : d'abord les étapes, à lire tranquillement ; l'IA ne s'ouvre qu'avec « J'ai compris »
+    if (!confirmed && !localStorage.getItem('volum.etapesIA')) { showSteps(); return; }
     const prompt = buildPrompt(editor.plan, text);
     let copied = false;
     try { await navigator.clipboard.writeText(prompt); copied = true; } catch { /* navigateur sans presse-papiers */ }
@@ -1201,6 +1203,33 @@ function askClaude() {
         h('button', { type: 'button', class: 'btn', onclick: () => { editor.undo(); changesBox.innerHTML = ''; note.textContent = 'Changements annulés.'; } }, 'Annuler ces changements'));
     }
   };
+  // les étapes (v1.42) : prennent la place de la fenêtre jusqu'à « J'ai compris »
+  const showSteps = () => {
+    const willFill = !!ai.q && aiLink(ai, buildPrompt(editor.plan, q.value.trim())).prefilled;
+    const hide = h('input', { type: 'checkbox' });
+    const steps = [
+      willFill ? `${ai.site} s'ouvre dans un nouvel onglet, avec ta question et tout ton plan déjà écrits.`
+        : `${ai.site} s'ouvre dans un nouvel onglet. Ta question et ton plan sont copiés : clique dans la case de message et colle (Ctrl V ou ⌘ V).`,
+      `Connecte-toi à ${ai.name} la première fois, puis envoie la question.`,
+      'Tu as des photos ou une vidéo de la pièce ? Glisse-les dans la conversation (pour une vidéo : « Images d\'une vidéo… » ici).',
+      `Quand ${ai.name} a répondu, clique « Copier » sous sa réponse.`,
+      `Reviens sur cet onglet Volum, colle la réponse dans la case du bas et clique « Appliquer la réponse de ${ai.name} ».`,
+      'Tout s\'annule en un clic : « Annuler ces changements » ou ⌘ Z.',
+    ];
+    const panel = h('div', { class: 'dialog', style: 'width:min(520px,92vw)', role: 'dialog', 'aria-labelledby': 'steps-title' },
+      h('h3', { id: 'steps-title' }, 'Avant d\'ouvrir ' + ai.name),
+      h('p', { class: 'muted small' }, 'Prends le temps de lire : voilà ce qui va se passer.'),
+      h('ol', { class: 'steps' }, steps.map((t) => h('li', {}, t))),
+      h('label', { class: 'check' }, hide, 'Ne plus afficher ces étapes'),
+      h('div', { class: 'actions' },
+        h('button', { type: 'button', class: 'btn', onclick: () => { panel.remove(); box.hidden = false; q.focus(); } }, 'Retour'),
+        h('button', { type: 'button', class: 'btn primary', onclick: () => {
+          if (hide.checked) localStorage.setItem('volum.etapesIA', '1');
+          panel.remove(); box.hidden = false; send(true);
+        } }, 'J\'ai compris, ouvrir ' + ai.name)));
+    box.hidden = true; back.append(panel);
+    panel.querySelector('.btn.primary').focus();
+  };
   if (Keys.getKey(ai.id)) { askWithKey(ai, back, close); return; }
   const box = h('div', { class: 'dialog', style: 'width:min(520px,92vw)' },
     h('h3', {}, 'Demander à ' + ai.name),
@@ -1210,7 +1239,7 @@ function askClaude() {
       h('button', { type: 'button', class: 'link', onclick: () => { q.value = SCAN_QUESTION; q.focus(); } }, 'Demande-lui l\'appli et les étapes'), ' · ',
       h('button', { type: 'button', class: 'link', onclick: () => videoToImages(note, ai) }, 'Images d\'une vidéo…')),
     h('div', { class: 'actions', style: 'justify-content:space-between;align-items:center;margin:8px 0 14px' },
-      h('button', { type: 'button', class: 'btn primary', onclick: send }, 'Ouvrir dans ' + ai.site),
+      h('button', { type: 'button', class: 'btn primary', onclick: () => send() }, 'Ouvrir dans ' + ai.site),
       h('span', {}, h('button', { type: 'button', class: 'link', onclick: () => editKey(ai) }, 'Clé API…'), ' · ',
         h('button', { type: 'button', class: 'link', onclick: () => { close(); showWelcome(AI_PAGE); } }, 'Changer d\'IA'))),
     reply,
