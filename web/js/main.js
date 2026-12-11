@@ -651,6 +651,32 @@ function setWallLength(w, L) {
   w.b = nb;
 }
 
+// v1.37 : panneau en pages, façon Réglages / Pages d'Apple : une liste de lignes avec chevron qui ouvrent une sous-page
+let inspPage = null, inspPageKey = null, wallTab = 'mesures';
+const NAV_ICONS = {
+  version: '<rect x="4" y="7" width="12" height="13" rx="2"/><path d="M8 4h10a2 2 0 0 1 2 2v10"/>',
+  pieces: '<path d="M4 4h16v16H4z"/><path d="M4 12h8v8"/>',
+  norme: '<path d="M12 3 4 6v6c0 5 3.5 8 8 9 4.5-1 8-4 8-9V6z"/><path d="m9 12 2 2 4-4"/>',
+  elec: '<path d="M13 2 4 14h7l-1 8 9-12h-7l1-8Z"/>',
+  etages: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 13 9 5 9-5"/>',
+  terrain: '<path d="M3 18 9 9l4 6 3-4 5 7z"/>',
+  guides: '<path d="M3 21 21 3M3 12h18" stroke-dasharray="3 3"/>',
+  matieres: '<circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 0 0 16z" fill="currentColor"/>',
+  calques: '<path d="m12 3 9 5-9 5-9-5z"/><path d="m3 12 9 5 9-5M3 16l9 5 9-5"/>',
+  facades: '<path d="M4 20V9l8-5 8 5v11z"/><path d="M10 20v-6h4v6"/>',
+  metres: '<path d="M3 17 17 3l4 4L7 21z"/><path d="m7 13 2 2M10 10l2 2M13 7l2 2"/>',
+  schema: '<path d="M4 6h6v4H4zM14 14h6v4h-6z"/><path d="M7 10v7h7M17 14V7h-7"/>',
+  angles: '<path d="M5 19V5M5 19h14"/><path d="M5 13a6 6 0 0 1 6 6"/>',
+};
+function navRow(icon, label, value, onclick, chevron = true) {
+  return h('button', { class: 'nav-row', onclick },
+    h('span', { class: 'nav-ic', 'aria-hidden': 'true' }, svg(NAV_ICONS[icon] || '')),
+    h('span', { class: 'nav-label' }, label),
+    value != null && value !== '' ? h('span', { class: 'nav-value' + (value.warn ? ' warn-text' : '') }, String(value.text ?? value)) : null,
+    chevron ? h('span', { class: 'nav-chev', 'aria-hidden': 'true' }, svg('<path d="m9 6 6 6-6 6"/>')) : null);
+}
+const openPage = (k) => { inspPage = k; renderInspector(); $('#inspector').scrollTop = 0; $('#inspector .nav-back')?.focus(); };
+
 function renderInspector() {
   const el = $('#inspector'); el.innerHTML = '';
   const plan = editor.plan; if (!plan) return;
@@ -659,8 +685,39 @@ function renderInspector() {
   const ch = (fn) => editor.change(fn);
 
   if (!sel) {
-    el.append(h('h3', {}, plan.name), h('div', { class: 'sub' }, PLAN_TYPES[plan.type].label));
-    el.append(h('div', { class: 'group-title' }, 'Version'));
+    const key = editor.planIndex + '|' + (editor.project?.name || '');
+    if (inspPageKey !== key) { inspPage = null; inspPageKey = key; }
+    const pg = inspPage;
+    const PAGE_TITLES = { version: 'Versions', pieces: 'Pièces et surfaces', norme: 'Norme NF C 15-100', elec: 'Plan électrique', etages: 'Étages et toit',
+      terrain: 'Terrain et parcelle', guides: 'Lignes de construction', matieres: 'Murs et sols', calques: 'Affichage et calques' };
+    if (!pg) {
+      // page d'accueil du panneau : un résumé, puis une liste courte
+      const rooms0 = findRooms(plan), area0 = rooms0.reduce((a, r) => a + r.area, 0);
+      el.append(h('h3', {}, plan.name), h('div', { class: 'sub' }, PLAN_TYPES[plan.type].label + ' · ' + (rooms0.length ? fmtArea(area0) : 'pièce non fermée')));
+      const iss0 = checkNorms(plan).filter((n) => n.level > 0);
+      const ng0 = Pre.guidesOf(plan).length, nc = (plan.circuits || []).length;
+      const roofTxt = { plat: 'toit plat', 'deux-pans': '2 pans', 'quatre-pans': '4 pans' }[plan.roof] || '';
+      el.append(h('div', { class: 'nav-list' },
+        navRow('pieces', 'Pièces et surfaces', rooms0.length ? String(rooms0.length) : '', () => openPage('pieces')),
+        navRow('matieres', 'Murs et sols', '', () => openPage('matieres')),
+        navRow('norme', 'Norme électrique', iss0.length ? { text: iss0.length + ' alerte' + (iss0.length > 1 ? 's' : ''), warn: true } : (plan.walls.length ? 'OK' : ''), () => openPage('norme')),
+        navRow('elec', 'Plan électrique', nc ? nc + ' circuit' + (nc > 1 ? 's' : '') : '', () => openPage('elec')),
+        navRow('etages', 'Étages et toit', [plan.level == null ? '' : Bld.levelName(plan.level), roofTxt].filter(Boolean).join(' · '), () => openPage('etages')),
+        navRow('terrain', 'Terrain et parcelle', plan.terrain ? 'oui' : '', () => openPage('terrain')),
+        navRow('version', 'Versions', plan.versions?.length ? String(plan.versions.length + 1) : '', () => openPage('version')),
+        ng0 ? navRow('guides', 'Lignes de construction', String(ng0), () => openPage('guides')) : null,
+        navRow('calques', 'Affichage et calques', '', () => openPage('calques'))));
+      el.append(h('div', { class: 'nav-list' },
+        navRow('facades', 'Façades et coupe…', '', showElevations, false),
+        navRow('metres', 'Métrés…', '', showQuantities, false),
+        navRow('schema', 'Schéma électrique…', '', showSchema, false),
+        navRow('angles', 'Redresser les angles (90°)', '', () => doStraighten(), false)));
+      el.append(h('p', { class: 'muted small', style: 'margin-top:14px' }, 'Clique sur un mur, une porte, une prise ou un meuble pour régler ses mesures.'));
+      return;
+    }
+    el.append(h('button', { class: 'nav-back', onclick: () => { inspPage = null; renderInspector(); } }, svg('<path d="m15 6-6 6 6 6"/>'), plan.name));
+    el.append(h('h3', { class: 'page-title' }, PAGE_TITLES[pg] || ''));
+    if (pg === 'version') {
     if (plan.versions?.length) {
       el.append(selectField('Affichée', '', [['', plan.versionName || 'Version 1'], ...plan.versions.map((v) => [v.id, v.name])], (v) => { if (v) doSwitchVersion(v); }));
       el.append(selectField('Comparer avec', editor.compareVersion || '', [['', 'Ne pas comparer'], ...plan.versions.map((v) => [v.id, v.name])], (v) => { editor.compareVersion = v || null; plan2d.draw(); }));
@@ -668,8 +725,9 @@ function renderInspector() {
     el.append(h('div', { class: 'btn-row' },
       h('button', { class: 'btn', onclick: () => askNewVersion() }, 'Nouvelle version…'),
       plan.versions?.length ? h('button', { class: 'btn', onclick: () => askDeleteVersion() }, 'Supprimer celle-ci') : null));
-    el.append(h('button', { class: 'btn', style: 'margin-top:6px', onclick: () => doStraighten() }, 'Redresser les angles (90°)'));
+    }
     const rooms = findRooms(plan);
+    if (pg === 'pieces') {
     el.append(h('div', { class: 'group-title' }, 'Mesures'));
     if (rooms.length) rooms.forEach((r, k) => el.append(h('div', { class: 'stat' }, h('span', {}, rooms.length > 1 ? 'Pièce ' + (k + 1) : 'Surface au sol'), h('b', {}, fmtArea(r.area)))));
     else el.append(h('div', { class: 'stat' }, h('span', {}, 'Surface'), h('b', {}, 'pièce non fermée')));
@@ -693,7 +751,8 @@ function renderInspector() {
         el.append(h('button', { class: 'btn small', style: 'margin:-4px 0 8px', onclick: () => ch((p) => { const rr = findRooms(p).find((x) => dist(roomCenter(x), at) < 1) || r; spotGrid(p, rr); }) }, 'Poser des spots dans cette pièce'));
       });
     }
-    el.append(h('div', { class: 'group-title' }, 'Norme NF C 15-100'));
+    }
+    if (pg === 'norme') {
     const issues = checkNorms(plan).filter((n) => n.level > 0);
     if (!issues.length) el.append(h('p', { class: 'muted small' }, plan.walls.length ? 'Le plan respecte les minimums : prises, points lumineux, interrupteurs, hauteurs.' : 'Dessine une pièce pour vérifier prises, lampes et interrupteurs.'));
     else {
@@ -701,8 +760,9 @@ function renderInspector() {
       if (issues.length > 4) el.append(h('p', { class: 'muted small' }, '… et ' + (issues.length - 4) + ' autre' + (issues.length > 5 ? 's' : '') + '.'));
       el.append(h('button', { class: 'btn', onclick: () => editor.acting(VOLUM, () => ch((p) => { completeNorms(p); })) }, 'Compléter selon la norme'));
     }
+    }
     // plan électrique : circuits du tableau
-    el.append(h('div', { class: 'group-title' }, 'Plan électrique'));
+    if (pg === 'elec') {
     el.append(h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: editor.showElectric, onchange: (e) => { setElectric(e.target.checked); } }), 'Voir les circuits sur le plan'));
     // filtre (v1.33) : ne montrer qu'un circuit, une pièce ou un type ; le reste est estompé
     const fch = Elec.filterChoices(plan);
@@ -723,8 +783,9 @@ function renderInspector() {
       h('select', { class: 'btn', onchange: (e) => { const k = e.target.value; e.target.value = ''; if (k) ch((p) => { (p.circuits ||= []).push(Elec.newCircuit(k, p)); }); } },
         h('option', { value: '' }, '+ Circuit'), ['eclairage', 'prises', 'specialise'].map((k) => h('option', { value: k }, Elec.kindLabel(k))))));
     el.append(h('button', { class: 'btn', style: 'margin-top:6px', onclick: showSchema }, 'Schéma électrique (tableau, câbles)…'));
+    }
     // bâtiment : étages et toit
-    el.append(h('div', { class: 'group-title' }, 'Étages et toit'));
+    if (pg === 'etages') {
     el.append(selectField('Niveau', plan.level == null ? '' : String(plan.level), [['', 'Plan seul (pas d\'étages)'], ...[-2, -1, 0, 1, 2, 3, 4, 5].map((l) => [String(l), Bld.levelName(l)])],
       (v) => ch((p) => { if (v === '') delete p.level; else p.level = +v; })));
     const addLevel = (up) => {
@@ -741,8 +802,9 @@ function renderInspector() {
     if (plan.roof && plan.roof !== 'plat') el.append(numField('Pente', plan.roofPitch ?? 35, '°', (v) => ch((p) => { p.roofPitch = Math.min(Math.max(v, 5), 60); }), { min: 5 }));
     if (plan.level != null) el.append(numField(plan.level === 0 ? 'Dalle du rez-de-chaussée' : 'Épaisseur du plancher', Struct.slabOf(plan), 'cm', (v) => ch((p) => { p.slab = Math.min(Math.max(v, 5), 80); }), { min: 5 }));
     if (plan.level != null) el.append(h('p', { class: 'muted small' }, `Sol à ${Math.round(Bld.elevation(plan, editor.project))} cm. Les autres niveaux s'affichent en 3D ; l'étage du dessous apparaît en gris sur le plan. Pour monter : Meubles → Bâtiment → Escalier.`));
+    }
     // terrain et parcelle (v1.26)
-    el.append(h('div', { class: 'group-title' }, 'Terrain et parcelle'));
+    if (pg === 'terrain') {
     if (plan.level != null && plan.level !== 0) el.append(h('p', { class: 'muted small' }, 'Le terrain se règle sur le rez-de-chaussée.'));
     else if (!plan.terrain) {
       el.append(h('p', { class: 'muted small' }, 'Pose la maison sur sa parcelle : reculs par rapport aux limites, pente du terrain, emprise au sol.'));
@@ -758,19 +820,20 @@ function renderInspector() {
       el.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => editParcel() }, 'Changer…'), h('button', { class: 'btn', onclick: () => findCadastre() }, 'Cadastre…'),
         h('button', { class: 'btn danger', onclick: () => ch((p) => { delete p.terrain; }) }, 'Retirer')));
     }
+    }
     const ng = Pre.guidesOf(plan).length;
-    if (ng) {
-      el.append(h('div', { class: 'group-title' }, 'Lignes de construction'));
+    if (pg === 'guides') {
       el.append(h('div', { class: 'btn-row' }, h('span', { class: 'small', style: 'align-self:center' }, `${ng} ligne${ng > 1 ? 's' : ''}`),
         h('button', { class: 'btn', onclick: () => ch((p) => { p.guides = (p.guides || []).slice(0, -1); if (!p.guides.length) delete p.guides; }) }, 'Retirer la dernière'),
         h('button', { class: 'btn danger', onclick: () => ch((p) => { delete p.guides; }) }, 'Tout effacer')));
     }
     const hMax = plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : PLAN_TYPES[plan.type].height;
+    if (pg === 'matieres') {
     el.append(h('div', { class: 'group-title' }, 'Tous les murs'));
     el.append(numField('Hauteur', hMax, 'cm', (v) => ch((p) => p.walls.forEach((w) => { w.height = Math.max(v, 10); })), { min: 10 }));
     el.append(h('div', { class: 'group-title' }, 'Sol (toutes les pièces)'));
     el.append(swatches([...Cat.FLOORS, ...photoSwatches()], plan.floor.includes('#') ? plan.floor : plan.floor.split('#')[0], (id) => ch((p) => { p.floor = id; delete p.floors; }), floorFree(plan.floor)));
-    if (findRooms(plan).length > 1) el.append(h('p', { class: 'muted small' }, 'Un sol différent dans une pièce : plus bas, « Type de pièce », ou le pinceau 🖌 dans la 3D.'));
+    if (findRooms(plan).length > 1) el.append(h('p', { class: 'muted small' }, 'Un sol différent dans une pièce : « Pièces et surfaces », ou le pinceau dans la 3D.'));
     el.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => addPhotoTexture((id) => ch((p) => { p.floor = id; })) }, 'Sol depuis une photo…')));
     el.append(h('div', { class: 'group-title' }, 'Couleur des murs'));
     el.append(swatches([...Cat.WALL_COLORS, ...photoSwatches()], plan.wallColor, (id) => ch((p) => { p.wallColor = id; }), hexFree));
@@ -785,7 +848,8 @@ function renderInspector() {
           h('button', { class: 'btn danger', 'data-tip': 'Retirer cette matière', onclick: () => removePhotoTexture(t.id) }, '×')));
       }
     }
-    el.append(h('div', { class: 'group-title' }, 'Calques'));
+    }
+    if (pg === 'calques') {
     const chk = (label, on, fn) => { const c = h('input', { type: 'checkbox', checked: on, onchange: (e) => { fn(e.target.checked); plan2d.draw(); } }); return h('label', { class: 'check' }, c, label); };
     el.append(chk('Cotes des murs', editor.showDims, (v) => { editor.showDims = v; }));
     el.append(chk('Surfaces des pièces', editor.showAreas, (v) => { editor.showAreas = v; }));
@@ -793,8 +857,7 @@ function renderInspector() {
     const lay = (label, k) => chk(label, editor.layers[k], (v) => { editor.layers[k] = v; localStorage.setItem('volum.calques', JSON.stringify(editor.layers)); });
     el.append(lay('Meubles', 'furniture'), lay('Prises, interrupteurs, lampes', 'items'), lay('Murs hachurés', 'hatch'), lay('Couches des murs', 'couches'), lay('Terrain et parcelle', 'terrain'), lay('Lignes de construction', 'guides'), lay('Cotes des portes et fenêtres (en chaîne)', 'chain'));
     if (plan.underlay?.length) el.append(lay('Fond de plan DXF', 'underlay'));
-    el.append(h('div', { class: 'btn-row', style: 'margin-top:8px' }, h('button', { class: 'btn', onclick: showElevations }, 'Façades et coupe…'), h('button', { class: 'btn', onclick: showQuantities }, 'Métrés…')));
-    el.append(h('p', { class: 'muted small', style: 'margin-top:18px' }, 'Clique sur un mur, une porte, une prise ou un meuble pour régler ses mesures.'));
+    }
     return;
   }
 
@@ -802,6 +865,10 @@ function renderInspector() {
   if (editor.sel.kind === 'wall') {
     const w = sel;
     el.append(h('h3', {}, 'Mur'), h('div', { class: 'sub' }, 'Tire un bout pour l\'allonger : les murs accrochés suivent.'));
+    // v1.37 : deux onglets, comme dans Pages (Style / Disposition) : on ne voit que ce qu'on règle
+    el.append(h('div', { class: 'seg seg-full', role: 'tablist' }, [['mesures', 'Mesures'], ['couleur', 'Couleur']].map(([k, n]) =>
+      h('button', { role: 'tab', 'aria-selected': String(wallTab === k), class: wallTab === k ? 'on' : '', onclick: () => { wallTab = k; renderInspector(); } }, n))));
+    if (wallTab === 'mesures') {
     el.append(numField('Longueur', wallLength(w), 'cm', (v) => ch(() => setWallLength(w, v)), { min: 5 }));
     el.append(numField('Hauteur', w.height, 'cm', (v) => ch(() => { w.height = Math.max(v, 10); }), { min: 10 }));
     el.append(numField('Épaisseur', w.thickness, 'cm', (v) => ch(() => { w.thickness = Math.min(Math.max(v, 2), 100); delete w.layers; delete w.composition; }), { min: 2 }));
@@ -811,8 +878,10 @@ function renderInspector() {
       el.append(h('div', { class: 'layers' }, ...w.layers.map((l) => h('div', { class: 'layer' }, h('i', { style: `background:${Struct.layerColor(l)}` }), h('span', {}, l.name), h('b', {}, String(l.thickness).replace('.', ',') + ' cm')))));
       el.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => ch(() => Struct.flipLayers(w)) }, 'Retourner les couches')));
     }
+    el.append(h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !w.hideDim, onchange: (e) => ch(() => { if (e.target.checked) delete w.hideDim; else w.hideDim = true; }) }), 'Afficher la cote'));
+    }
     // couleur : les deux côtés, ou un seul (ex. faïence côté salle de bain, peinture côté chambre) (v1.32)
-    el.append(h('div', { class: 'group-title' }, 'Couleur de ce mur'));
+    if (wallTab === 'couleur') {
     const sides = [[0, 'Les deux côtés'], [1, wallSideName(editor.plan, w, 1)], [-1, wallSideName(editor.plan, w, -1)]];
     if (!sides.some(([s]) => s === wallSide)) wallSide = 0;
     el.append(h('div', { class: 'seg', style: 'display:flex;gap:4px;flex-wrap:wrap;margin:2px 0 6px' }, sides.map(([s, name]) => h('button', { class: 'btn small' + (s === wallSide ? ' primary' : ''), onclick: () => { wallSide = s; renderInspector(); plan2d.sideMark = s ? { wall: w.id, side: s } : null; plan2d.draw(); } }, name))));
@@ -825,7 +894,7 @@ function renderInspector() {
     el.append(swatches([{ id: '', name: wallSide ? 'Comme le mur' : 'Comme les autres', hex: 'linear-gradient(135deg,#fff 45%,#d33 46%,#d33 54%,#fff 55%)' }, ...Cat.WALL_COLORS, ...photoSwatches()], curC, (id) => ch(() => paint(w, id)), hexFree));
     el.append(h('div', { class: 'btn-row' }, h('button', { class: 'btn', onclick: () => addPhotoTexture((id) => ch((p) => { const o = p.walls.find((x) => x.id === w.id); if (o) paint(o, id); })) }, wallSide ? 'Ce côté depuis une photo…' : 'Ce mur depuis une photo…')));
     el.append(h('p', { class: 'muted small' }, 'Une partie du mur seulement : « Couper en deux » (ou double-clic sur le mur pour un coin), puis colore chaque morceau.'));
-    el.append(h('label', { class: 'check' }, h('input', { type: 'checkbox', checked: !w.hideDim, onchange: (e) => ch(() => { if (e.target.checked) delete w.hideDim; else w.hideDim = true; }) }), 'Afficher la cote'));
+    } else plan2d.sideMark = null;
     el.append(h('div', { class: 'btn-row' },
       h('button', { class: 'btn', onclick: () => ch((p) => { splitWall(p, w.id, wallLength(w) / 2); }) }, 'Couper en deux'),
       h('button', { class: 'btn', onclick: () => offsetWall(w) }, 'Décaler…'), del));

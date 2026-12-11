@@ -1759,6 +1759,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             guard !self.main.showingHome else { print("SMOKE ÉCHEC ouvrir depuis l'accueil"); exit(13) }
         }
         step("arbo off") { self.main.toggleSidebar() }
+        // v1.37 : panneau en sous-pages + onglets du mur
+        step("panneau en pages") {
+            ed.selection = nil
+            for k in [nil, "pieces", "matieres", "norme", "elec", "etages", "terrain", "version", "guides", "aide", nil] as [String?] {
+                self.main.inspector.page = k; self.main.inspector.reload(); self.main.inspector.display()
+            }
+            if let w = ed.plan?.walls.first {
+                ed.selection = .wall(w.id)
+                for t in [1, 0] { Inspector.wallTab = t; self.main.inspector.reload(); self.main.inspector.display() }
+            }
+            ed.selection = nil; self.main.inspector.reload()
+        }
         // v1.35 : mode sombre (couleurs qui suivent le Mac) + captures clair / sombre de la fenêtre
         step("mode sombre") {
             var dl: CGFloat = 0, dd: CGFloat = 1

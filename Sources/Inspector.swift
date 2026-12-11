@@ -100,9 +100,57 @@ final class FreeColor: NSObject {
     }
 }
 
+/// v1.37 : une ligne de liste façon Réglages / Pages : icône, nom, valeur, chevron. Un clic ouvre la sous-page.
+final class NavRow: NSView {
+    private let action: () -> Void
+    private var hovering = false { didSet { needsDisplay = true } }
+    init(_ symbol: String, _ title: String, _ value: String = "", warn: Bool = false, chevron: Bool = true, _ action: @escaping () -> Void) {
+        self.action = action
+        super.init(frame: .zero)
+        translatesAutoresizingMaskIntoConstraints = false
+        let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
+        icon.contentTintColor = Palette.accentText
+        icon.translatesAutoresizingMaskIntoConstraints = false
+        icon.widthAnchor.constraint(equalToConstant: 18).isActive = true
+        let t = NSTextField(labelWithString: title); t.font = .systemFont(ofSize: 13); t.textColor = Palette.ink
+        t.lineBreakMode = .byTruncatingTail
+        t.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        let v = NSTextField(labelWithString: value); v.font = .systemFont(ofSize: 12); v.textColor = warn ? Palette.warnText : Palette.dim
+        var views: [NSView] = [icon, t, NSView(), v]
+        if chevron {
+            let c = NSImageView(image: NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil) ?? NSImage())
+            c.contentTintColor = Palette.dim
+            c.symbolConfiguration = .init(pointSize: 10, weight: .semibold)
+            views.append(c)
+        }
+        let h = NSStackView(views: views); h.spacing = 8
+        h.edgeInsets = NSEdgeInsets(top: 0, left: 8, bottom: 0, right: 8)
+        h.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(h)
+        NSLayoutConstraint.activate([h.leadingAnchor.constraint(equalTo: leadingAnchor), h.trailingAnchor.constraint(equalTo: trailingAnchor),
+                                     h.topAnchor.constraint(equalTo: topAnchor), h.bottomAnchor.constraint(equalTo: bottomAnchor),
+                                     heightAnchor.constraint(equalToConstant: 30), widthAnchor.constraint(equalToConstant: 236)])
+        addTrackingArea(NSTrackingArea(rect: .zero, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect], owner: self, userInfo: nil))
+        setAccessibilityElement(true); setAccessibilityRole(.button)
+        setAccessibilityLabel(value.isEmpty ? title : title + ", " + value)
+    }
+    required init?(coder: NSCoder) { fatalError() }
+    override func draw(_ r: NSRect) {
+        if hovering { NSColor.quaternaryLabelColor.setFill(); NSBezierPath(roundedRect: bounds, xRadius: 6, yRadius: 6).fill() }
+    }
+    override func mouseEntered(with e: NSEvent) { hovering = true }
+    override func mouseExited(with e: NSEvent) { hovering = false }
+    override func mouseUp(with e: NSEvent) { if bounds.contains(convert(e.locationInWindow, from: nil)) { action() } }
+    override func accessibilityPerformPress() -> Bool { action(); return true }
+}
+
 final class Inspector: NSView {
     private let editor = Editor.shared
     private let stack = NSStackView()
+    /// Sous-page ouverte quand rien n'est choisi (nil = la liste). Revient à la liste quand on change de plan.
+    var page: String?
+    private var pageKey = ""
+    static var wallTab = 0   // onglets du mur : 0 Mesures, 1 Couleur
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -123,6 +171,8 @@ final class Inspector: NSView {
     }
     required init?(coder: NSCoder) { fatalError("init(coder:) non utilisé") }
     override func viewDidChangeEffectiveAppearance() { super.viewDidChangeEffectiveAppearance(); layer?.backgroundColor = cg(Palette.panel); reload() }
+
+    @objc private func pickWallTab(_ s: NSSegmentedControl) { Inspector.wallTab = max(s.selectedSegment, 0); reload() }
 
     private func title(_ s: String) -> NSTextField {
         let l = NSTextField(labelWithString: s)
@@ -395,6 +445,13 @@ final class Inspector: NSView {
         case .wall(let id)?:
             guard let w = plan.wall(id) else { break }
             stack.addArrangedSubview(title("Mur"))
+            // v1.37 : deux onglets, comme dans Pages : Mesures / Couleur
+            let tabs = NSSegmentedControl(labels: ["Mesures", "Couleur"], trackingMode: .selectOne, target: self, action: #selector(pickWallTab(_:)))
+            tabs.selectedSegment = Inspector.wallTab
+            tabs.translatesAutoresizingMaskIntoConstraints = false
+            tabs.widthAnchor.constraint(equalToConstant: 220).isActive = true
+            stack.addArrangedSubview(tabs)
+            if Inspector.wallTab == 0 {
             stack.addArrangedSubview(row("Longueur", w.length) { v in self.editor.setWallLength(id, v) })
             stack.addArrangedSubview(row("Hauteur", w.height) { v in
                 guard v > 1 else { return }
@@ -437,7 +494,9 @@ final class Inspector: NSView {
                     p.walls[k].b = p.walls[k].a + Pt(x: cos(r) * L, y: -sin(r) * L)
                 }
             })
+            }
             // couleur : les deux côtés, ou un seul (ex. faïence côté salle de bain, peinture côté chambre) (v1.32)
+            if Inspector.wallTab == 1 {
             let sideNames = [(0.0, "Les deux côtés"), (1.0, Inspector.wallSideName(plan, w, 1)), (-1.0, Inspector.wallSideName(plan, w, -1))]
             stack.addArrangedSubview(popupRow("Côté", ChoicePopup(sideNames.map { (id: "\($0.0)", name: $0.1, color: NSColor?.none) }, selected: "\(Inspector.wallSide)") { v in
                 Inspector.wallSide = Double(v) ?? 0; self.editor.notify()
@@ -459,6 +518,7 @@ final class Inspector: NSView {
                 paint(c.isEmpty ? nil : c)
             }))
             stack.addArrangedSubview(note("Une partie du mur seulement : double-clic sur le mur pour y mettre un coin (ou clic droit → Ajouter un coin), puis colore chaque morceau."))
+            }
             stack.addArrangedSubview(ActionButton("Hauteur pour tous les murs", symbol: "arrow.up.and.down") {
                 self.editor.edit { p in for k in p.walls.indices { p.walls[k].height = w.height } }
             })
@@ -624,12 +684,54 @@ final class Inspector: NSView {
             stack.addArrangedSubview(note("Glisse le meuble pour le déplacer. R pour le tourner de 90°, ⌘D pour le dupliquer."))
 
         case nil:
-            stack.addArrangedSubview(title(plan.name))
-            stack.addArrangedSubview(note(plan.type.label + " · \(plan.walls.count) murs · \(plan.items.count) éléments · \(plan.furniture.count) meubles"))
-            stack.addArrangedSubview(separator())
+            let key = plan.id.uuidString
+            if key != pageKey { page = nil; pageKey = key }
+            if page == nil {
+                // v1.37 : la page d'accueil du panneau : un résumé, puis une liste courte de sous-pages
+                let roomsM = Rooms.find(in: plan)
+                let area = roomsM.reduce(0) { $0 + $1.area }
+                stack.addArrangedSubview(title(plan.name))
+                stack.addArrangedSubview(note(plan.type.label + (roomsM.isEmpty ? "" : " · \(m2(area)) m²") + " · \(plan.walls.count) murs · \(plan.furniture.count) meubles"))
+                let iss = Norms.check(plan).filter { $0.level > 0 }.count
+                let nc = plan.circuits.count, ng = Precise.guides(plan).count
+                let roofTxt = ["plat": "toit plat", "deux-pans": "2 pans", "quatre-pans": "4 pans"][plan.roof ?? ""] ?? ""
+                let lvl = [plan.level.map { Building.levelName($0) } ?? "", roofTxt].filter { !$0.isEmpty }.joined(separator: " · ")
+                let open: (String) -> () -> Void = { k in { [weak self] in self?.page = k; self?.reload() } }
+                var rows: [NSView] = [
+                    NavRow("square.split.bottomrightquarter", "Pièces et surfaces", roomsM.isEmpty ? "" : "\(roomsM.count)", open("pieces")),
+                    NavRow("paintpalette", "Murs et sols", "", open("matieres")),
+                    NavRow("checkmark.shield", "Norme électrique", iss > 0 ? "\(iss) alerte\(iss > 1 ? "s" : "")" : (plan.walls.isEmpty ? "" : "OK"), warn: iss > 0, open("norme")),
+                    NavRow("bolt", "Plan électrique", nc > 0 ? "\(nc) circuit\(nc > 1 ? "s" : "")" : "", open("elec")),
+                    NavRow("square.stack.3d.up", "Étages et toit", lvl, open("etages")),
+                    NavRow("mountain.2", "Terrain et parcelle", plan.terrain != nil ? "oui" : "", open("terrain")),
+                    NavRow("square.on.square", "Versions", plan.versions.isEmpty ? "" : "\(plan.versions.count + 1)", open("version")),
+                ]
+                if ng > 0 { rows.append(NavRow("line.diagonal", "Lignes de construction", "\(ng)", open("guides"))) }
+                rows.append(NavRow("questionmark.circle", "Aide et raccourcis", "", open("aide")))
+                let list = NSStackView(views: rows); list.orientation = .vertical; list.spacing = 0
+                stack.addArrangedSubview(list)
+                stack.addArrangedSubview(separator())
+                let acts = NSStackView(views: [
+                    NavRow("building.2", "Façades et coupe…", chevron: false) { NSApp.sendAction(#selector(AppDelegate.showElevations), to: nil, from: nil) },
+                    NavRow("ruler", "Métrés…", chevron: false) { NSApp.sendAction(#selector(AppDelegate.showQuantities), to: nil, from: nil) },
+                    NavRow("bolt.horizontal", "Schéma électrique…", chevron: false) { SchemaWindow.show() },
+                    NavRow("square.dashed", "Redresser les angles (90°)", chevron: false) { NSApp.sendAction(#selector(AppDelegate.straightenMenu), to: nil, from: nil) },
+                ]); acts.orientation = .vertical; acts.spacing = 0
+                stack.addArrangedSubview(acts)
+                stack.addArrangedSubview(note("Clique sur un mur, une porte, une prise ou un meuble pour régler ses mesures."))
+                return
+            }
+            let titles = ["pieces": "Pièces et surfaces", "matieres": "Murs et sols", "norme": "Norme NF C 15-100", "elec": "Plan électrique", "etages": "Étages et toit",
+                          "terrain": "Terrain et parcelle", "version": "Versions", "guides": "Lignes de construction", "aide": "Aide et raccourcis"]
+            let back = ActionButton(plan.name, symbol: "chevron.left") { [weak self] in self?.page = nil; self?.reload() }
+            back.isBordered = false; back.contentTintColor = Palette.accentText
+            back.setAccessibilityLabel("Retour à " + plan.name)
+            stack.addArrangedSubview(back)
+            stack.addArrangedSubview(title(titles[page ?? ""] ?? ""))
+            let pg = page ?? ""
 
             // versions du plan (avant / après travaux)
-            stack.addArrangedSubview(subtitle("Version"))
+            if pg == "version" {
             if plan.versions.isEmpty {
                 stack.addArrangedSubview(note("Garde le plan actuel (ex. avant travaux) et dessine une autre version à côté."))
             } else {
@@ -644,14 +746,11 @@ final class Inspector: NSView {
             stack.addArrangedSubview(ActionButton("Nouvelle version…", symbol: "square.on.square") {
                 NSApp.sendAction(#selector(AppDelegate.newVersionMenu), to: nil, from: nil)
             })
-            stack.addArrangedSubview(ActionButton("Redresser les angles (90°)", symbol: "square.dashed") {
-                NSApp.sendAction(#selector(AppDelegate.straightenMenu), to: nil, from: nil)
-            })
-            stack.addArrangedSubview(separator())
+            }
 
             // surfaces calculées
             let rooms = Rooms.find(in: plan)
-            stack.addArrangedSubview(subtitle("Surfaces"))
+            if pg == "pieces" {
             if rooms.isEmpty {
                 stack.addArrangedSubview(note("Ferme une pièce avec des murs pour voir sa surface."))
             } else {
@@ -663,10 +762,10 @@ final class Inspector: NSView {
                     stack.addArrangedSubview(note("Total : sol \(m2(rooms.reduce(0) { $0 + $1.area })) m² · murs \(m2(rooms.reduce(0) { $0 + $1.wallArea })) m²"))
                 }
             }
-            stack.addArrangedSubview(separator())
+            }
 
             // normes électriques
-            stack.addArrangedSubview(subtitle("Norme NF C 15-100"))
+            if pg == "norme" {
             let issues = Norms.check(plan).filter { $0.level > 0 }
             if issues.isEmpty {
                 stack.addArrangedSubview(note(plan.walls.isEmpty ? "Dessine une pièce pour vérifier prises, lampes et interrupteurs." : "Le plan respecte les minimums : prises, points lumineux, interrupteurs, hauteurs."))
@@ -677,10 +776,10 @@ final class Inspector: NSView {
                     self.editor.acting(as: Editor.volumAuthor) { self.editor.edit { _ = Norms.complete(&$0) } }
                 })
             }
-            stack.addArrangedSubview(separator())
+            }
 
             // plan électrique : circuits du tableau
-            stack.addArrangedSubview(subtitle("Plan électrique"))
+            if pg == "elec" {
             let showEl = ActionButton("Voir les circuits sur le plan") {
                 NSApp.sendAction(#selector(AppDelegate.toggleElectric(_:)), to: nil, from: nil)
             }
@@ -719,10 +818,10 @@ final class Inspector: NSView {
             ])
             stack.addArrangedSubview(elButtons)
             stack.addArrangedSubview(ActionButton("Schéma électrique (tableau, câbles)…", symbol: "bolt.horizontal") { SchemaWindow.show() })
-            stack.addArrangedSubview(separator())
+            }
 
             // bâtiment : étages et toit
-            stack.addArrangedSubview(subtitle("Étages et toit"))
+            if pg == "etages" {
             var lv: [(id: String, name: String, color: NSColor?)] = [("", "Plan seul (pas d'étages)", nil)]
             for l in -2...5 { lv.append(("\(l)", Building.levelName(l), nil)) }
             stack.addArrangedSubview(popupRow("Niveau", ChoicePopup(lv, selected: plan.level.map { "\($0)" } ?? "") { v in
@@ -749,10 +848,10 @@ final class Inspector: NSView {
             if plan.level != nil {
                 stack.addArrangedSubview(note("Sol à \(NumberField.text(Building.elevation(of: plan, in: self.editor.project))) cm. Les autres niveaux s'affichent en 3D ; l'étage du dessous apparaît en gris sur le plan. Pour monter : Meubles → Bâtiment → Escalier."))
             }
-            stack.addArrangedSubview(separator())
+            }
 
             // terrain et parcelle (v1.26)
-            stack.addArrangedSubview(subtitle("Terrain et parcelle"))
+            if pg == "terrain" {
             if let l = plan.level, l != 0 {
                 stack.addArrangedSubview(note("Le terrain se règle sur le rez-de-chaussée."))
             } else if let t = plan.terrain {
@@ -776,12 +875,11 @@ final class Inspector: NSView {
                     ActionButton("Cadastre…", symbol: "map") { self.findCadastre() },
                 ]))
             }
-            stack.addArrangedSubview(separator())
+            }
 
             // lignes de construction (v1.27)
             let ng = Precise.guides(plan).count
-            if ng > 0 {
-                stack.addArrangedSubview(subtitle("Lignes de construction"))
+            if pg == "guides" {
                 stack.addArrangedSubview(note("\(ng) ligne\(ng > 1 ? "s" : "") (outil C). Elles ne s'impriment pas."))
                 stack.addArrangedSubview(NSStackView(views: [
                     ActionButton("Retirer la dernière", symbol: "arrow.uturn.backward") {
@@ -793,7 +891,11 @@ final class Inspector: NSView {
             }
 
             // matières
-            stack.addArrangedSubview(subtitle("Matières"))
+            if pg == "matieres" {
+            stack.addArrangedSubview(row("Hauteur des murs", plan.wallHeight) { v in
+                guard v > 1 else { return }
+                self.editor.edit { p in for k in p.walls.indices { p.walls[k].height = v } }
+            })
             let floors = Materials.floors.map { (id: $0.id, name: $0.name, color: Optional($0.base)) } + Inspector.photoChoices
             stack.addArrangedSubview(popupRow("Sol", ChoicePopup(floors + [FreeColor.entry], selected: plan.floor) { c in
                 if c == "+" { self.addPhotoTexture { pid in self.editor.edit { $0.floor = pid; $0.floors = nil } }; self.reload(); return }
@@ -833,8 +935,10 @@ final class Inspector: NSView {
                 del.toolTip = "Retirer cette matière photo"
                 stack.addArrangedSubview(NSStackView(views: [sw, name, del]))
             }
+            }
+            if pg == "pieces" {
             stack.addArrangedSubview(separator())
-            let rect = NSTextField(labelWithString: "Pièce rectangulaire")
+            let rect = NSTextField(labelWithString: "Ajouter une pièce rectangulaire")
             rect.font = .systemFont(ofSize: 12, weight: .semibold); rect.textColor = Palette.ink
             stack.addArrangedSubview(rect)
             var w = 350.0, d = 300.0
@@ -849,18 +953,15 @@ final class Inspector: NSView {
                 }
                 NotificationCenter.default.post(name: .volumFit, object: nil)
             })
-            stack.addArrangedSubview(separator())
-            stack.addArrangedSubview(row("Hauteur des murs", plan.wallHeight) { v in
-                guard v > 1 else { return }
-                self.editor.edit { p in for k in p.walls.indices { p.walls[k].height = v } }
-            })
-            stack.addArrangedSubview(separator())
+            }
+            if pg == "aide" {
             stack.addArrangedSubview(note("""
             Raccourcis : V sélection · M mur · P porte · F fenêtre · E prise · I interrupteur · L lampe · T mètre.
             Clic droit dans une pièce : type de pièce, spots.
             Mur : clique-glisse. Maj = bien droit. Effacer = supprimer. ⌘Z = annuler.
             Molette ou deux doigts = se déplacer ; pincer ou ⌘ + molette = zoomer.
             """))
+            }
         }
     }
 }

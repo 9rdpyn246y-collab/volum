@@ -288,3 +288,24 @@ body:not(.view-3d-only) #btn-sun, body:not(.view-3d-only) #sun-pop { display: no
   .auto-btn { padding: 0 7px; }
   .save-group { gap: 0; }
 }
+
+/* ---------- v1.37 : panneau en pages (listes avec chevron, retour, onglets) ---------- */
+.nav-list { background: var(--surface); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; margin: 14px 0 0; }
+.nav-row { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 8px 10px; border: 0; background: none; cursor: pointer; text-align: left; color: var(--ink); position: relative; }
+.nav-row + .nav-row::before { content: ''; position: absolute; top: 0; left: 40px; right: 0; border-top: 1px solid var(--line); }
+.nav-row:hover { background: var(--fill); }
+.nav-row:active { background: var(--accent-soft); }
+.nav-ic { width: 22px; height: 22px; flex: none; display: grid; place-items: center; color: var(--accent-text); }
+.nav-ic svg { width: 19px; height: 19px; }
+.nav-label { flex: 1; min-width: 0; }
+.nav-value { color: var(--dim); font-size: 0.929rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 45%; }
+.nav-value.warn-text { color: var(--warn-text); }
+.nav-chev { color: var(--dim); display: grid; place-items: center; flex: none; }
+.nav-chev svg { width: 14px; height: 14px; stroke-width: 2.2; }
+.nav-back { display: inline-flex; align-items: center; gap: 2px; border: 0; background: none; color: var(--accent-text); cursor: pointer; padding: 4px 6px 4px 0; margin: -4px 0 6px -2px; font-size: 0.929rem; max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nav-back svg { width: 18px; height: 18px; stroke-width: 2.2; flex: none; }
+.nav-back:hover { text-decoration: underline; }
+.inspector h3.page-title { font-size: 1.214rem; margin: 0 0 10px; }
+.seg.seg-full { display: flex; margin: 4px 0 12px; }
+.seg.seg-full button { flex: 1; }
+@media (pointer: coarse) { .nav-row { min-height: 44px; } }

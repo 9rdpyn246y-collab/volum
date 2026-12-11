@@ -1,5 +1,12 @@
 # Journal des versions
 
+## v1.37 — 2026-12-11
+- Le panneau d'options est plus léger, comme dans les apps d'Apple (Pages, Réglages).
+  - Quand rien n'est choisi, il montre un résumé du plan, puis une liste courte : Pièces et surfaces, Murs et sols, Norme électrique, Plan électrique, Étages et toit, Terrain et parcelle, Versions (et Lignes de construction s'il y en a). Chaque ligne montre l'essentiel (nombre de circuits, alertes de la norme…) et ouvre sa page avec un clic. La flèche « ‹ » en haut ramène à la liste.
+  - Les actions rapides sont juste en dessous : Façades et coupe, Métrés, Schéma électrique, Redresser les angles.
+  - Un mur a deux onglets, « Mesures » et « Couleur », pour ne voir que ce que tu règles.
+  - Sur le Mac, l'aide et les raccourcis ont aussi leur page ; sur le site, « Affichage et calques » a la sienne.
+
 ## v1.36 — 2026-12-11
 - Suite du style Apple.
   - App Mac : en mode sombre, le ciel de la 3D s'assombrit aussi (comme sur le site), et il change tout seul quand le Mac passe en clair ou en sombre. Les rendus, le PDF et les exports gardent le ciel clair.
