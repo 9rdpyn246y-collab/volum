@@ -1,6 +1,6 @@
 # Journal des versions
 
-## v1.41 — 2026-12-11
+## v1.42 — 2026-12-11
 - « Demander à Claude » ne s'ouvre plus d'un coup : une fenêtre montre d'abord les étapes (ce qui va s'ouvrir, quoi coller ou envoyer, glisser tes photos, puis comment ramener la réponse dans Volum et l'annuler si besoin).
   - Lis tranquillement, puis clique « J'ai compris, ouvrir Claude ». « Retour » te ramène à ta question.
   - Case « Ne plus afficher ces étapes » quand tu connais la marche à suivre.

@@ -1171,7 +1171,7 @@ function askClaude() {
   const send = async (confirmed = false) => {
     const text = q.value.trim(); if (!text) { q.focus(); return; }
     claudeText = text;
-    // v1.41 : d'abord les étapes, à lire tranquillement ; l'IA ne s'ouvre qu'avec « J'ai compris »
+    // v1.42 : d'abord les étapes, à lire tranquillement ; l'IA ne s'ouvre qu'avec « J'ai compris »
     if (!confirmed && !localStorage.getItem('volum.etapesIA')) { showSteps(); return; }
     const prompt = buildPrompt(editor.plan, text);
     let copied = false;
@@ -1204,7 +1204,7 @@ function askClaude() {
         h('button', { type: 'button', class: 'btn', onclick: () => { editor.undo(); changesBox.innerHTML = ''; note.textContent = 'Changements annulés.'; } }, 'Annuler ces changements'));
     }
   };
-  // les étapes (v1.41) : prennent la place de la fenêtre jusqu'à « J'ai compris »
+  // les étapes (v1.42) : prennent la place de la fenêtre jusqu'à « J'ai compris »
   const showSteps = () => {
     const willFill = !!ai.q && aiLink(ai, buildPrompt(editor.plan, q.value.trim())).prefilled;
     const hide = h('input', { type: 'checkbox' });
