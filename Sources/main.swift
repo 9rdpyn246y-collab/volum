@@ -1182,19 +1182,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
 
         main.setChromeVisible(false)
         VolumIntro.play(in: main.root) { [weak self] in
-            self?.main.setChromeVisible(true)
-            if let self = self { let l = self.pendingOpen; self.pendingOpen = []; l.forEach(self.openDocument) }
+            guard let self = self else { return }
+            self.main.setChromeVisible(true)
+            self.window.makeFirstResponder(self.main.canvas)
+            let l = self.pendingOpen; self.pendingOpen = []; l.forEach(self.openDocument)
             // tout premier lancement : la présentation (générique, dossier, bibliothèque, IA)
-            if ProcessInfo.processInfo.environment["VOLUM_SMOKE"] == nil, let self = self {
-                WelcomeFlow.start(in: self.window)
-            }
+            if ProcessInfo.processInfo.environment["VOLUM_SMOKE"] == nil { WelcomeFlow.start(in: self.window) }
         }
-        // Les données (projets, plans) sont chargées plus haut : l'intro peut se fermer dès la fin de l'animation.
-        VolumIntro.markReady()
-        VolumBridge.shared.start()
-        if ProcessInfo.processInfo.environment["VOLUM_SMOKE"] != nil { runSmokeTest(); return }
-        DispatchQueue.main.asyncAfter(deadline: .now() + VolumIntro.duration + 1) { MarcUpdater.check(userInitiated: false) }
         NSApp.activate(ignoringOtherApps: true)
+        // v1.48 : l'intro joue à chaque ouverture et Volum se prépare pendant ce temps.
+        // Tout de suite, en arrière-plan : le lien avec l'app Claude (et l'accueil, lu par HomeView).
+        VolumBridge.shared.start()
+        if ProcessInfo.processInfo.environment["VOLUM_SMOKE"] != nil { VolumIntro.markReady(); runSmokeTest(); return }
+        // Quand le dessin de l'intro est fini (image fixe, rien ne saccade) : bibliothèque, meubles et 3D sont préparés,
+        // puis l'intro se ferme. Le 1er passage en 3D n'a plus à tout préparer.
+        DispatchQueue.main.asyncAfter(deadline: .now() + VolumIntro.minimum) { [weak self] in self?.warmUp() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + VolumIntro.duration + 3) { MarcUpdater.check(userInitiated: false) }
+    }
+
+    /// Prépare pendant l'intro ce qui rendait lents les premiers clics (v1.48). Ferme l'intro quand c'est prêt (2 s au plus).
+    func warmUp() {
+        var finished = false
+        let ready = { if !finished { finished = true; VolumIntro.markReady() } }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 2) { ready() }
+        for o in Library.objects { _ = Library.image(o.id) }
+        _ = main.furnitureMenu
+        guard let plan = main.editor.plan, !plan.walls.isEmpty else { ready(); return }
+        let scene = Scene3D.build(plan, walk: false)
+        main.scnView.prepare([scene]) { _ in DispatchQueue.main.async { ready() } }
     }
 
     /// Test automatique (seulement sur le serveur de compilation) : on clique partout pour vérifier que rien ne plante.

@@ -1,5 +1,13 @@
 # Journal des versions
 
+## v1.48 — 2026-12-11
+- Volum s'ouvre plus vite (le site l'a depuis la v1.45).
+  - L'intro animée joue toujours à chaque ouverture, et Volum se prépare pendant ce temps : l'accueil, ta bibliothèque d'objets, le menu des meubles et la 3D du plan ouvert sont prêts quand elle se termine (le premier passage en 3D est plus rapide). Un clic ou une touche du clavier la passe.
+  - L'accueil lit les projets récents en arrière-plan, et seulement les 12 affichés (avant : tous les projets, à chaque retour à l'accueil). Un projet déjà lu n'est relu que s'il a changé.
+  - La recherche de mise à jour attend la fin de l'intro.
+  - Dessin plus fluide quand le plan a des photos : les photos de la pièce ne sont plus relues du disque à chaque modification (petites vignettes gardées en mémoire).
+  - Site : tous les fichiers du démarrage sont demandés en même temps, la page n'attend plus le numéro de version pour commencer, et la 3D se charge pendant l'intro.
+
 ## v1.47 — 2026-12-11
 - Panneau d'options, page « Plan électrique » : le bouton « Schéma électrique » est retiré (il débordait du panneau). Le schéma s'ouvre toujours depuis la liste du panneau (« Schéma électrique… ») et depuis les menus.
 
