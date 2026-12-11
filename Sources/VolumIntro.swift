@@ -1,7 +1,8 @@
 // VolumIntro — l'intro de Volum jouée à l'ouverture.
 // Un crayon dessine le plan d'une pièce, les cotes apparaissent, le plan bascule en 3D et devient le logo,
 // puis le nom « Volum » arrive. Dure au moins `minimum` secondes, et plus si les données ne sont pas prêtes
-// (appeler VolumIntro.markReady() quand tout est chargé). Un clic la passe.
+// (appeler VolumIntro.markReady() quand tout est chargé). Un clic ou une touche la passe.
+// Jouée à chaque ouverture (choix de Marc) : ce temps sert à préparer Volum en arrière-plan (v1.48).
 import Cocoa
 
 enum VolumIntro {
@@ -18,6 +19,8 @@ enum VolumIntro {
         intro.onFinish = completion
         host.addSubview(intro, positioned: .above, relativeTo: nil)
         current = intro
+        // une touche du clavier passe aussi l'intro
+        host.window?.makeFirstResponder(intro)
         intro.start()
         return intro
     }
@@ -59,6 +62,8 @@ final class VolumIntroView: NSView {
     override var isFlipped: Bool { true }
     override var isOpaque: Bool { true }
     override func mouseDown(with event: NSEvent) { finish() }
+    override var acceptsFirstResponder: Bool { !done }
+    override func keyDown(with event: NSEvent) { finish() }
     override func hitTest(_ point: NSPoint) -> NSView? { done ? nil : self }
 
     func start() {
