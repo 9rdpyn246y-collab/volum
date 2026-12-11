@@ -11,7 +11,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Lire la version
@@ -28,7 +28,7 @@ jobs:
           fi
       - name: Construire le .dmg
         run: |
-          BUILD_SHA="$GITHUB_SHA" bash make-dmg.sh "${{ steps.v.outputs.version }}" "$GITHUB_REPOSITORY" dist
+          VOLUM_UNIVERSAL=1 BUILD_SHA="$GITHUB_SHA" bash make-dmg.sh "${{ steps.v.outputs.version }}" "$GITHUB_REPOSITORY" dist
       - name: Publier la version
         if: steps.v.outputs.publish == 'true'
         env:

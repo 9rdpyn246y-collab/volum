@@ -6,11 +6,11 @@ on:
   workflow_dispatch:
 jobs:
   smoke:
-    runs-on: macos-15-intel
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - name: Construire
-        run: bash scripts/build-app.sh build
+        run: VOLUM_UNIVERSAL=1 bash scripts/build-app.sh build
       - name: Lancer le test automatique
         run: |
           set +e

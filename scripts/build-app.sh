@@ -33,7 +33,15 @@ if [ ${#BUILT[@]} -eq 0 ]; then
   echo "❌ La compilation a échoué."
   exit 1
 fi
+# Sur les serveurs de GitHub (VOLUM_UNIVERSAL=1), l'app doit marcher sur tous les Mac, Apple (M1…) ET Intel :
+# depuis fin 2026 on compile sur un serveur Apple Silicon (macos-15), il faut donc vérifier que la version Intel est bien là.
+if [ "${VOLUM_UNIVERSAL:-}" = "1" ] && [ ${#BUILT[@]} -lt 2 ]; then
+  cat "$OUT"/swiftc-*.log
+  echo "❌ L'app doit contenir la version Apple (arm64) ET la version Intel (x86_64)."
+  exit 1
+fi
 lipo -create "${BUILT[@]}" -output "$APP/Contents/MacOS/$EXE"
+echo "  architectures : $(lipo -archs "$APP/Contents/MacOS/$EXE")"
 rm -f "$OUT/$EXE-arm64" "$OUT/$EXE-x86_64" "$OUT"/swiftc-*.log
 
 cp "$ROOT/Info.plist" "$APP/Contents/Info.plist"
