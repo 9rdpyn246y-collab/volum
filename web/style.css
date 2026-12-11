@@ -313,3 +313,9 @@ body:not(.view-3d-only) #btn-sun, body:not(.view-3d-only) #sun-pop { display: no
 /* v1.40 : cote estimée par l'IA, à vérifier (ambre = « à vérifier », comme les alertes de la norme) */
 .verify-box { margin: 10px 0 12px; padding: 10px 12px; border-radius: 10px; background: color-mix(in srgb, var(--warn-text) 10%, transparent); border: 1px solid color-mix(in srgb, var(--warn-text) 30%, transparent); }
 .verify-box .btn-row { margin-top: 0; }
+
+/* v1.41 : étapes avant d'ouvrir l'IA */
+.steps { margin: 4px 0 16px; padding-left: 1.4em; color: var(--text); line-height: 1.45; }
+.steps li { margin: 0 0 8px; padding-left: 4px; }
+.steps li::marker { color: var(--accent-text); font-weight: 600; }
+.dialog[hidden] { display: none; }
