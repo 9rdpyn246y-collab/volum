@@ -571,9 +571,10 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
 
     /// Sans clé API : copie la question + le plan et ouvre claude.ai.
     func askOnWeb(_ text: String) {
+        let n = editor.plan?.photos.count ?? 0
+        guard ClaudeWeb.confirmSteps(ClaudeWeb.askSteps(session, question: text, photos: n)) else { return }   // v1.51
         input.stringValue = ""
         append("Toi", text)
-        let n = editor.plan?.photos.count ?? 0
         let prefilled = ClaudeWeb.ask(session, question: text, photos: n)
         let ai = AIChoice.current
         var msg = prefilled
@@ -593,6 +594,7 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
     /// Vraies couleurs sans clé API : demande copiée, claude.ai ouvert, photos montrées dans le Finder.
     func askColorsOnWeb() {
         let n = editor.plan?.photos.count ?? 0
+        guard ClaudeWeb.confirmSteps(ClaudeWeb.askSteps(session, question: "", photos: n, colors: true)) else { return }   // v1.51
         let prefilled = ClaudeWeb.askColors()
         let ai = AIChoice.current
         append("Volum", (prefilled ? "J'ai ouvert \(ai.name) avec la demande des couleurs." : "J'ai ouvert \(ai.name) et copié la demande des couleurs : colle-la (⌘V).")

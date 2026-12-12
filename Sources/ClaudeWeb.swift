@@ -96,6 +96,39 @@ enum ClaudeWeb {
     /// L'app Claude (si elle est installée) est préférée au navigateur.
     static func link(for text: String) -> (url: URL, prefilled: Bool) { AIChoice.current.link(for: text, maxURL: maxURL) }
 
+    /// Les étapes à lire avant d'ouvrir l'IA (v1.51) : rien ne s'ouvre avant « J'ai compris ».
+    /// Rend faux si on revient en arrière. « Ne plus afficher ces étapes » est gardé (UserDefaults VolumEtapesIAMasquees).
+    static func confirmSteps(_ steps: [String]) -> Bool {
+        let key = "VolumEtapesIAMasquees"
+        if UserDefaults.standard.bool(forKey: key) || ProcessInfo.processInfo.environment["VOLUM_SMOKE"] != nil { return true }
+        let ai = AIChoice.current
+        let a = NSAlert()
+        a.messageText = "Avant d'ouvrir \(ai.name)"
+        a.informativeText = "Prends le temps de lire : voilà ce qui va se passer.\n\n"
+            + steps.enumerated().map { "\($0.offset + 1). \($0.element)" }.joined(separator: "\n\n")
+        a.addButton(withTitle: "J'ai compris, ouvrir \(ai.name)")
+        a.addButton(withTitle: "Retour")
+        a.showsSuppressionButton = true
+        a.suppressionButton?.title = "Ne plus afficher ces étapes"
+        guard a.runModal() == .alertFirstButtonReturn else { return false }
+        if a.suppressionButton?.state == .on { UserDefaults.standard.set(true, forKey: key) }
+        return true
+    }
+
+    /// Les étapes de « Demander à … » sans clé API.
+    static func askSteps(_ session: ClaudeSession, question: String, photos: Int, colors: Bool = false) -> [String] {
+        let ai = AIChoice.current
+        let filled = link(for: colors ? colorsPrompt(photos: photos) : prompt(session, question: question, photos: photos)).prefilled
+        var s = [filled ? "\(ai.name) s'ouvre dans une fenêtre à côté, avec \(colors ? "la demande des couleurs" : "ta question et tout ton plan") déjà écrits."
+                        : "\(ai.name) s'ouvre dans une fenêtre à côté. \(colors ? "La demande est copiée" : "Ta question et ton plan sont copiés") : clique dans la case de message et colle (⌘V).",
+                 "Connecte-toi à \(ai.name) la première fois, puis envoie."]
+        if photos > 0 { s.append("Glisse les photos de la pièce dans la conversation : j'ouvre leur dossier dans le Finder.") }
+        else if colors { s.append("Glisse quelques photos de ta pièce dans la conversation.") }
+        s.append("Quand \(ai.name) a répondu, clique « Appliquer au plan » en haut de sa fenêtre (ou copie sa réponse et clique « Appliquer la réponse de \(ai.name) » dans le panneau).")
+        s.append("Tout s'annule en un clic : « Annuler les changements » ou ⌘Z.")
+        return s
+    }
+
     /// Copie la question complète et ouvre claude.ai. Rend vrai si la question est déjà écrite dans claude.ai.
     @discardableResult
     static func ask(_ session: ClaudeSession, question: String, photos: Int) -> Bool {

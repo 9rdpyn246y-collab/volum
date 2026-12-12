@@ -1,5 +1,11 @@
 # Journal des versions
 
+## v1.51 — 2026-12-12
+- « Demander à Claude » ne s'ouvre plus d'un coup : une fenêtre montre d'abord les étapes (ce qui va s'ouvrir, quoi coller ou envoyer, glisser tes photos, puis comment ramener la réponse dans Volum et l'annuler si besoin).
+  - Lis tranquillement, puis clique « J'ai compris, ouvrir Claude ». « Retour » te ramène à ta question.
+  - Case « Ne plus afficher ces étapes » quand tu connais la marche à suivre.
+  - Pareil sur le site et sur le Mac, pour toutes les IA (Claude, ChatGPT, Gemini) et pour « Reprendre les vraies couleurs ».
+
 ## v1.50 — 2026-12-11
 - Plusieurs types de portes, avec leurs dimensions et leur sens, maintenant aussi dans l'app Mac (sur le site depuis la v1.46).
   - Dans le panneau de droite, une porte a maintenant un « Type » : simple battant, double battant, va-et-vient, coulissante en applique, coulissante double, à galandage (elle rentre dans la cloison), galandage double, pliante (accordéon) et porte de garage (sectionnelle).
