@@ -108,12 +108,10 @@ enum DxfExport {
             if i.kind == .window {
                 for k in [-0.6, 0, 0.6] { w.line("FENETRES", wall.point(at: t0) + n * k, wall.point(at: t1) + n * k) }
             } else {
-                let side = i.side == 0 ? 1 : i.side, r = t1 - t0
-                let hinge = wall.point(at: t0) + n * side
-                w.line("PORTES", hinge, hinge + wall.normal * (side * r))
-                let a0 = deg(wall.dir), a1 = deg(wall.normal * side)
-                var d = a1 - a0; while d > 180 { d -= 360 }; while d < -180 { d += 360 }
-                if d > 0 { w.arc("PORTES", hinge, r, a0, a0 + d) } else { w.arc("PORTES", hinge, r, a0 + d, a0) }
+                // symbole selon le type de porte (v1.50) : les arcs sont faits de petits segments
+                for part in Doors.symbol(wall, i) where part.style != .cut {
+                    for k in 1..<max(part.pts.count, 1) { w.line("PORTES", part.pts[k - 1], part.pts[k]) }
+                }
             }
         }
 

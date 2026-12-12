@@ -554,7 +554,7 @@ final class Inspector: NSView {
 
         case .item(let id)?:
             guard let it = plan.items.first(where: { $0.id == id }) else { break }
-            stack.addArrangedSubview(title(it.isSpot ? "Spot encastré" : it.kind.label))
+            stack.addArrangedSubview(title(it.isSpot ? "Spot encastré" : it.kind == .door ? Doors.label(it) : it.kind.label))
             func apply(_ change: (inout Item) -> Void) {
                 self.editor.edit { p in
                     guard let k = p.items.firstIndex(where: { $0.id == id }) else { return }
@@ -568,8 +568,43 @@ final class Inspector: NSView {
             }
             switch it.kind {
             case .door, .window:
+                // type de porte, sens d'ouverture et de coulissement (v1.50)
+                if it.kind == .door {
+                    stack.addArrangedSubview(popupRow("Type", ChoicePopup(Doors.types.map { (id: $0.id, name: $0.name, color: NSColor?.none) }, selected: Doors.type(it).id) { v in
+                        apply { x in Doors.setType(&x, v) }
+                    }))
+                }
                 stack.addArrangedSubview(row("Largeur", it.width) { v in guard v > 5 else { return }; apply { $0.width = v } })
                 stack.addArrangedSubview(row("Hauteur", it.height) { v in guard v > 5 else { return }; apply { $0.height = v } })
+                if it.kind == .door, let w = plan.wall(it.wallID) {
+                    let t = Doors.type(it)
+                    if t.leaf {
+                        stack.addArrangedSubview(row("Vantail principal", Doors.mainLeaf(it).rounded()) { v in
+                            apply { x in x.leaf = min(max(v, 20), x.width - 20); if abs(x.leaf! - x.width / 2) < 0.5 { x.leaf = nil } }
+                        })
+                        stack.addArrangedSubview(note("Autre vantail : \(NumberField.text((it.width - Doors.mainLeaf(it)).rounded())) cm."))
+                    }
+                    let sideName: (Double) -> String = { Inspector.wallSideName(plan, w, $0).replacingOccurrences(of: "Côté", with: "côté") }
+                    if Doors.hasSide(it) {
+                        let lab = t.slide ? "Rail" : t.garage ? "Se range" : t.fold ? "Se replie" : "S'ouvre vers"
+                        stack.addArrangedSubview(popupRow(lab, ChoicePopup([1.0, -1.0].map { (id: $0 > 0 ? "1" : "-1", name: sideName($0), color: NSColor?.none) }, selected: Doors.side(it) > 0 ? "1" : "-1") { v in
+                            apply { $0.side = v == "-1" ? -1 : 1 }
+                        }))
+                    }
+                    if Doors.hasHand(it) {
+                        let opts: [(String, String)] = t.slide || t.pocket ? [("gauche", "Vers la gauche"), ("droite", "Vers la droite")]
+                            : t.leaf ? [("gauche", "Grand vantail à gauche"), ("droite", "Grand vantail à droite")]
+                            : t.fold || t.both ? [("gauche", "À gauche"), ("droite", "À droite")]
+                            : [("gauche", "Poussant gauche"), ("droite", "Poussant droite")]
+                        let lab = t.slide || t.pocket ? "Coulisse" : t.fold ? "Se replie" : t.both ? "Gonds" : "Sens"
+                        stack.addArrangedSubview(popupRow(lab, ChoicePopup(opts.map { (id: $0.0, name: $0.1, color: NSColor?.none) }, selected: Doors.handOf(w, it)) { v in
+                            apply { x in Doors.setHand(w, &x, v) }
+                        }))
+                        stack.addArrangedSubview(note(t.slide ? "Vu depuis le côté du rail (\(sideName(Doors.side(it))))."
+                            : t.pocket ? "Vu depuis le \(sideName(Doors.side(it)))."
+                            : t.fold ? "Vu depuis l'autre côté." : "Vu depuis le côté où l'on pousse la porte."))
+                    }
+                }
                 if it.kind == .window {
                     stack.addArrangedSubview(row("Hauteur du sol", it.elevation) { v in apply { $0.elevation = max(v, 0) } })
                 }
@@ -674,9 +709,11 @@ final class Inspector: NSView {
                     apply { $0.t = v + ($0.kind.isOpening ? $0.width / 2 : 0) }
                 })
                 stack.addArrangedSubview(note("Mur de \(NumberField.text(w.length)) cm."))
-                stack.addArrangedSubview(ActionButton(it.kind == .door ? "Inverser l'ouverture" : "Changer de côté", symbol: "arrow.left.arrow.right") {
-                    self.editor.edit { p in if let k = p.items.firstIndex(where: { $0.id == id }) { p.items[k].side *= -1 } }
-                })
+                if it.kind != .door {
+                    stack.addArrangedSubview(ActionButton("Changer de côté", symbol: "arrow.left.arrow.right") {
+                        self.editor.edit { p in if let k = p.items.firstIndex(where: { $0.id == id }) { p.items[k].side *= -1 } }
+                    })
+                }
             } else {
                 stack.addArrangedSubview(row("Position X", it.pos.x) { v in apply { $0.pos.x = v } })
                 stack.addArrangedSubview(row("Position Y", it.pos.y) { v in apply { $0.pos.y = v } })

@@ -91,7 +91,8 @@ final class ClaudeSession {
             ["name": "ajouter_element",
              "description": "Ajoute une porte, une fenêtre, une prise ou un interrupteur sur un mur (wall_id, t), ou une lampe / un spot encastré au plafond (x, y). Suis la norme NF C 15-100 (prises à 30 cm du sol, interrupteurs à 110 cm près des portes, pas de prise à moins de 60 cm de la douche ou de la baignoire).",
              "input_schema": obj(["type": ["type": "string", "enum": ["porte", "fenetre", "prise", "interrupteur", "lampe", "spot"]],
-                                  "wall_id": str, "t": num, "x": num, "y": num, "largeur": num, "hauteur": num, "hauteur_du_sol": num],
+                                  "wall_id": str, "t": num, "x": num, "y": num, "largeur": num, "hauteur": num, "hauteur_du_sol": num,
+                                  "modele_porte": ["type": "string", "enum": Doors.types.map(\.id)]],
                                  ["type"])],
             ["name": "changer_matieres",
              "description": "Change la matière du sol et/ou la couleur des murs du plan.",
@@ -115,6 +116,7 @@ final class ClaudeSession {
         }
         d["elements"] = plan.items.map { i -> [String: Any] in
             var e: [String: Any] = ["id": short(i.id), "type": i.kind.label, "largeur": r(i.width), "hauteur": r(i.height), "hauteur_du_sol": r(i.elevation)]
+            if i.kind == .door, let st = i.style { e["modele_porte"] = st }
             if let w = i.wallID { e["wall_id"] = short(w); e["t"] = r(i.t) } else { e["x"] = r(i.pos.x); e["y"] = r(i.pos.y) }
             return e
         }
@@ -335,6 +337,7 @@ final class ClaudeSession {
                 guard let t = inp["type"] as? String, let kind = kinds[t] else { ok = false; msg = "Type inconnu."; return }
                 var it = Item.make(kind)
                 if t == "spot" { it.style = "spot"; it.width = 8; it.height = 2; it.elevation = plan.wallHeight }
+                if kind == .door, let mp = inp["modele_porte"] as? String { Doors.setType(&it, mp, remember: false) }   // v1.50
                 if let v = dbl(inp["largeur"]), v > 0 { it.width = v }
                 if let v = dbl(inp["hauteur"]), v > 0 { it.height = v }
                 if let v = dbl(inp["hauteur_du_sol"]) { it.elevation = v }
@@ -569,7 +572,7 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
     /// Sans clé API : copie la question + le plan et ouvre claude.ai.
     func askOnWeb(_ text: String) {
         let n = editor.plan?.photos.count ?? 0
-        guard ClaudeWeb.confirmSteps(ClaudeWeb.askSteps(session, question: text, photos: n)) else { return }   // v1.49
+        guard ClaudeWeb.confirmSteps(ClaudeWeb.askSteps(session, question: text, photos: n)) else { return }   // v1.51
         input.stringValue = ""
         append("Toi", text)
         let prefilled = ClaudeWeb.ask(session, question: text, photos: n)
@@ -591,7 +594,7 @@ final class ClaudePanel: NSView, NSTextFieldDelegate {
     /// Vraies couleurs sans clé API : demande copiée, claude.ai ouvert, photos montrées dans le Finder.
     func askColorsOnWeb() {
         let n = editor.plan?.photos.count ?? 0
-        guard ClaudeWeb.confirmSteps(ClaudeWeb.askSteps(session, question: "", photos: n, colors: true)) else { return }   // v1.49
+        guard ClaudeWeb.confirmSteps(ClaudeWeb.askSteps(session, question: "", photos: n, colors: true)) else { return }   // v1.51
         let prefilled = ClaudeWeb.askColors()
         let ai = AIChoice.current
         append("Volum", (prefilled ? "J'ai ouvert \(ai.name) avec la demande des couleurs." : "J'ai ouvert \(ai.name) et copié la demande des couleurs : colle-la (⌘V).")

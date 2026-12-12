@@ -96,7 +96,7 @@ enum ClaudeWeb {
     /// L'app Claude (si elle est installée) est préférée au navigateur.
     static func link(for text: String) -> (url: URL, prefilled: Bool) { AIChoice.current.link(for: text, maxURL: maxURL) }
 
-    /// Les étapes à lire avant d'ouvrir l'IA (v1.49) : rien ne s'ouvre avant « J'ai compris ».
+    /// Les étapes à lire avant d'ouvrir l'IA (v1.51) : rien ne s'ouvre avant « J'ai compris ».
     /// Rend faux si on revient en arrière. « Ne plus afficher ces étapes » est gardé (UserDefaults VolumEtapesIAMasquees).
     static func confirmSteps(_ steps: [String]) -> Bool {
         let key = "VolumEtapesIAMasquees"
