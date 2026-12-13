@@ -1482,6 +1482,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             guard let h = AboutWindow.html(), h.contains("mountAbout"), AboutWindow.text("CHANGELOG", "md").contains("## v") else { print("SMOKE ÉCHEC À propos"); exit(47) }
             AboutWindow.show(); AboutWindow.shared?.window.orderOut(nil)
         }
+        step("compte et cloud (v1.53)") {
+            // mêmes règles que le gardien et le site : nom de fichier propre, empreinte git, .volum toujours identique
+            guard Cloud.cleanName(" Ma/chambre:  2 ") == "Ma-chambre- 2", Cloud.cleanName("...") == "Projet",
+                  Cloud.gitSha(Data("hello\n".utf8)) == "ce013625030ba8dba906f756967f9e9ca394464a",
+                  let a = try? VolumFormat.data(ed.project, name: "Test", photosDir: Store.photosDir, embedObjects: true),
+                  let b = try? VolumFormat.data(ed.project, name: "Test", photosDir: Store.photosDir, embedObjects: true), a == b,
+                  !Cloud.available, !Cloud.connected else { print("SMOKE ÉCHEC cloud"); exit(48) }
+            Cloud.projectSaved()   // sans compte : ne fait rien
+            AccountWindow.show(); AccountWindow.shared?.window.orderOut(nil)
+        }
         step("vraies couleurs du scan (photos + profondeur)") {
             guard let hex = ScanColors.selfTest() else { print("SMOKE ÉCHEC couleurs du scan"); exit(20) }
             print("SMOKE couleurs du scan : mur \(hex)")
@@ -1883,6 +1893,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     @objc func showElevations() { ElevationWindow.show() }
     @objc func showQuantities() { QuantitiesWindow.show() }
     @objc func showAbout() { AboutWindow.show() }
+    @objc func showAccount() { AccountWindow.show() }
     @objc func showSchema() { if Editor.shared.plan != nil { SchemaWindow.show() } }
     @objc func renderImageHD() { main.renderMedia("image") }
     @objc func renderPanorama() { main.renderMedia("pano") }
@@ -2254,6 +2265,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         }
         aiItem.submenu = aiMenu
         appMenu.addItem(withTitle: "Dossier de mes projets…", action: #selector(AppDelegate.chooseProjectsFolderMenu), keyEquivalent: "")
+        appMenu.addItem(withTitle: "Mon compte Volum (cloud)…", action: #selector(AppDelegate.showAccount), keyEquivalent: "")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Masquer \(appName)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(.separator())

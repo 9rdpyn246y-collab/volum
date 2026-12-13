@@ -1,0 +1,55 @@
+name: Cloud (comptes et projets en ligne)
+# Met en ligne le « gardien » de Volum (cloud/worker.js) sur Cloudflare Workers (gratuit).
+# Il faut, dans Settings → Secrets and variables → Actions du dépôt volum :
+#   CLOUDFLARE_API_TOKEN   jeton Cloudflare (modèle « Edit Cloudflare Workers »)
+#   CLOUDFLARE_ACCOUNT_ID  identifiant du compte Cloudflare
+#   VOLUM_STOCKAGE_TOKEN   jeton GitHub limité au dépôt privé volum-projets (Contents + Issues : lecture et écriture)
+# Le secret qui protège les mots de passe et les connexions (VOLUM_SECRET) est créé tout seul au premier passage, puis gardé.
+on:
+  push:
+    branches: [main]
+    paths: ['cloud/**', '.github/workflows/cloud.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cloud
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      STOCKAGE: ${{ secrets.VOLUM_STOCKAGE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secrets présents ?
+        id: check
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ] || [ -z "$STOCKAGE" ]; then
+            echo "::notice::Cloud pas encore configuré (secrets manquants) : rien à mettre en ligne. Voir cloud/LISEZMOI.md."
+            echo "ok=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ok=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.check.outputs.ok == 'true'
+        with:
+          node-version: 22
+      - name: Mettre le gardien en ligne
+        if: steps.check.outputs.ok == 'true'
+        working-directory: cloud
+        run: |
+          npx --yes wrangler@4 deploy | tee deploy.log
+          URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' deploy.log | head -1 || true)
+          echo "::notice title=Adresse du cloud::${URL:-voir le journal ci-dessus}"
+      - name: Poser les secrets
+        if: steps.check.outputs.ok == 'true'
+        working-directory: cloud
+        run: |
+          LIST=$(npx --yes wrangler@4 secret list --format json 2>/dev/null || echo '[]')
+          printf '%s' "$STOCKAGE" | npx --yes wrangler@4 secret put GH_TOKEN
+          if ! printf '%s' "$LIST" | grep -q '"VOLUM_SECRET"'; then
+            openssl rand -base64 48 | tr -d '\n' | npx --yes wrangler@4 secret put VOLUM_SECRET
+          fi

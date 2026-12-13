@@ -191,6 +191,11 @@ final class HomeView: NSView {
     private let stack = NSStackView()
     private let recentTitle = NSTextField(labelWithString: "Projets récents")
     private let recentGrid = NSStackView()
+    // v1.53 : compte et projets du cloud
+    private let accountButton = NSButton(title: "Se connecter", target: nil, action: nil)
+    private let cloudTitle = NSTextField(labelWithString: "Dans le cloud")
+    private let cloudNote = NSTextField(labelWithString: "Ces projets sont dans ton cloud mais pas dans le dossier de cet ordi. Clique pour les ouvrir ici.")
+    private let cloudGrid = NSStackView()
     static let columns = 4
     static let gap: CGFloat = 16
 
@@ -228,10 +233,31 @@ final class HomeView: NSView {
         stack.orientation = .vertical
         stack.alignment = .leading
         stack.spacing = 14
-        for v in [title, sub, cards, recentTitle, recentGrid] as [NSView] { stack.addArrangedSubview(v) }
+        accountButton.bezelStyle = .rounded
+        accountButton.image = NSImage(systemSymbolName: "person.crop.circle", accessibilityDescription: nil)
+        accountButton.imagePosition = .imageLeading
+        accountButton.target = self
+        accountButton.action = #selector(openAccount)
+        let spacer = NSView(); spacer.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let titleRow = NSStackView(views: [title, spacer, accountButton])
+        titleRow.alignment = .centerY
+        titleRow.translatesAutoresizingMaskIntoConstraints = false
+        titleRow.widthAnchor.constraint(equalToConstant: CGFloat(HomeView.columns) * ProjectTile.size + CGFloat(HomeView.columns - 1) * HomeView.gap).isActive = true
+        cloudTitle.font = .systemFont(ofSize: 17, weight: .bold)
+        cloudTitle.textColor = Palette.ink
+        cloudNote.textColor = Palette.dim
+        cloudGrid.orientation = .vertical
+        cloudGrid.alignment = .leading
+        cloudGrid.spacing = HomeView.gap
+
+        for v in [titleRow, sub, cards, recentTitle, recentGrid, cloudTitle, cloudNote, cloudGrid] as [NSView] { stack.addArrangedSubview(v) }
         stack.setCustomSpacing(30, after: sub)
         stack.setCustomSpacing(44, after: cards)
         stack.setCustomSpacing(16, after: recentTitle)
+        stack.setCustomSpacing(44, after: recentGrid)
+        stack.setCustomSpacing(4, after: cloudTitle)
+        stack.setCustomSpacing(16, after: cloudNote)
+        NotificationCenter.default.addObserver(forName: Cloud.changed, object: nil, queue: .main) { [weak self] _ in self?.showCloud() }
         stack.translatesAutoresizingMaskIntoConstraints = false
 
         doc.translatesAutoresizingMaskIntoConstraints = false
@@ -268,11 +294,54 @@ final class HomeView: NSView {
     func reload() {
         loadGeneration += 1
         let gen = loadGeneration
+        showCloud()
+        if Cloud.connected { Cloud.listProjects { _ in }; Cloud.flush() }
         if ProcessInfo.processInfo.environment["VOLUM_SMOKE"] != nil { show(RecentProject.list()); return }
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let recents = RecentProject.list()
             DispatchQueue.main.async { guard let self = self, gen == self.loadGeneration else { return }; self.show(recents) }
         }
+    }
+
+    @objc private func openAccount() { AccountWindow.show() }
+
+    /// v1.53 : bouton du compte et projets du cloud qui ne sont pas sur cet ordi.
+    private var cloudShown: [String] = []
+    private func showCloud() {
+        accountButton.isHidden = !Cloud.available
+        accountButton.title = Cloud.account.map { Cloud.connected ? $0.nom : "Se connecter" } ?? "Se connecter"
+        let only = Cloud.connected ? Cloud.cloudOnly : []
+        cloudTitle.isHidden = only.isEmpty
+        cloudNote.isHidden = only.isEmpty
+        cloudGrid.isHidden = only.isEmpty
+        let names = only.map(\.nom)
+        guard names != cloudShown else { return }
+        cloudShown = names
+        cloudGrid.arrangedSubviews.forEach { $0.removeFromSuperview() }
+        var row: NSStackView?
+        for (i, c) in only.enumerated() {
+            if i % HomeView.columns == 0 {
+                let s = NSStackView(); s.spacing = HomeView.gap; s.alignment = .top
+                cloudGrid.addArrangedSubview(s); row = s
+            }
+            let size = c.taille.map { $0 > 1_000_000 ? String(format: "%.1f Mo", Double($0) / 1e6).replacingOccurrences(of: ".", with: ",") : "\(max(1, $0 / 1000)) ko" } ?? ""
+            let card = ChoiceCard(symbol: "icloud.and.arrow.down", title: c.nom, subtitle: "Dans le cloud" + (size.isEmpty ? "" : " · " + size)) { Cloud.openFromCloud(c.nom) }
+            let menu = NSMenu()
+            let del = menu.addItem(withTitle: "Supprimer du cloud…", action: #selector(deleteCloud(_:)), keyEquivalent: "")
+            del.target = self; del.representedObject = c.nom
+            card.menu = menu
+            card.toolTip = "Clic : ouvrir sur ce Mac. Clic droit : supprimer du cloud."
+            row?.addArrangedSubview(card)
+        }
+    }
+    @objc private func deleteCloud(_ sender: NSMenuItem) {
+        guard let name = sender.representedObject as? String else { return }
+        let a = NSAlert()
+        a.messageText = "Supprimer « \(name) » du cloud ?"
+        a.informativeText = "Le projet sera retiré de ton cloud Volum (une copie reste dans l'historique : Marc peut la retrouver)."
+        a.addButton(withTitle: "Supprimer"); a.addButton(withTitle: "Annuler")
+        guard a.runModal() == .alertFirstButtonReturn else { return }
+        Cloud.deleteProject(name) { e in if let e = e { MarcUpdater.showAlert("Suppression impossible", e.message) } }
     }
 
     private func show(_ recents: [RecentProject]) {

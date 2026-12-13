@@ -1,5 +1,13 @@
 # Journal des versions
 
+## v1.53 — 2026-12-13
+- Comptes Volum et sauvegarde dans le cloud, sur le site comme sur le Mac : tes projets ne se perdent plus.
+  - Crée ton compte (bouton en haut à droite de l'accueil sur le site, menu Volum → Mon compte Volum sur le Mac). Il est actif dès que l'administrateur l'a validé.
+  - Chaque projet reste sur ton ordi (dossier de tes projets sur le Mac, navigateur sur le site) et une copie part toute seule dans ton cloud quelques secondes après chaque modification. Le petit nuage de la barre du haut dit quand c'est fait.
+  - Sur un autre ordinateur, connecte-toi : tes projets apparaissent dans « Dans le cloud » sur l'accueil. Un clic et ils s'ouvrent.
+  - Chaque enregistrement est gardé dans l'historique : même un projet supprimé peut être retrouvé.
+  - Pour l'administrateur : « Comptes à valider » dans Mon compte (Valider, Refuser, Retirer l'accès), et un e-mail de GitHub à chaque nouveau compte.
+
 ## v1.52 — 2026-12-13
 - Un projet sans plan s'ouvre enfin (avant, cliquer dessus ne faisait rien sur le Mac, et le site refusait un fichier .volum vide).
   - Volum propose tout de suite d'y créer le premier plan : nouveau plan aux mesures tapées, ou (sur le Mac) depuis un scan iPhone, des photos ou une vidéo. « Plus tard » le laisse vide dans tes projets.

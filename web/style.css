@@ -63,6 +63,27 @@ h2 { font-size: 1.071rem; font-weight: 650; color: var(--ink); margin: 26px 0 12
 .card:hover .del { opacity: 1; }
 .card .del:hover { color: var(--danger); }
 .card .del svg { width: 16px; height: 16px; }
+/* v1.52 : compte et cloud */
+.account-btn { margin-left: auto; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 14px; border-radius: 22px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.account-btn:hover { border-color: var(--accent-light); }
+.account-btn .avatar, .acct-head .avatar { width: 28px; height: 28px; border-radius: 50%; background: var(--accent); color: #fff; display: grid; place-items: center; font-size: 0.857rem; }
+.account-btn svg { width: 20px; height: 20px; }
+.card .cloud-art { height: 110px; }
+.cloud-btn .m-ok, .cloud-btn .m-up, .cloud-btn .m-err { display: none; }
+.cloud-btn[data-etat="ok"] .m-ok, .cloud-btn[data-etat="envoi"] .m-up, .cloud-btn[data-etat="attente"] .m-up, .cloud-btn[data-etat="erreur"] .m-err { display: inline; }
+.cloud-btn[data-etat="erreur"] { color: var(--warn-text); }
+.dialog.acct { width: min(520px, 100%); }
+.acct-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+.acct-head .avatar { width: 44px; height: 44px; font-size: 1.143rem; }
+.acct-head .who { font-weight: 650; color: var(--ink); }
+.acct .seg { margin: 4px 0 12px; }
+.acct-row { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line-soft); }
+.acct-row .grow { flex: 1; min-width: 0; }
+.acct-row .grow div:first-child { font-weight: 600; color: var(--ink); }
+.acct-row .grow div + div { color: var(--dim); font-size: 0.857rem; overflow: hidden; text-overflow: ellipsis; }
+.acct-msg { color: var(--danger); font-size: 0.929rem; min-height: 1.2em; margin: 8px 0 0; }
+.acct-msg.ok { color: var(--success); }
 .recent-head { display: flex; align-items: baseline; justify-content: space-between; }
 .link { background: none; border: 0; color: var(--accent-text); cursor: pointer; padding: 0; }
 .link:hover { text-decoration: underline; }

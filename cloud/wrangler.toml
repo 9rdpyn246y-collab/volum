@@ -1,0 +1,9 @@
+# Volum Cloud : le gardien des comptes et des projets en ligne (voir cloud/LISEZMOI.md).
+# Mis en ligne par .github/workflows/cloud.yml ; les secrets (GH_TOKEN, VOLUM_SECRET…) sont posés par ce workflow.
+name = "volum-cloud"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+GH_REPO = "9rdpyn246y-collab/volum-projets"

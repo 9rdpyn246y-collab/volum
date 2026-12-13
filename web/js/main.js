@@ -12,6 +12,7 @@ import { buildPrompt, aiLink, AIS, currentAI, setAI, parseActions, applyActions,
 import * as Keys from './aikeys.js';
 import { describe as describeChanges, USER, VOLUM, aiAuthor } from './journal.js';
 import { mountAbout } from './about.js';
+import * as Cloud from './cloud.js';
 import * as Elec from './electric.js';
 import * as Sym from './symbols.js';
 import * as Bld from './building.js';
@@ -201,13 +202,168 @@ function showHome() {
         h('div', { class: 'meta' }, `${p.plans.length ? p.plans.length + ' plan' + (p.plans.length > 1 ? 's' : '') : 'Pas encore de plan'} · ${new Date(p.updated).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`)),
       h('button', { class: 'del', 'data-tip': 'Supprimer', onclick: async (e) => {
         e.stopPropagation();
-        if (await confirmBox('Supprimer « ' + p.name + ' » ?', 'Le projet sera effacé de ce navigateur.', 'Supprimer')) { Store.remove(p.id); showHome(); }
+        if (await confirmBox('Supprimer « ' + p.name + ' » ?', 'Le projet sera effacé de ce navigateur.' + (Cloud.connected() && it.cloudName ? ' Sa copie reste dans ton cloud (tu la retrouves plus bas, dans « Dans le cloud »).' : ''), 'Supprimer')) { Store.remove(p.id); showHome(); }
       } }, svg(ICONS.trash)));
     rc.append(card);
     requestAnimationFrame(() => drawThumb(cv, p.plans[0]));
   }
-  $('#home-foot').replaceChildren('Tes projets restent dans ce navigateur. Pour les garder ou les passer sur un autre ordinateur (ou sur le Mac) : menu ⋯ → Enregistrer en .volum.  ·  ',
+  refreshHomeCloud();
+  $('#home-foot').replaceChildren(Cloud.connected()
+    ? 'Tes projets restent dans ce navigateur et une copie part dans ton cloud Volum après chaque modification.  ·  '
+    : 'Tes projets restent dans ce navigateur. Pour les retrouver partout et ne jamais les perdre : connecte-toi à ton compte Volum (en haut à droite), ou menu ⋯ → Enregistrer en .volum.  ·  ',
     h('button', { class: 'link-btn', onclick: () => showAbout() }, 'À propos de Volum' + (VERSION.version ? ' v' + VERSION.version : '')));
+}
+
+// ---------- compte et cloud (v1.53) ----------
+const initials = (c) => (c?.nom || c?.identifiant || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
+const CLOUD_ICON = '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.1 4.5 4.5 0 0 0 7 18Z"/>';
+const fmtSize = (n) => (n > 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round(n / 1e3)) + ' ko');
+
+function refreshAccountButtons() {
+  const b = $('#home-account');
+  b.hidden = !Cloud.available();
+  const c = Cloud.connected() ? Cloud.account() : null;
+  b.replaceChildren(...(c ? [h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(c)), c.nom] : [svg(CLOUD_ICON), 'Se connecter']));
+  b.onclick = () => showAccount();
+  const cb = $('#btn-cloud');
+  cb.hidden = !Cloud.available();
+  cb.dataset.etat = Cloud.connected() ? Cloud.state.status : 'off';
+  cb.dataset.tip = Cloud.statusText();
+}
+
+/** Accueil : les projets du cloud qui ne sont pas dans ce navigateur (faits sur un autre appareil, ou effacés d'ici). */
+async function refreshHomeCloud() {
+  refreshAccountButtons();
+  Cloud.flush();   // ce qui attendait part tout de suite quand on revient à l'accueil
+  const sec = $('#cloud-section');
+  if (!Cloud.connected()) { sec.hidden = true; return; }
+  let list;
+  try { list = await Cloud.listProjects(); } catch (e) { sec.hidden = false; $('#cloud-note').textContent = e.message; $('#cloud-cards').innerHTML = ''; return; }
+  if ($('#home').hidden) return;
+  const here = new Set(Store.list().map((x) => x.cloudName).filter(Boolean));
+  const only = list.filter((c) => !here.has(c.nom));
+  sec.hidden = !only.length;
+  $('#cloud-note').textContent = 'Ces projets sont dans ton cloud mais pas dans ce navigateur. Clique pour les ouvrir ici.';
+  const cc = $('#cloud-cards'); cc.innerHTML = '';
+  for (const c of only) {
+    cc.append(h('div', { class: 'card', role: 'button', tabindex: 0, onclick: () => openFromCloud(c.nom) },
+      h('div', { class: 'art cloud-art' }, svg(CLOUD_ICON)),
+      h('div', { class: 'body' }, h('div', { class: 'name' }, c.nom), h('div', { class: 'meta' }, 'Dans le cloud · ' + fmtSize(c.taille || 0))),
+      h('button', { class: 'del', 'data-tip': 'Supprimer du cloud', onclick: async (e) => {
+        e.stopPropagation();
+        if (!(await confirmBox('Supprimer « ' + c.nom + ' » du cloud ?', 'Le projet sera retiré de ton cloud Volum (une copie reste dans l\'historique, Marc peut la retrouver).', 'Supprimer'))) return;
+        try { await Cloud.deleteProject(c.nom); } catch (err) { await dialog('Suppression impossible', err.message, [], 'OK'); }
+        refreshHomeCloud();
+      } }, svg(ICONS.trash))));
+  }
+}
+
+async function openFromCloud(nom) {
+  try {
+    const json = await Cloud.downloadProject(nom);
+    const p = importProject(json, nom);
+    p.cloudName = nom;
+    openProject(p);
+  } catch (e) {
+    await dialog('Ouverture impossible', e.message || String(e), [], 'OK');
+  }
+}
+
+/** Fenêtre « Mon compte » : se connecter, créer un compte, et pour l'admin, valider les comptes. */
+function showAccount(tab = 'connexion') {
+  const back = $('#dialog'); back.innerHTML = '';
+  const box = h('div', { class: 'dialog acct', role: 'dialog', 'aria-label': 'Mon compte Volum' });
+  const close = () => { back.hidden = true; back.innerHTML = ''; removeEventListener('keydown', onKey, true); refreshAccountButtons(); if (!$('#home').hidden) showHome(); };
+  const onKey = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  back.onclick = (e) => { if (e.target === back) close(); };
+  addEventListener('keydown', onKey, true);
+  back.append(box); back.hidden = false;
+  const msg = h('p', { class: 'acct-msg', role: 'status' });
+  const say = (t, ok = false) => { msg.textContent = t; msg.classList.toggle('ok', ok); };
+  const field = (label, attrs) => { const i = h('input', attrs); return [i, h('div', { class: 'field' }, h('label', {}, label), h('div', { class: 'num', style: 'width:100%' }, i))]; };
+  const actions = (...btns) => h('div', { class: 'actions' }, ...btns);
+  const closeBtn = h('button', { type: 'button', class: 'btn', onclick: close }, 'Fermer');
+
+  if (!Cloud.available()) {
+    box.append(h('h3', {}, 'Comptes Volum'), h('p', {}, 'Les comptes et le cloud arrivent bientôt. En attendant, tes projets restent dans ce navigateur : pense à les enregistrer en .volum (menu ⋯).'), actions(closeBtn));
+    return;
+  }
+
+  if (!Cloud.connected()) {
+    const seg = h('div', { class: 'seg seg-full' },
+      h('button', { type: 'button', class: tab === 'connexion' ? 'on' : '', onclick: () => showAccount('connexion') }, 'Se connecter'),
+      h('button', { type: 'button', class: tab === 'inscription' ? 'on' : '', onclick: () => showAccount('inscription') }, 'Créer un compte'));
+    box.append(h('h3', {}, 'Mon compte Volum'), h('p', {}, 'Avec un compte, chaque projet est gardé dans ce navigateur et dans ton cloud Volum : tu le retrouves sur un autre ordinateur, sur le Mac, et tu ne le perds plus.'), seg);
+    const form = h('form', {});
+    const [id, idF] = field('Identifiant', { autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true, placeholder: 'ex. lea.martin' });
+    const [pw, pwF] = field('Mot de passe', { type: 'password', autocomplete: tab === 'connexion' ? 'current-password' : 'new-password', required: true, minlength: 8 });
+    if (tab === 'connexion') {
+      form.append(idF, pwF, msg, actions(closeBtn, h('button', { type: 'submit', class: 'btn primary' }, 'Se connecter')));
+      form.onsubmit = async (e) => {
+        e.preventDefault(); say('Connexion…', true);
+        try { await Cloud.logIn(id.value.trim(), pw.value); showAccount(); }
+        catch (err) { say(err.message); }
+      };
+    } else {
+      const [nom, nomF] = field('Ton nom', { autocomplete: 'name', required: true, placeholder: 'Prénom Nom' });
+      const [mail, mailF] = field('E-mail (facultatif)', { type: 'email', autocomplete: 'email' });
+      form.append(nomF, idF, mailF, pwF, h('p', { class: 'muted small' }, 'Ton compte sera actif quand l\'administrateur l\'aura validé.'), msg,
+        actions(closeBtn, h('button', { type: 'submit', class: 'btn primary' }, 'Créer mon compte')));
+      form.onsubmit = async (e) => {
+        e.preventDefault(); say('Création du compte…', true);
+        try {
+          const r = await Cloud.signUp({ identifiant: id.value.trim().toLowerCase(), nom: nom.value.trim(), email: mail.value.trim(), motDePasse: pw.value });
+          if (r.statut === 'valide') { showAccount(); return; }
+          form.replaceChildren(h('p', {}, 'Compte créé. Il attend maintenant la validation de l\'administrateur. Tu pourras te connecter dès qu\'il sera validé.'), actions(h('button', { type: 'button', class: 'btn primary', onclick: close }, 'OK')));
+        } catch (err) { say(err.message); }
+      };
+    }
+    box.append(form);
+    requestAnimationFrame(() => (tab === 'connexion' ? id : form.querySelector('input'))?.focus());
+    return;
+  }
+
+  // connecté
+  const c = Cloud.account();
+  box.append(h('div', { class: 'acct-head' }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(c)),
+    h('div', {}, h('div', { class: 'who' }, c.nom), h('div', { class: 'muted small' }, c.identifiant + (c.admin ? ' · administrateur' : '')))));
+  box.append(h('p', {}, Cloud.statusText() + '. Tes projets sont gardés dans ce navigateur et dans ton cloud Volum.'));
+  const sendBtn = h('button', { type: 'button', class: 'btn', onclick: async () => {
+    say('Envoi de tous tes projets…', true);
+    await Cloud.syncAll(); await Cloud.flush();
+    say(Cloud.state.status === 'erreur' ? Cloud.state.error : 'Tout est dans le cloud.', Cloud.state.status !== 'erreur');
+  } }, 'Tout envoyer maintenant');
+  const pwBtn = h('button', { type: 'button', class: 'btn', onclick: async () => {
+    const r = await dialog('Changer le mot de passe', '', [{ id: 'a', label: 'Mot de passe actuel', type: 'password' }, { id: 'n', label: 'Nouveau (8 caractères ou plus)', type: 'password' }], 'Changer');
+    if (r) try { await Cloud.changePassword(r.a, r.n); await dialog('Mot de passe changé', '', [], 'OK'); } catch (err) { await dialog('Pas changé', err.message, [], 'OK'); }
+    showAccount();
+  } }, 'Changer le mot de passe');
+  const outBtn = h('button', { type: 'button', class: 'btn', onclick: () => { Cloud.logOut(); showAccount(); } }, 'Se déconnecter');
+  box.append(h('div', { class: 'actions', style: 'justify-content:flex-start;flex-wrap:wrap' }, sendBtn, pwBtn, outBtn), msg);
+
+  if (c.admin) {
+    const list = h('div', {}, h('p', { class: 'muted small' }, 'Chargement des comptes…'));
+    box.append(h('div', { class: 'lbl' }, 'Comptes à valider'), list);
+    const draw = async () => {
+      let all;
+      try { all = await Cloud.adminAccounts(); } catch (err) { list.replaceChildren(h('p', { class: 'muted small' }, err.message)); return; }
+      const label = { attente: 'en attente', valide: 'validé', refuse: 'refusé' };
+      list.replaceChildren(...(all.filter((a) => a.identifiant !== c.identifiant).length ? [] : [h('p', { class: 'muted small' }, 'Personne d\'autre n\'a encore de compte.')]),
+        ...all.filter((a) => a.identifiant !== c.identifiant).map((a) => h('div', { class: 'acct-row' },
+          h('span', { class: 'avatar', 'aria-hidden': 'true', style: 'width:32px;height:32px;border-radius:50%;background:var(--fill);display:grid;place-items:center;font-size:.857rem' }, initials(a)),
+          h('div', { class: 'grow' }, h('div', {}, a.nom), h('div', {}, `${a.identifiant}${a.email ? ' · ' + a.email : ''} · ${label[a.statut] || a.statut} · ${new Date(a.cree).toLocaleDateString('fr-FR')}`)),
+          ...(a.statut !== 'valide' ? [h('button', { type: 'button', class: 'btn primary', onclick: () => setSt(a, 'valide') }, 'Valider')] : []),
+          ...(a.statut !== 'refuse' ? [h('button', { type: 'button', class: 'btn', onclick: () => setSt(a, 'refuse') }, a.statut === 'valide' ? 'Retirer l\'accès' : 'Refuser')] : []))));
+    };
+    const setSt = async (a, st) => {
+      try { await Cloud.adminSet(a.identifiant, st); say(`${a.nom} : ${st === 'valide' ? 'compte validé' : 'accès retiré'}.`, true); }
+      catch (err) { say(err.message); }
+      draw();
+    };
+    draw();
+  }
+  box.append(actions(h('button', { type: 'button', class: 'btn primary', onclick: close }, 'OK')));
+  Cloud.refreshAccount().catch(() => {});
 }
 
 /** Ouvre un projet. S'il n'a aucun plan (fichier .volum vide, projet abîmé…), il est gardé
@@ -1099,6 +1255,7 @@ function buildMenu() {
     item((editor.autoSave ? '✓ ' : '') + 'Sauvegarde automatique', () => { editor.autoSave = !editor.autoSave; buildMenu(); }),
     item('Enregistrer en .volum…', () => download(safe(editor.project.name) + '.volum', exportProject(editor.project), 'application/json'), 'Maj Ctrl/⌘ S'),
     item('Ouvrir un .volum…', () => $('#file-input').click(), 'Ctrl/⌘ O'),
+    ...(Cloud.available() ? [item(Cloud.connected() ? 'Mon compte et le cloud…' : 'Se connecter (cloud)…', () => showAccount())] : []),
     item('Exporter le plan en image (PNG)', exportPNG),
     item('Façades et coupe…', showElevations, 'G'),
     item('Métrés et quantités…', showQuantities, 'Q'),
@@ -1984,6 +2141,14 @@ async function start() {
   $('#home-import').onclick = () => $('#file-input').click();
 
   VERSION = (await versionReady) || VERSION;
+  // v1.53 : comptes et cloud (adresse du gardien dans version.json)
+  Cloud.setup({ exportProject, store: Store });
+  Cloud.configure(VERSION.cloud);
+  addEventListener('volum-enregistre', (e) => Cloud.queue(e.detail));
+  Cloud.on(() => refreshAccountButtons());
+  $('#btn-cloud').onclick = () => showAccount();
+  refreshAccountButtons();
+  if (Cloud.connected()) Cloud.syncAll();
   const skipIntro = new URLSearchParams(location.search).has('nointro') || sessionStorage.getItem('volum.intro');
   // v1.45 : pendant l'intro, la 3D (three.js, le plus gros fichier) se charge en arrière-plan
   if (!skipIntro) import('./scene3d.js').catch(() => {});
@@ -1998,7 +2163,7 @@ async function start() {
   document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
   addEventListener('beforeunload', (e) => {
     if (!editor.project || !editor.unsaved) return;
-    if (editor.autoSave) { editor.saveNow(); return; }
+    if (editor.autoSave) { editor.saveNow(); Cloud.flush(); return; }
     e.preventDefault(); e.returnValue = '';   // le navigateur demande de confirmer
   });
 }
