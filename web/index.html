@@ -32,6 +32,7 @@
   <link rel="modulepreload" href="js/claude.js">
   <link rel="modulepreload" href="js/aikeys.js">
   <link rel="modulepreload" href="js/about.js">
+  <link rel="modulepreload" href="js/cloud.js">
 </head>
 <body>
   <!-- Accueil -->
@@ -43,6 +44,7 @@
           <h1>Volum</h1>
           <p class="muted">Plans, cotes et 3D, dans ton navigateur.</p>
         </div>
+        <button class="account-btn" id="home-account" hidden></button>
       </div>
       <h2>Commencer un plan</h2>
       <div class="cards" id="new-cards"></div>
@@ -51,6 +53,11 @@
         <button class="link" id="home-import">Ouvrir un fichier .volum…</button>
       </div>
       <div class="cards" id="recent-cards"></div>
+      <div id="cloud-section" hidden>
+        <h2>Dans le cloud</h2>
+        <p class="muted small" id="cloud-note"></p>
+        <div class="cards" id="cloud-cards"></div>
+      </div>
       <p class="muted small" id="home-foot"></p>
     </div>
   </section>
@@ -79,6 +86,7 @@
         <button data-view="3d">3D</button>
       </div>
       <div class="sep"></div>
+      <button class="icon-btn cloud-btn" id="btn-cloud" data-tip="Mon compte et le cloud" hidden><svg viewBox="0 0 24 24"><path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.1 4.5 4.5 0 0 0 7 18Z"/><path class="m-ok" d="M9.5 13.5l2 2 3.5-3.5"/><path class="m-up" d="M12 16v-5M9.8 13.2 12 11l2.2 2.2"/><path class="m-err" d="M12 11v3M12 16.2v.1"/></svg></button>
       <button class="icon-btn" id="btn-claude" data-tip="Demander à Claude (K)"><svg viewBox="0 0 24 24"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/></svg></button>
       <div class="menu-wrap">
         <button class="icon-btn" id="btn-menu" data-tip="Menu"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg></button>

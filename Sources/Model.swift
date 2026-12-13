@@ -649,7 +649,8 @@ enum Store {
     static func rename(to name: String) -> Bool {
         let target = projectsRoot.appendingPathComponent(cleanName(name), isDirectory: true)
         guard !fm.fileExists(atPath: target.path) else { return false }
-        do { try fm.moveItem(at: currentDir, to: target); currentDir = target; return true } catch { return false }
+        let old = currentDir.lastPathComponent
+        do { try fm.moveItem(at: currentDir, to: target); currentDir = target; Cloud.renamed(from: old, to: target.lastPathComponent); return true } catch { return false }
     }
 
     static func load() -> Project {
@@ -659,5 +660,6 @@ enum Store {
     static func save(_ p: Project) {
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
         if let d = try? e.encode(p) { try? d.write(to: url, options: .atomic) }
+        Cloud.projectSaved()   // v1.52 : une copie part dans le cloud quelques secondes après (si on est connecté)
     }
 }

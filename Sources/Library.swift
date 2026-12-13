@@ -477,14 +477,20 @@ enum VolumFormat {
     }
 
     static func save(_ project: Project, name: String, to url: URL, embedObjects: Bool) throws {
+        try data(project, name: name, photosDir: Store.photosDir, embedObjects: embedObjects).write(to: url, options: .atomic)
+    }
+
+    /// Le contenu d'un fichier .volum (v1.52 : aussi envoyé tel quel dans le cloud, pour n'importe quel projet du dossier).
+    static func data(_ project: Project, name: String, photosDir: URL, embedObjects: Bool) throws -> Data {
         var f = VolumFile(name: name, project: project)
         for plan in project.plans {
             for ph in plan.photos where f.photos[ph] == nil {
-                if let d = try? Data(contentsOf: Store.photosDir.appendingPathComponent(ph)) { f.photos[ph] = d.base64EncodedString() }
+                if let d = try? Data(contentsOf: photosDir.appendingPathComponent(ph)) { f.photos[ph] = d.base64EncodedString() }
             }
         }
         if embedObjects { f.objects = usedCustomIDs(project).compactMap(Library.object).map(Library.fileData) }
-        try JSONEncoder().encode(f).write(to: url, options: .atomic)
+        let e = JSONEncoder(); e.outputFormatting = [.sortedKeys]   // toujours le même texte pour le même projet (le cloud ne renvoie pas un projet inchangé)
+        return try e.encode(f)
     }
 
     static func exportCurrent() {
@@ -503,15 +509,17 @@ enum VolumFormat {
 
     /// Ouvre un fichier .volum : crée un projet dans Documents/Volum, installe les objets embarqués,
     /// et prévient s'il manque des objets (ils s'affichent alors en mode dégradé : une boîte grise aux bonnes dimensions).
-    static func open(_ url: URL) {
+    /// v1.52 : `name` = nom du projet à créer (projet venu du cloud) ; rend le dossier du projet créé.
+    @discardableResult
+    static func open(_ url: URL, as name: String? = nil) -> URL? {
         guard let d = try? Data(contentsOf: url), let f = try? JSONDecoder().decode(VolumFile.self, from: d), f.format == "volum-projet" else {
             MarcUpdater.showAlert("Ouverture impossible", "Ce fichier n'est pas un projet Volum (.volum).")
-            return
+            return nil
         }
         for o in f.objects where Library.object(o.object.id) == nil { Library.install(o) }
         let ed = Editor.shared
-        guard ed.resolveUnsaved() else { return }
-        let dir = Store.createProject(named: f.name.isEmpty ? url.deletingPathExtension().lastPathComponent : f.name)
+        guard ed.resolveUnsaved() else { return nil }
+        let dir = Store.createProject(named: name ?? (f.name.isEmpty ? url.deletingPathExtension().lastPathComponent : f.name))
         let photos = dir.appendingPathComponent("Photos", isDirectory: true)
         try? FileManager.default.createDirectory(at: photos, withIntermediateDirectories: true)
         for (name, b64) in f.photos { if let data = Data(base64Encoded: b64) { try? data.write(to: photos.appendingPathComponent(name)) } }
@@ -524,6 +532,7 @@ enum VolumFormat {
                                   "Ces objets perso ne sont pas dans ta bibliothèque :\n• " + missing.joined(separator: "\n• ") +
                                   "\n\nIls s'affichent en mode dégradé (boîte grise aux bonnes dimensions). Importe leur fichier .volumobjet (Meubles → Mes objets → Importer) pour les relier : ils reprendront leur vrai aspect.")
         }
+        return dir
     }
 
     static func missingObjects(_ p: Project) -> [String] {

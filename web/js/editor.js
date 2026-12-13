@@ -23,8 +23,17 @@ export const Store = {
     try { localStorage.setItem(keyOf(project.id), JSON.stringify(project)); }
     catch { dispatchEvent(new CustomEvent('volum-plein')); return; }   // mémoire du navigateur pleine (photos)
     const list = Store.list().filter((x) => x.id !== project.id);
-    list.unshift({ id: project.id, name: project.name, updated: project.updated });
+    list.unshift({ id: project.id, name: project.name, updated: project.updated, ...(project.cloudName ? { cloudName: project.cloudName } : {}) });
     localStorage.setItem(KEY_INDEX, JSON.stringify(list));
+    dispatchEvent(new CustomEvent('volum-enregistre', { detail: project }));   // v1.52 : copie dans le cloud (cloud.js)
+  },
+  /** v1.52 : nom du fichier de ce projet dans le cloud (gardé sans toucher à la date de modification). */
+  setCloudName(id, name) {
+    try {
+      const p = JSON.parse(localStorage.getItem(keyOf(id)));
+      if (p) { p.cloudName = name; localStorage.setItem(keyOf(id), JSON.stringify(p)); }
+      localStorage.setItem(KEY_INDEX, JSON.stringify(Store.list().map((x) => (x.id === id ? { ...x, cloudName: name } : x))));
+    } catch { /* mémoire pleine : on retentera au prochain envoi */ }
   },
   remove(id) {
     localStorage.removeItem(keyOf(id));

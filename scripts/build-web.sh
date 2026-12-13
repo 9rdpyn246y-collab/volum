@@ -8,11 +8,13 @@ OUT="${1:-_site}"
 SHA="${2:-$(git rev-parse HEAD 2>/dev/null || date +%s)}"
 VERSION=$(python3 -c 'import plistlib;print(plistlib.load(open("Info.plist","rb"))["CFBundleShortVersionString"])')
 SHORT="${SHA:0:12}"
+# v1.52 : adresse du cloud (comptes et projets en ligne), la même que l'app Mac (clé VolumCloudURL d'Info.plist)
+CLOUD=$(python3 -c 'import plistlib;print(plistlib.load(open("Info.plist","rb")).get("VolumCloudURL",""))')
 
 rm -rf "$OUT"
 cp -R web "$OUT"
 # numéro de version partagé avec l'app Mac + identifiant du commit (sert à détecter les mises à jour)
-printf '{"version":"%s","sha":"%s","date":"%s"}\n' "$VERSION" "$SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" > "$OUT/version.json"
+printf '{"version":"%s","sha":"%s","date":"%s","cloud":"%s"}\n' "$VERSION" "$SHA" "$(date -u +%Y-%m-%dT%H:%M:%SZ)" "$CLOUD" > "$OUT/version.json"
 # chaque fichier .js/.css porte la version dans son adresse : après « Rafraîchir », le navigateur prend les nouveaux
 find "$OUT" -name '*.js' -o -name '*.html' | while read -r f; do
   sed -i.bak -E "s/\.(js|css)(['\"])/.\1?v=$SHORT\2/g" "$f" && rm -f "$f.bak"
