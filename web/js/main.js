@@ -13,6 +13,7 @@ import * as Keys from './aikeys.js';
 import { describe as describeChanges, USER, VOLUM, aiAuthor } from './journal.js';
 import { mountAbout } from './about.js';
 import * as Cloud from './cloud.js';
+import * as Admin from './admin.js';
 import * as Elec from './electric.js';
 import * as Sym from './symbols.js';
 import * as Bld from './building.js';
@@ -214,16 +215,19 @@ function showHome() {
     h('button', { class: 'link-btn', onclick: () => showAbout() }, 'À propos de Volum' + (VERSION.version ? ' v' + VERSION.version : '')));
 }
 
-// ---------- compte et cloud (v1.53) ----------
+// ---------- compte et cloud (v1.53 ; entreprises, partage et administration en v1.55) ----------
 const initials = (c) => (c?.nom || c?.identifiant || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 const CLOUD_ICON = '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.1 4.5 4.5 0 0 0 7 18Z"/>';
+const SHARE_ICON = '<circle cx="18" cy="5" r="2.5"/><circle cx="6" cy="12" r="2.5"/><circle cx="18" cy="19" r="2.5"/><path d="m8.2 10.8 7.6-4.4M8.2 13.2l7.6 4.4"/>';
 const fmtSize = (n) => (n > 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round(n / 1e3)) + ' ko');
+const logoURL = (e) => (e?.logo ? `${Cloud.base()}/entreprises/${encodeURIComponent(e.id)}/logo?v=${e.logo}` : '');
 
 function refreshAccountButtons() {
   const b = $('#home-account');
   b.hidden = !Cloud.available();
   const c = Cloud.connected() ? Cloud.account() : null;
-  b.replaceChildren(...(c ? [h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(c)), c.nom] : [svg(CLOUD_ICON), 'Se connecter']));
+  const logo = c && logoURL(Cloud.company());
+  b.replaceChildren(...(c ? [logo ? h('img', { class: 'avatar logo', src: logo, alt: '' }) : h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(c)), c.nom] : [svg(CLOUD_ICON), 'Se connecter']));
   b.onclick = () => showAccount();
   const cb = $('#btn-cloud');
   cb.hidden = !Cloud.available();
@@ -231,19 +235,22 @@ function refreshAccountButtons() {
   cb.dataset.tip = Cloud.statusText();
 }
 
-/** Accueil : les projets du cloud qui ne sont pas dans ce navigateur (faits sur un autre appareil, ou effacés d'ici). */
+/** Accueil : les projets du cloud qui ne sont pas dans ce navigateur, et ceux que des collègues partagent avec moi. */
 async function refreshHomeCloud() {
   refreshAccountButtons();
   Cloud.flush();   // ce qui attendait part tout de suite quand on revient à l'accueil
   const sec = $('#cloud-section');
-  if (!Cloud.connected()) { sec.hidden = true; return; }
+  if (!Cloud.connected() || Cloud.mustChange()) { sec.hidden = true; return; }
   let list;
-  try { list = await Cloud.listProjects(); } catch (e) { sec.hidden = false; $('#cloud-note').textContent = e.message; $('#cloud-cards').innerHTML = ''; return; }
+  try { list = await Cloud.listProjects(); } catch (e) { sec.hidden = false; $('#cloud-note').hidden = false; $('#cloud-note').textContent = e.message; $('#cloud-cards').innerHTML = ''; return; }
   if ($('#home').hidden) return;
-  const here = new Set(Store.list().map((x) => x.cloudName).filter(Boolean));
+  const local = Store.list();
+  const here = new Set(local.filter((x) => !Cloud.isShared(x)).map((x) => x.cloudName).filter(Boolean));
   const only = list.filter((c) => !here.has(c.nom));
-  sec.hidden = !only.length;
-  $('#cloud-note').textContent = 'Ces projets sont dans ton cloud mais pas dans ce navigateur. Clique pour les ouvrir ici.';
+  const shared = Cloud.state.sharedList;
+  sec.hidden = !only.length && !shared.length;
+  $('#cloud-note').textContent = only.length ? 'Ces projets sont dans ton cloud mais pas dans ce navigateur. Clique pour les ouvrir ici.' : '';
+  for (const e of [sec.querySelector(':scope > h2'), $('#cloud-note'), $('#cloud-cards')]) if (e) e.hidden = !only.length;
   const cc = $('#cloud-cards'); cc.innerHTML = '';
   for (const c of only) {
     cc.append(h('div', { class: 'card', role: 'button', tabindex: 0, onclick: () => openFromCloud(c.nom) },
@@ -256,21 +263,56 @@ async function refreshHomeCloud() {
         refreshHomeCloud();
       } }, svg(ICONS.trash))));
   }
+  // v1.55 : partagés avec moi
+  let ss = $('#shared-section');
+  if (!ss) { ss = h('div', { id: 'shared-section' }, h('h2', {}, 'Partagés avec moi'), h('div', { class: 'cards', id: 'shared-cards' })); sec.append(ss); }
+  ss.hidden = !shared.length;
+  const sc = $('#shared-cards'); sc.innerHTML = '';
+  for (const c of shared) {
+    sc.append(h('div', { class: 'card', role: 'button', tabindex: 0, onclick: () => openFromCloud(c.nom, c.proprio) },
+      h('div', { class: 'art cloud-art' }, svg(SHARE_ICON)),
+      h('div', { class: 'body' }, h('div', { class: 'name' }, c.nom), h('div', { class: 'meta' }, `${c.nomProprio} · ${c.droit === 'modifier' ? 'Tu peux modifier' : 'Lecture seule'}`))));
+  }
 }
 
-async function openFromCloud(nom) {
+/** Ouvre un projet du cloud (le mien, ou celui d'un collègue : `proprio`). */
+async function openFromCloud(nom, proprio = null) {
+  const me = Cloud.account()?.identifiant;
+  const owner = proprio && proprio !== me ? proprio : null;
+  const local = Store.list().find((x) => x.cloudName === nom && (x.cloudOwner || null) === owner);
+  if (local && !owner) { const p = Store.load(local.id); if (p) { openProject(p); return; } }
   try {
-    const json = await Cloud.downloadProject(nom);
+    const { json, droit } = await Cloud.downloadProject(nom, owner);
     const p = importProject(json, nom);
+    if (local) p.id = local.id;   // même projet : on remplace la copie de ce navigateur par celle du cloud
     p.cloudName = nom;
-    openProject(p);
+    if (owner) { p.cloudOwner = owner; p.cloudRight = droit; }
+    await openProject(p);
+    if (owner && droit !== 'modifier') setTimeout(() => dialog('Projet en lecture seule', 'Ce projet est partagé avec toi pour le voir. Tes changements restent dans ce navigateur et ne partent pas dans le cloud.', [], 'OK'), 300);
   } catch (e) {
     await dialog('Ouverture impossible', e.message || String(e), [], 'OK');
   }
 }
 
-/** Fenêtre « Mon compte » : se connecter, créer un compte, et pour l'admin, valider les comptes. */
-function showAccount(tab = 'connexion') {
+/** Le chef de projet a renommé un projet du cloud : la copie de ce navigateur suit. */
+function cloudRenamed(proprio, oldName, newName) {
+  const me = Cloud.account()?.identifiant;
+  const owner = proprio && proprio !== me ? proprio : null;
+  for (const it of Store.list()) {
+    if (it.cloudName !== oldName || (it.cloudOwner || null) !== owner) continue;
+    const p = Store.load(it.id); if (!p) continue;
+    p.name = newName; p.cloudName = newName;
+    Store.save(p);
+    if (editor.project?.id === p.id) { editor.project.name = newName; editor.project.cloudName = newName; }
+  }
+}
+
+let accountPage = null;   // les pages du compte (web/js/admin.js), en plein écran
+let tempPassword = '';    // le mot de passe provisoire tapé à la connexion, pour ne pas le redemander
+
+/** Mon compte : se connecter, choisir son mot de passe, puis profil, projets, entreprise et administration. */
+function showAccount(page = 'profil', param = null) {
+  if (Cloud.connected() && !Cloud.mustChange()) { openAccountPage(page, param); return; }
   const back = $('#dialog'); back.innerHTML = '';
   const box = h('div', { class: 'dialog acct', role: 'dialog', 'aria-label': 'Mon compte Volum' });
   const close = () => { back.hidden = true; back.innerHTML = ''; removeEventListener('keydown', onKey, true); refreshAccountButtons(); if (!$('#home').hidden) showHome(); };
@@ -289,81 +331,77 @@ function showAccount(tab = 'connexion') {
     return;
   }
 
-  if (!Cloud.connected()) {
-    const seg = h('div', { class: 'seg seg-full' },
-      h('button', { type: 'button', class: tab === 'connexion' ? 'on' : '', onclick: () => showAccount('connexion') }, 'Se connecter'),
-      h('button', { type: 'button', class: tab === 'inscription' ? 'on' : '', onclick: () => showAccount('inscription') }, 'Créer un compte'));
-    box.append(h('h3', {}, 'Mon compte Volum'), h('p', {}, 'Avec un compte, chaque projet est gardé dans ce navigateur et dans ton cloud Volum : tu le retrouves sur un autre ordinateur, sur le Mac, et tu ne le perds plus.'), seg);
+  // première connexion avec un mot de passe provisoire : on choisit le sien
+  if (Cloud.connected() && Cloud.mustChange()) {
+    const c = Cloud.account();
     const form = h('form', {});
-    const [id, idF] = field('Identifiant', { autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true, placeholder: 'ex. lea.martin' });
-    const [pw, pwF] = field('Mot de passe', { type: 'password', autocomplete: tab === 'connexion' ? 'current-password' : 'new-password', required: true, minlength: 8 });
-    if (tab === 'connexion') {
-      form.append(idF, pwF, msg, actions(closeBtn, h('button', { type: 'submit', class: 'btn primary' }, 'Se connecter')));
-      form.onsubmit = async (e) => {
-        e.preventDefault(); say('Connexion…', true);
-        try { await Cloud.logIn(id.value.trim(), pw.value); showAccount(); }
-        catch (err) { say(err.message); }
-      };
-    } else {
-      const [nom, nomF] = field('Ton nom', { autocomplete: 'name', required: true, placeholder: 'Prénom Nom' });
-      const [mail, mailF] = field('E-mail (facultatif)', { type: 'email', autocomplete: 'email' });
-      form.append(nomF, idF, mailF, pwF, h('p', { class: 'muted small' }, 'Ton compte sera actif quand l\'administrateur l\'aura validé.'), msg,
-        actions(closeBtn, h('button', { type: 'submit', class: 'btn primary' }, 'Créer mon compte')));
-      form.onsubmit = async (e) => {
-        e.preventDefault(); say('Création du compte…', true);
-        try {
-          const r = await Cloud.signUp({ identifiant: id.value.trim().toLowerCase(), nom: nom.value.trim(), email: mail.value.trim(), motDePasse: pw.value });
-          if (r.statut === 'valide') { showAccount(); return; }
-          form.replaceChildren(h('p', {}, 'Compte créé. Il attend maintenant la validation de l\'administrateur. Tu pourras te connecter dès qu\'il sera validé.'), actions(h('button', { type: 'button', class: 'btn primary', onclick: close }, 'OK')));
-        } catch (err) { say(err.message); }
-      };
-    }
-    box.append(form);
-    requestAnimationFrame(() => (tab === 'connexion' ? id : form.querySelector('input'))?.focus());
+    const [old, oldF] = field('Mot de passe provisoire', { type: 'password', autocomplete: 'current-password', required: true });
+    const [pw, pwF] = field('Ton mot de passe (8 caractères ou plus)', { type: 'password', autocomplete: 'new-password', required: true, minlength: 8 });
+    const [pw2, pw2F] = field('Encore une fois', { type: 'password', autocomplete: 'new-password', required: true });
+    old.value = tempPassword;
+    form.append(...(tempPassword ? [] : [oldF]), pwF, pw2F, msg, actions(h('button', { type: 'button', class: 'btn', onclick: () => { Cloud.logOut(); close(); } }, 'Annuler'), h('button', { type: 'submit', class: 'btn primary' }, 'Continuer')));
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      if (pw.value !== pw2.value) { say('Les deux mots de passe ne sont pas pareils.'); return; }
+      say('Enregistrement…', true);
+      try { await Cloud.changePassword(old.value, pw.value); tempPassword = ''; close(); openAccountPage('profil'); }
+      catch (err) { say(err.message); }
+    };
+    box.append(h('h3', {}, 'Bienvenue, ' + (c.nom || '').split(' ')[0]), h('p', {}, 'Choisis ton mot de passe : il remplace le mot de passe provisoire donné par ton gérant.'), form);
+    requestAnimationFrame(() => form.querySelector('input')?.focus());
     return;
   }
 
-  // connecté
-  const c = Cloud.account();
-  box.append(h('div', { class: 'acct-head' }, h('span', { class: 'avatar', 'aria-hidden': 'true' }, initials(c)),
-    h('div', {}, h('div', { class: 'who' }, c.nom), h('div', { class: 'muted small' }, c.identifiant + (c.admin ? ' · administrateur' : '')))));
-  box.append(h('p', {}, Cloud.statusText() + '. Tes projets sont gardés dans ce navigateur et dans ton cloud Volum.'));
-  const sendBtn = h('button', { type: 'button', class: 'btn', onclick: async () => {
-    say('Envoi de tous tes projets…', true);
-    await Cloud.syncAll(); await Cloud.flush();
-    say(Cloud.state.status === 'erreur' ? Cloud.state.error : 'Tout est dans le cloud.', Cloud.state.status !== 'erreur');
-  } }, 'Tout envoyer maintenant');
-  const pwBtn = h('button', { type: 'button', class: 'btn', onclick: async () => {
-    const r = await dialog('Changer le mot de passe', '', [{ id: 'a', label: 'Mot de passe actuel', type: 'password' }, { id: 'n', label: 'Nouveau (8 caractères ou plus)', type: 'password' }], 'Changer');
-    if (r) try { await Cloud.changePassword(r.a, r.n); await dialog('Mot de passe changé', '', [], 'OK'); } catch (err) { await dialog('Pas changé', err.message, [], 'OK'); }
-    showAccount();
-  } }, 'Changer le mot de passe');
-  const outBtn = h('button', { type: 'button', class: 'btn', onclick: () => { Cloud.logOut(); showAccount(); } }, 'Se déconnecter');
-  box.append(h('div', { class: 'actions', style: 'justify-content:flex-start;flex-wrap:wrap' }, sendBtn, pwBtn, outBtn), msg);
+  box.append(h('h3', {}, 'Mon compte Volum'), h('p', {}, 'Avec un compte, chaque projet est gardé dans ce navigateur et dans ton cloud Volum : tu le retrouves sur un autre ordinateur, sur le Mac, et tu peux le partager avec ton équipe.'));
+  const form = h('form', {});
+  const [id, idF] = field('E-mail', { type: 'text', inputmode: 'email', autocomplete: 'username', autocapitalize: 'none', spellcheck: 'false', required: true, placeholder: 'prenom@entreprise.fr' });
+  const [pw, pwF] = field('Mot de passe', { type: 'password', autocomplete: 'current-password', required: true });
+  form.append(idF, pwF, h('p', { class: 'muted small' }, 'Pas encore de compte ? C\'est ton gérant qui le crée : il te donne un mot de passe provisoire.'), msg,
+    actions(closeBtn, h('button', { type: 'submit', class: 'btn primary' }, 'Se connecter')));
+  form.onsubmit = async (e) => {
+    e.preventDefault(); say('Connexion…', true);
+    try {
+      const c = await Cloud.logIn(id.value.trim(), pw.value);
+      if (c.doitChanger) { tempPassword = pw.value; showAccount(); return; }
+      close(); openAccountPage('profil');
+    } catch (err) { say(err.message); }
+  };
+  box.append(form);
+  requestAnimationFrame(() => id.focus());
+}
 
-  if (c.admin) {
-    const list = h('div', {}, h('p', { class: 'muted small' }, 'Chargement des comptes…'));
-    box.append(h('div', { class: 'lbl' }, 'Comptes à valider'), list);
-    const draw = async () => {
-      let all;
-      try { all = await Cloud.adminAccounts(); } catch (err) { list.replaceChildren(h('p', { class: 'muted small' }, err.message)); return; }
-      const label = { attente: 'en attente', valide: 'validé', refuse: 'refusé' };
-      list.replaceChildren(...(all.filter((a) => a.identifiant !== c.identifiant).length ? [] : [h('p', { class: 'muted small' }, 'Personne d\'autre n\'a encore de compte.')]),
-        ...all.filter((a) => a.identifiant !== c.identifiant).map((a) => h('div', { class: 'acct-row' },
-          h('span', { class: 'avatar', 'aria-hidden': 'true', style: 'width:32px;height:32px;border-radius:50%;background:var(--fill);display:grid;place-items:center;font-size:.857rem' }, initials(a)),
-          h('div', { class: 'grow' }, h('div', {}, a.nom), h('div', {}, `${a.identifiant}${a.email ? ' · ' + a.email : ''} · ${label[a.statut] || a.statut} · ${new Date(a.cree).toLocaleDateString('fr-FR')}`)),
-          ...(a.statut !== 'valide' ? [h('button', { type: 'button', class: 'btn primary', onclick: () => setSt(a, 'valide') }, 'Valider')] : []),
-          ...(a.statut !== 'refuse' ? [h('button', { type: 'button', class: 'btn', onclick: () => setSt(a, 'refuse') }, a.statut === 'valide' ? 'Retirer l\'accès' : 'Refuser')] : []))));
-    };
-    const setSt = async (a, st) => {
-      try { await Cloud.adminSet(a.identifiant, st); say(`${a.nom} : ${st === 'valide' ? 'compte validé' : 'accès retiré'}.`, true); }
-      catch (err) { say(err.message); }
-      draw();
-    };
-    draw();
-  }
-  box.append(actions(h('button', { type: 'button', class: 'btn primary', onclick: close }, 'OK')));
-  Cloud.refreshAccount().catch(() => {});
+function openAccountPage(page = 'profil', param = null) {
+  let root = $('#account-page');
+  if (!root) { root = h('div', { id: 'account-page', class: 'account-page', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'Mon compte Volum' }); document.body.append(root); }
+  const close = () => {
+    root.hidden = true; root.innerHTML = ''; accountPage = null;
+    removeEventListener('keydown', onKey, true);
+    refreshAccountButtons(); if (!$('#home').hidden) showHome();
+  };
+  const onKey = (e) => { if (e.key === 'Escape' && !root.querySelector('.va-modal-back')) { e.stopPropagation(); close(); } };
+  addEventListener('keydown', onKey, true);
+  root.hidden = false;
+  accountPage = Admin.mountAccountPage(root, {
+    api: Admin.makeApi(Cloud.base(), Cloud.token, () => { Cloud.logOut(); close(); }),
+    me: Cloud.account(), entreprise: Cloud.company(), page, fiche: param,
+    closeLabel: 'OK',
+    onClose: close,
+    onLogout: () => { Cloud.logOut(); close(); },
+    onAccount: (compte, entreprise) => Cloud.storeAccount(compte, entreprise),
+    cloudText: () => Cloud.statusText(),
+    onSync: async () => { await Cloud.syncAll(); await Cloud.flush(); return Cloud.state.status === 'erreur' ? Cloud.state.error : 'Tout est dans le cloud'; },
+    onOpenProject: async (proprio, nom) => { close(); if (await leaveProject()) openFromCloud(nom, proprio); },
+    onRenamed: cloudRenamed,
+  });
+  Cloud.refreshAccount().then(() => accountPage?.setAccount(Cloud.account(), Cloud.company())).catch(() => {});
+}
+
+/** Menu du projet : sa fiche dans le cloud (chef de projet, client, échéance, statut) et son partage. */
+function showProjectFiche() {
+  const p = editor.project;
+  if (!Cloud.connected()) { showAccount(); return; }
+  if (!p?.cloudName) { dialog('Pas encore dans le cloud', 'Ce projet part dans ton cloud quelques secondes après son enregistrement. Enregistre-le (⌘ S), puis réessaie.', [], 'OK'); Cloud.flush(); return; }
+  showAccount('fiche', { proprio: p.cloudOwner || Cloud.account().identifiant, nom: p.cloudName });
 }
 
 /** Ouvre un projet. S'il n'a aucun plan (fichier .volum vide, projet abîmé…), il est gardé
@@ -1256,6 +1294,7 @@ function buildMenu() {
     item('Enregistrer en .volum…', () => download(safe(editor.project.name) + '.volum', exportProject(editor.project), 'application/json'), 'Maj Ctrl/⌘ S'),
     item('Ouvrir un .volum…', () => $('#file-input').click(), 'Ctrl/⌘ O'),
     ...(Cloud.available() ? [item(Cloud.connected() ? 'Mon compte et le cloud…' : 'Se connecter (cloud)…', () => showAccount())] : []),
+    ...(Cloud.connected() ? [item('Fiche du projet et partage…', showProjectFiche)] : []),
     item('Exporter le plan en image (PNG)', exportPNG),
     item('Façades et coupe…', showElevations, 'G'),
     item('Métrés et quantités…', showQuantities, 'Q'),

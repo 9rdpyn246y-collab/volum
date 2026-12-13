@@ -38,7 +38,7 @@ rm -f "$OUT/$EXE-arm64" "$OUT/$EXE-x86_64" "$OUT"/swiftc-*.log
 
 cp "$ROOT/Info.plist" "$APP/Contents/Info.plist"
 # Schéma électrique (v1.30) : le même code que le site, affiché dans une fenêtre de l'app
-cp "$ROOT/web/js/symbols.js" "$ROOT/web/js/schema.js" "$ROOT/web/js/elecpro.js" "$APP/Contents/Resources/"
+cp "$ROOT/web/js/symbols.js" "$ROOT/web/js/schema.js" "$ROOT/web/js/elecpro.js" "$ROOT/web/js/admin.js" "$APP/Contents/Resources/"
 # À propos (v1.49) : même code que le site (about.js) et mêmes textes
 cp "$ROOT/web/js/about.js" "$ROOT/CHANGELOG.md" "$APP/Contents/Resources/"
 [ -f "$ROOT/HISTOIRE.md" ] && cp "$ROOT/HISTOIRE.md" "$APP/Contents/Resources/"

@@ -3,9 +3,13 @@
 // L'app parle au « gardien » (cloud/worker.js, sur Cloudflare) ; lui range les projets dans le dépôt GitHub privé
 // volum-projets : projets/<identifiant>/<Nom du projet>.volum. Les projets restent dans le dossier de l'ordi
 // (Volum → Dossier de mes projets) : le cloud est une copie de plus, envoyée quelques secondes après chaque enregistrement.
-// Un compte créé attend que l'administrateur (Marc) le valide.
+// v1.55 : les comptes sont créés par l'administrateur (Marc) ou le gérant d'une entreprise, avec un mot de passe
+// provisoire ; on se connecte avec son e-mail. Les pages du compte (profil, Mon entreprise, Administration, fiche du
+// projet et partage) sont celles du site : web/js/admin.js, dans un WKWebView (AdminWindow).
 import Cocoa
 import CryptoKit
+import WebKit
+import UniformTypeIdentifiers
 
 struct CloudAccount: Codable {
     var identifiant: String
@@ -15,6 +19,25 @@ struct CloudAccount: Codable {
     var admin: Bool
     var cree: String?
     var valide: String?
+    var role: String?
+    var entreprise: String?
+    var doitChanger: Bool?
+}
+
+struct CloudCompany: Codable {
+    var id: String
+    var nom: String
+    var logo: String?
+}
+
+/// Un projet qu'un collègue partage avec moi (v1.55).
+struct CloudShared: Codable {
+    var proprio: String
+    var nomProprio: String?
+    var nom: String
+    var droit: String
+    var taille: Int?
+    var sha: String?
 }
 
 struct CloudProject: Codable {
@@ -44,7 +67,7 @@ enum Cloud {
     }
     static var available: Bool { !baseURL.isEmpty && ProcessInfo.processInfo.environment["VOLUM_SMOKE"] == nil }
 
-    struct Session: Codable { var jeton: String; var compte: CloudAccount }
+    struct Session: Codable { var jeton: String; var compte: CloudAccount; var entreprise: CloudCompany? }
     /// Gardée dans ~/Library/Application Support/Volum, lisible seulement par toi (comme les clés API).
     private static var sessionURL: URL { Store.supportDir.appendingPathComponent(".compte-volum") }
     private static var _session: Session??
@@ -68,11 +91,14 @@ enum Cloud {
     }
     static var connected: Bool { available && session != nil }
     static var account: CloudAccount? { session?.compte }
+    /// Connecté avec un mot de passe provisoire : il faut d'abord choisir le sien.
+    static var mustChange: Bool { connected && account?.doitChanger == true }
 
     private(set) static var status: Status = .off
     private(set) static var lastError = ""
     private(set) static var lastDate: Date?
     private(set) static var cloudList: [CloudProject]?
+    private(set) static var sharedList: [CloudShared] = []
 
     private static func setStatus(_ s: Status, _ err: String = "") {
         status = s; lastError = err
@@ -103,6 +129,7 @@ enum Cloud {
     // MARK: - Appels au gardien
 
     private static func request(_ method: String, _ path: String, json: Any? = nil, raw: Data? = nil,
+                                response: ((HTTPURLResponse) -> Void)? = nil,
                                 done: @escaping (Result<Data, CloudError>) -> Void) {
         guard available, let url = URL(string: baseURL + path) else {
             done(.failure(CloudError(code: "config", message: "Les comptes Volum ne sont pas encore ouverts."))); return
@@ -117,7 +144,7 @@ enum Cloud {
                 guard let http = resp as? HTTPURLResponse, let data = data, err == nil else {
                     done(.failure(CloudError(code: "reseau", message: "Pas de connexion à internet (ou le cloud ne répond pas)."))); return
                 }
-                if (200..<300).contains(http.statusCode) { done(.success(data)); return }
+                if (200..<300).contains(http.statusCode) { response?(http); done(.success(data)); return }
                 let o = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any]
                 if http.statusCode == 401 && path != "/connexion" { session = nil }
                 done(.failure(CloudError(code: o?["erreur"] as? String ?? "http",
@@ -147,7 +174,7 @@ enum Cloud {
             case .success(let d):
                 let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any]
                 if let t = o?["jeton"] as? String, case .success(let c) = decode(CloudAccount.self, r, key: "compte") {
-                    session = Session(jeton: t, compte: c); syncAll()
+                    session = Session(jeton: t, compte: c, entreprise: nil); syncAll()
                 }
                 done(.success(o?["statut"] as? String ?? "attente"))
             }
@@ -159,21 +186,37 @@ enum Cloud {
             switch (r, c) {
             case (.success(let d), .success(let acc)):
                 let t = ((try? JSONSerialization.jsonObject(with: d)) as? [String: Any])?["jeton"] as? String ?? ""
-                session = Session(jeton: t, compte: acc)
-                syncAll()
+                let ent = try? decode(CloudCompany.self, r, key: "entreprise").get()
+                session = Session(jeton: t, compte: acc, entreprise: ent)
+                if acc.doitChanger != true { syncAll() }
                 done(nil)
             case (.failure(let e), _), (_, .failure(let e)): done(e)
             }
         }
     }
-    static func logOut() { session = nil; cloudList = nil; setStatus(.off) }
+    static func logOut() { session = nil; cloudList = nil; sharedList = []; setStatus(.off) }
     static func refreshAccount() {
         request("GET", "/compte") { r in
-            if case .success(let c) = decode(CloudAccount.self, r, key: "compte"), var s = session { s.compte = c; session = s }
+            if case .success(let c) = decode(CloudAccount.self, r, key: "compte"), var s = session {
+                s.compte = c; s.entreprise = try? decode(CloudCompany.self, r, key: "entreprise").get(); session = s
+            }
         }
     }
+    /// Le compte et l'entreprise à jour, envoyés par les pages du compte (admin.js) après un changement.
+    static func storeAccount(_ compte: Data?, _ entreprise: Data?) {
+        guard var s = session else { return }
+        if let d = compte, let c = try? JSONDecoder().decode(CloudAccount.self, from: d) { s.compte = c }
+        if let d = entreprise { s.entreprise = try? JSONDecoder().decode(CloudCompany.self, from: d) }
+        session = s
+    }
     static func changePassword(_ old: String, _ new: String, done: @escaping (CloudError?) -> Void) {
-        request("POST", "/motdepasse", json: ["ancien": old, "nouveau": new]) { r in if case .failure(let e) = r { done(e) } else { done(nil) } }
+        request("POST", "/motdepasse", json: ["ancien": old, "nouveau": new]) { r in
+            if case .failure(let e) = r { done(e); return }
+            let was = account?.doitChanger == true
+            if case .success(let c) = decode(CloudAccount.self, r, key: "compte"), var s = session { s.compte = c; session = s }
+            if was { syncAll() }
+            done(nil)
+        }
     }
     static func adminAccounts(_ done: @escaping (Result<[CloudAccount], CloudError>) -> Void) {
         request("GET", "/admin/comptes") { done(decode([CloudAccount].self, $0, key: "comptes")) }
@@ -185,13 +228,20 @@ enum Cloud {
 
     // MARK: - Projets
 
-    private static func path(_ name: String) -> String {
-        "/projets/" + (name.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? name)
+    private static func path(_ name: String, owner: String? = nil) -> String {
+        let enc: (String) -> String = { $0.addingPercentEncoding(withAllowedCharacters: .alphanumerics) ?? $0 }
+        let o = (owner != nil && owner != account?.identifiant) ? "?proprio=" + enc(owner!) : ""
+        return "/projets/" + enc(name) + o
     }
     static func listProjects(_ done: @escaping (Result<[CloudProject], CloudError>) -> Void) {
+        guard !mustChange else { done(.failure(CloudError(code: "changer", message: "Choisis d'abord ton mot de passe."))); return }
         request("GET", "/projets") { r in
             let l = decode([CloudProject].self, r, key: "projets")
-            if case .success(let list) = l { cloudList = list; notify() }
+            if case .success(let list) = l {
+                cloudList = list
+                sharedList = (try? decode([CloudShared].self, r, key: "partages").get()) ?? []
+                notify()
+            }
             done(l)
         }
     }
@@ -203,17 +253,59 @@ enum Cloud {
         }
     }
     /// Télécharge un projet du cloud et l'ouvre (il est rangé dans le dossier de tes projets, comme les autres).
-    static func openFromCloud(_ name: String) {
-        request("GET", path(name)) { r in
+    /// v1.55 : `owner` = la personne à qui est le projet (projet partagé, ou projet de l'équipe pour le gérant).
+    static func openFromCloud(_ name: String, owner: String? = nil) {
+        let o = (owner != nil && owner != account?.identifiant) ? owner : nil
+        // déjà sur ce Mac (un de mes projets) : on ouvre le dossier tel quel
+        if o == nil, let folder = names.first(where: { $0.value == name && owners[$0.key] == nil })?.key,
+           let dir = Store.listProjects().first(where: { $0.lastPathComponent == folder }) {
+            Editor.shared.openProject(dir); (NSApp.delegate as? AppDelegate)?.main?.showOpenedProject(); return
+        }
+        var droit = "modifier"
+        request("GET", path(name, owner: o), response: { droit = $0.value(forHTTPHeaderField: "X-Volum-Droit") ?? "modifier" }) { r in
             switch r {
             case .failure(let e): MarcUpdater.showAlert("Ouverture impossible", e.message)
             case .success(let d):
                 let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".volum")
                 do { try d.write(to: url) } catch { MarcUpdater.showAlert("Ouverture impossible", error.localizedDescription); return }
-                if let dir = VolumFormat.open(url, as: name) { names[dir.lastPathComponent] = name }
+                // un projet partagé déjà ouvert sur ce Mac : sa copie est remplacée par celle du cloud
+                if let o = o, let old = owners.first(where: { $0.value == o && names[$0.key] == name })?.key,
+                   let dir = Store.listProjects().first(where: { $0.lastPathComponent == old }),
+                   Store.currentDir.standardizedFileURL != dir.standardizedFileURL {
+                    try? FileManager.default.trashItem(at: dir, resultingItemURL: nil)
+                    forget(old)
+                }
+                if let dir = VolumFormat.open(url, as: name) {
+                    let f = dir.lastPathComponent
+                    names[f] = name
+                    if let o = o { owners[f] = o; rights[f] = droit }
+                    if o != nil && droit != "modifier" {
+                        MarcUpdater.showAlert("Projet en lecture seule", "Ce projet est partagé avec toi pour le voir. Tes changements restent sur ce Mac et ne partent pas dans le cloud.")
+                    }
+                }
                 try? FileManager.default.removeItem(at: url)
             }
         }
+    }
+    private static func forget(_ folder: String) {
+        var n = names; n[folder] = nil; names = n
+        var o = owners; o[folder] = nil; owners = o
+        var r = rights; r[folder] = nil; rights = r
+    }
+    /// Le chef de projet a renommé un projet du cloud (dans la fiche) : la copie de ce Mac suit.
+    static func renamedInCloud(owner: String?, from old: String, to new: String) {
+        let o = (owner != nil && owner != account?.identifiant) ? owner : nil
+        for (folder, n) in names where n == old && owners[folder] == o {
+            var m = names; m[folder] = new; names = m
+        }
+        if let i = cloudList?.firstIndex(where: { $0.nom == old }), o == nil { cloudList?[i].nom = new }
+        notify()
+    }
+    /// Le projet ouvert dans le cloud : (propriétaire, nom), pour sa fiche.
+    static var currentCloudRef: (owner: String, name: String)? {
+        let f = Store.currentDir.lastPathComponent
+        guard let n = names[f], let me = account?.identifiant else { return nil }
+        return (owners[f] ?? me, n)
     }
 
     // MARK: - Dossier de l'ordi ↔ nom dans le cloud
@@ -223,13 +315,23 @@ enum Cloud {
         get { UserDefaults.standard.dictionary(forKey: "VolumCloudNoms") as? [String: String] ?? [:] }
         set { UserDefaults.standard.set(newValue, forKey: "VolumCloudNoms") }
     }
+    /// v1.55 : dossier → propriétaire (projet partagé par un collègue) et dossier → droit (voir | modifier).
+    static var owners: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: "VolumCloudProprios") as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "VolumCloudProprios") }
+    }
+    static var rights: [String: String] {
+        get { UserDefaults.standard.dictionary(forKey: "VolumCloudDroits") as? [String: String] ?? [:] }
+        set { UserDefaults.standard.set(newValue, forKey: "VolumCloudDroits") }
+    }
+    private static func isShared(_ folder: String) -> Bool { owners[folder] != nil && owners[folder] != account?.identifiant }
     private static var toDelete = Set<String>()
 
     static func cloudName(forFolder folder: String) -> String {
         if let n = names[folder] { return n }
         let base = cleanName(folder)
         let local = Set(Store.listProjects().map(\.lastPathComponent))
-        var taken = Set(names.filter { $0.key != folder && local.contains($0.key) }.values)
+        var taken = Set(names.filter { $0.key != folder && local.contains($0.key) && !isShared($0.key) }.values)
         // un projet d'un autre appareil qui porte déjà ce nom : on ne l'écrase pas
         for c in cloudList ?? [] where !toDelete.contains(c.nom) { taken.insert(c.nom) }
         var n = base, k = 2
@@ -240,7 +342,7 @@ enum Cloud {
     /// Les projets du cloud qui ne sont pas dans le dossier de cet ordi.
     static var cloudOnly: [CloudProject] {
         let local = Set(Store.listProjects().map(\.lastPathComponent))
-        let here = Set(names.filter { local.contains($0.key) }.values)
+        let here = Set(names.filter { local.contains($0.key) && !isShared($0.key) }.values)
         return (cloudList ?? []).filter { !here.contains($0.nom) }
     }
 
@@ -252,7 +354,9 @@ enum Cloud {
 
     /// Appelé par Store.save : le projet ouvert partira dans le cloud dans quelques secondes.
     static func projectSaved() {
-        guard connected else { return }
+        guard connected, !mustChange else { return }
+        let f = Store.currentDir.lastPathComponent
+        if isShared(f) && rights[f] != "modifier" { return }   // lecture seule : reste sur ce Mac
         let run = {
             pending[Store.currentDir.standardizedFileURL, default: 0] += 1
             if status != .sending { setStatus(.waiting) }
@@ -274,7 +378,7 @@ enum Cloud {
     /// Envoie maintenant ce qui attend.
     static func flush(_ done: (() -> Void)? = nil) {
         timer?.invalidate()
-        guard connected, !busy else { done?(); return }
+        guard connected, !mustChange, !busy else { done?(); return }
         guard !pending.isEmpty || !toDelete.isEmpty else { done?(); return }
         busy = true
         setStatus(.sending)
@@ -309,6 +413,21 @@ enum Cloud {
         }
         let gen = first.value
         let folder = dir.lastPathComponent
+        if isShared(folder) {   // projet d'un collègue : renvoyé chez lui, seulement si on peut le modifier
+            guard rights[folder] == "modifier", let name = names[folder], let owner = owners[folder],
+                  let data = try? VolumFormat.data(project, name: folder, photosDir: dir.appendingPathComponent("Photos"), embedObjects: true) else {
+                pending[dir] = nil; sendNext(done); return
+            }
+            request("PUT", path(name, owner: owner), raw: Data(data.base64EncodedString().utf8)) { r in
+                if case .failure(let e) = r {
+                    if e.code == "voir" || e.code == "absent" { var rr = rights; rr[folder] = "voir"; rights = rr }   // partage retiré
+                    else { done(e); return }
+                }
+                if pending[dir] == gen { pending[dir] = nil }
+                sendNext(done)
+            }
+            return
+        }
         let name = cloudName(forFolder: folder)
         guard let data = try? VolumFormat.data(project, name: folder, photosDir: dir.appendingPathComponent("Photos"), embedObjects: true) else {
             pending[dir] = nil; sendNext(done); return
@@ -334,11 +453,12 @@ enum Cloud {
 
     /// À la connexion : envoie tous les projets de l'ordi qui ne sont pas encore (ou plus) à jour dans le cloud.
     static func syncAll(_ done: (() -> Void)? = nil) {
-        guard connected else { done?(); return }
+        guard connected, !mustChange else { done?(); return }
         listProjects { r in
             guard case .success = r else { done?(); return }
             for dir in Store.listProjects() {
                 let folder = dir.lastPathComponent
+                if isShared(folder) { continue }   // les projets partagés ne repartent que quand on les modifie
                 if let n = names[folder], let c = cloudList?.first(where: { $0.nom == n }), let sha = c.sha,
                    let d = try? Data(contentsOf: dir.appendingPathComponent("projet.json")),
                    let p = try? JSONDecoder().decode(Project.self, from: d),
@@ -366,12 +486,14 @@ enum Cloud {
     }
 }
 
-// MARK: - Fenêtre « Mon compte Volum »
+// MARK: - Fenêtre « Mon compte Volum » : connexion
 
-/// Se connecter, créer un compte ; et pour l'administrateur, valider les comptes en attente.
+/// Se connecter avec son e-mail, puis (mot de passe provisoire) choisir le sien. Une fois connecté, les pages du compte
+/// s'ouvrent dans AdminWindow (le même code que le site : web/js/admin.js).
 final class AccountWindow: NSObject, NSWindowDelegate {
     static var shared: AccountWindow?
-    static func show() {
+    static func show(page: String = "profil", fiche: (owner: String, name: String)? = nil) {
+        if Cloud.connected && !Cloud.mustChange { shared?.window.orderOut(nil); AdminWindow.show(page: page, fiche: fiche); return }
         if shared == nil { shared = AccountWindow() }
         shared?.render()
         shared?.window.makeKeyAndOrderFront(nil)
@@ -379,23 +501,17 @@ final class AccountWindow: NSObject, NSWindowDelegate {
     }
 
     let window: NSWindow
-    private var tab = 0          // 0 = se connecter, 1 = créer un compte
     private let message = NSTextField(wrappingLabelWithString: "")
-    private var observer: NSObjectProtocol?
+    private var tempPassword = ""   // le mot de passe provisoire tapé à la connexion, pour ne pas le redemander
 
     override init() {
-        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 400), styleMask: [.titled, .closable], backing: .buffered, defer: false)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 480, height: 300), styleMask: [.titled, .closable], backing: .buffered, defer: false)
         super.init()
         window.title = "Mon compte Volum"
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.center()
-        observer = NotificationCenter.default.addObserver(forName: Cloud.changed, object: nil, queue: .main) { [weak self] _ in
-            guard let self = self, self.window.isVisible, self.statusLabel != nil else { return }
-            self.statusLabel?.stringValue = Cloud.statusText
-        }
     }
-    private weak var statusLabel: NSTextField?
 
     private func label(_ s: String, size: CGFloat = 13, weight: NSFont.Weight = .regular, color: NSColor = Palette.ink) -> NSTextField {
         let l = NSTextField(wrappingLabelWithString: s)
@@ -416,8 +532,9 @@ final class AccountWindow: NSObject, NSWindowDelegate {
 
     private var idField = NSTextField()
     private var pwField = NSSecureTextField()
-    private var nameField = NSTextField()
-    private var mailField = NSTextField()
+    private var oldField = NSSecureTextField()
+    private var newField = NSSecureTextField()
+    private var new2Field = NSSecureTextField()
 
     func render() {
         let stack = NSStackView()
@@ -428,146 +545,183 @@ final class AccountWindow: NSObject, NSWindowDelegate {
         message.stringValue = ""
         message.font = .systemFont(ofSize: 12)
         message.preferredMaxLayoutWidth = 432
-        statusLabel = nil
+        let wide: (NSTextField) -> Void = { f in f.translatesAutoresizingMaskIntoConstraints = false; f.widthAnchor.constraint(equalToConstant: 432).isActive = true; stack.addArrangedSubview(f) }
 
         if !Cloud.available {
             stack.addArrangedSubview(label("Comptes Volum", size: 17, weight: .bold))
             stack.addArrangedSubview(label("Les comptes et le cloud arrivent bientôt. En attendant, tes projets restent dans le dossier de tes projets (Volum → Dossier de mes projets).", color: Palette.dim))
             stack.addArrangedSubview(button("OK", primary: true, #selector(closeWindow)))
-        } else if !Cloud.connected {
+        } else if Cloud.mustChange, let c = Cloud.account {
+            stack.addArrangedSubview(label("Bienvenue, " + (c.nom.components(separatedBy: " ").first ?? c.nom), size: 17, weight: .bold))
+            stack.addArrangedSubview(label("Choisis ton mot de passe : il remplace le mot de passe provisoire donné par ton gérant.", color: Palette.dim))
+            oldField = NSSecureTextField(); oldField.placeholderString = "Mot de passe provisoire"; oldField.stringValue = tempPassword
+            newField = NSSecureTextField(); newField.placeholderString = "Ton mot de passe (8 caractères ou plus)"
+            new2Field = NSSecureTextField(); new2Field.placeholderString = "Encore une fois"
+            if tempPassword.isEmpty { wide(oldField) }
+            wide(newField); wide(new2Field)
+            stack.addArrangedSubview(message)
+            stack.addArrangedSubview(NSStackView(views: [button("Annuler", #selector(cancelChange)), button("Continuer", primary: true, #selector(submitChange))]))
+            DispatchQueue.main.async { self.window.makeFirstResponder(self.tempPassword.isEmpty ? self.oldField : self.newField) }
+        } else {
             stack.addArrangedSubview(label("Mon compte Volum", size: 17, weight: .bold))
-            stack.addArrangedSubview(label("Avec un compte, chaque projet est gardé dans le dossier de tes projets et dans ton cloud Volum : tu le retrouves sur le site, sur un autre Mac, et tu ne le perds plus.", color: Palette.dim))
-            let seg = NSSegmentedControl(labels: ["Se connecter", "Créer un compte"], trackingMode: .selectOne, target: self, action: #selector(switchTab(_:)))
-            seg.selectedSegment = tab
-            stack.addArrangedSubview(seg)
-            idField = NSTextField(); idField.placeholderString = "Identifiant (ex. lea.martin)"; idField.contentType = .username
-            pwField = NSSecureTextField(); pwField.placeholderString = tab == 0 ? "Mot de passe" : "Mot de passe (8 caractères ou plus)"
-            if tab == 0 { pwField.contentType = .password }
-            nameField = NSTextField(); nameField.placeholderString = "Ton nom (Prénom Nom)"
-            mailField = NSTextField(); mailField.placeholderString = "E-mail (facultatif)"
-            let fields: [NSTextField] = tab == 0 ? [idField, pwField] : [nameField, idField, mailField, pwField]
-            for f in fields { f.translatesAutoresizingMaskIntoConstraints = false; f.widthAnchor.constraint(equalToConstant: 432).isActive = true; stack.addArrangedSubview(f) }
-            if tab == 1 { stack.addArrangedSubview(label("Ton compte sera actif quand l'administrateur l'aura validé.", size: 12, color: Palette.dim)) }
+            stack.addArrangedSubview(label("Avec un compte, chaque projet est gardé dans le dossier de tes projets et dans ton cloud Volum : tu le retrouves sur le site, sur un autre Mac, et tu peux le partager avec ton équipe.", color: Palette.dim))
+            idField = NSTextField(); idField.placeholderString = "E-mail"; idField.contentType = .username
+            pwField = NSSecureTextField(); pwField.placeholderString = "Mot de passe"; pwField.contentType = .password
+            wide(idField); wide(pwField)
+            stack.addArrangedSubview(label("Pas encore de compte ? C'est ton gérant qui le crée : il te donne un mot de passe provisoire.", size: 12, color: Palette.dim))
             stack.addArrangedSubview(message)
-            let row = NSStackView(views: [button("Fermer", #selector(closeWindow)), button(tab == 0 ? "Se connecter" : "Créer mon compte", primary: true, #selector(submit))])
-            stack.addArrangedSubview(row)
-            DispatchQueue.main.async { self.window.makeFirstResponder(fields.first) }
-        } else if let c = Cloud.account {
-            let head = NSStackView(views: [label(c.nom, size: 17, weight: .bold), label(c.identifiant + (c.admin ? " · administrateur" : ""), size: 12, color: Palette.dim)])
-            head.orientation = .vertical; head.alignment = .leading; head.spacing = 2
-            stack.addArrangedSubview(head)
-            let st = label(Cloud.statusText, color: Palette.dim); statusLabel = st
-            stack.addArrangedSubview(st)
-            stack.addArrangedSubview(label("Tes projets sont gardés dans le dossier de tes projets sur ce Mac et dans ton cloud Volum.", size: 12, color: Palette.dim))
-            let row = NSStackView(views: [button("Tout envoyer maintenant", #selector(sendAll)), button("Changer le mot de passe", #selector(changePassword)), button("Se déconnecter", #selector(logOut))])
-            stack.addArrangedSubview(row)
-            stack.addArrangedSubview(message)
-            if c.admin {
-                stack.addArrangedSubview(label("Comptes à valider", size: 13, weight: .semibold))
-                let list = NSStackView(); list.orientation = .vertical; list.alignment = .leading; list.spacing = 8
-                list.addArrangedSubview(label("Chargement des comptes…", size: 12, color: Palette.dim))
-                stack.addArrangedSubview(list)
-                loadAccounts(into: list, me: c.identifiant)
-            }
-            stack.addArrangedSubview(button("OK", primary: true, #selector(closeWindow)))
-            Cloud.refreshAccount()
+            stack.addArrangedSubview(NSStackView(views: [button("Fermer", #selector(closeWindow)), button("Se connecter", primary: true, #selector(submit))]))
+            DispatchQueue.main.async { self.window.makeFirstResponder(self.idField) }
         }
         window.contentView = stack
         window.setContentSize(stack.fittingSize)
     }
 
-    private var adminRows: [String: CloudAccount] = [:]
-    private func loadAccounts(into list: NSStackView, me: String) {
-        Cloud.adminAccounts { [weak self] r in
-            guard let self = self else { return }
-            list.arrangedSubviews.forEach { $0.removeFromSuperview() }
-            switch r {
-            case .failure(let e): list.addArrangedSubview(self.label(e.message, size: 12, color: Palette.dim))
-            case .success(let all):
-                let others = all.filter { $0.identifiant != me }
-                if others.isEmpty { list.addArrangedSubview(self.label("Personne d'autre n'a encore de compte.", size: 12, color: Palette.dim)) }
-                let words = ["attente": "en attente", "valide": "validé", "refuse": "refusé"]
-                for a in others {
-                    self.adminRows[a.identifiant] = a
-                    let mail = (a.email ?? "").isEmpty ? "" : " · " + (a.email ?? "")
-                    let detail = a.identifiant + mail + " · " + (words[a.statut] ?? a.statut)
-                    let info = NSStackView(views: [self.label(a.nom, weight: .semibold), self.label(detail, size: 12, color: Palette.dim)])
-                    info.orientation = .vertical; info.alignment = .leading; info.spacing = 1
-                    info.setContentHuggingPriority(.defaultLow, for: .horizontal)
-                    var views: [NSView] = [info]
-                    if a.statut != "valide" {
-                        let b = NSButton(title: "Valider", target: self, action: #selector(self.validate(_:))); b.identifier = NSUserInterfaceItemIdentifier(a.identifiant); b.bezelColor = Palette.accent
-                        views.append(b)
-                    }
-                    if a.statut != "refuse" {
-                        let b = NSButton(title: a.statut == "valide" ? "Retirer l'accès" : "Refuser", target: self, action: #selector(self.refuse(_:))); b.identifier = NSUserInterfaceItemIdentifier(a.identifiant)
-                        views.append(b)
-                    }
-                    let row = NSStackView(views: views)
-                    row.translatesAutoresizingMaskIntoConstraints = false
-                    row.widthAnchor.constraint(equalToConstant: 432).isActive = true
-                    list.addArrangedSubview(row)
-                }
-            }
-            if let v = self.window.contentView { self.window.setContentSize(v.fittingSize) }
-        }
-    }
-    private func setStatus(_ sender: NSButton, _ statut: String) {
-        guard let id = sender.identifier?.rawValue, let a = adminRows[id] else { return }
-        sender.isEnabled = false
-        Cloud.adminSet(id, statut) { [weak self] e in
-            guard let self = self else { return }
-            self.render()
-            if let e = e { self.say(e.message) } else { self.say("\(a.nom) : \(statut == "valide" ? "compte validé" : "accès retiré").", ok: true) }
-        }
-    }
-    @objc private func validate(_ sender: NSButton) { setStatus(sender, "valide") }
-    @objc private func refuse(_ sender: NSButton) { setStatus(sender, "refuse") }
-
-    @objc private func switchTab(_ sender: NSSegmentedControl) { tab = sender.selectedSegment; render() }
     @objc private func closeWindow() { window.orderOut(nil) }
     @objc private func submit() {
         let id = idField.stringValue.trimmingCharacters(in: .whitespaces).lowercased()
         let pw = pwField.stringValue
-        if tab == 0 {
-            say("Connexion…", ok: true)
-            Cloud.logIn(id, pw) { [weak self] e in
-                if let e = e { self?.say(e.message) } else { self?.render() }
-            }
-        } else {
-            say("Création du compte…", ok: true)
-            Cloud.signUp(identifiant: id, nom: nameField.stringValue.trimmingCharacters(in: .whitespaces), email: mailField.stringValue.trimmingCharacters(in: .whitespaces), motDePasse: pw) { [weak self] r in
-                guard let self = self else { return }
-                switch r {
-                case .failure(let e): self.say(e.message)
-                case .success(let st):
-                    if st == "valide" { self.render(); return }
-                    self.tab = 0; self.render()
-                    self.say("Compte créé. Il attend maintenant la validation de l'administrateur : tu pourras te connecter dès qu'il sera validé.", ok: true)
-                    self.window.setContentSize(self.window.contentView?.fittingSize ?? self.window.frame.size)
-                }
-            }
+        say("Connexion…", ok: true)
+        Cloud.logIn(id, pw) { [weak self] e in
+            guard let self = self else { return }
+            if let e = e { self.say(e.message); return }
+            if Cloud.mustChange { self.tempPassword = pw; self.render(); return }
+            self.window.orderOut(nil)
+            AdminWindow.show()
         }
     }
-    @objc private func sendAll() {
-        say("Envoi de tous tes projets…", ok: true)
-        Cloud.syncAll { [weak self] in
-            if Cloud.status == .error { self?.say(Cloud.lastError) } else { self?.say("Tout est dans le cloud.", ok: true) }
+    @objc private func cancelChange() { Cloud.logOut(); tempPassword = ""; render() }
+    @objc private func submitChange() {
+        guard newField.stringValue == new2Field.stringValue else { say("Les deux mots de passe ne sont pas pareils."); return }
+        say("Enregistrement…", ok: true)
+        Cloud.changePassword(oldField.stringValue, newField.stringValue) { [weak self] e in
+            guard let self = self else { return }
+            if let e = e { self.say(e.message); return }
+            self.tempPassword = ""
+            self.window.orderOut(nil)
+            AdminWindow.show()
         }
     }
-    @objc private func logOut() { Cloud.logOut(); tab = 0; render() }
-    @objc private func changePassword() {
-        let a = NSAlert()
-        a.messageText = "Changer le mot de passe"
-        let old = NSSecureTextField(frame: NSRect(x: 0, y: 30, width: 260, height: 24)); old.placeholderString = "Mot de passe actuel"
-        let new = NSSecureTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24)); new.placeholderString = "Nouveau (8 caractères ou plus)"
-        let v = NSView(frame: NSRect(x: 0, y: 0, width: 260, height: 54)); v.addSubview(old); v.addSubview(new)
-        a.accessoryView = v
-        a.addButton(withTitle: "Changer"); a.addButton(withTitle: "Annuler")
-        a.window.initialFirstResponder = old
-        guard a.runModal() == .alertFirstButtonReturn else { return }
-        Cloud.changePassword(old.stringValue, new.stringValue) { [weak self] e in
-            if let e = e { self?.say(e.message) } else { self?.say("Mot de passe changé.", ok: true) }
+}
+
+// MARK: - Pages du compte (profil, Mon entreprise, Administration, fiche du projet)
+
+/// Le même code que le site (web/js/admin.js, copié dans l'app par build-app.sh), dans un WKWebView.
+/// La page parle directement au gardien avec le jeton ; elle envoie ici : ouvrir un projet, se déconnecter, tout envoyer…
+final class AdminWindow: NSObject, WKScriptMessageHandler, WKNavigationDelegate, WKUIDelegate, NSWindowDelegate {
+    static var shared: AdminWindow?
+    static func show(page: String = "profil", fiche: (owner: String, name: String)? = nil) {
+        if shared == nil { shared = AdminWindow() }
+        shared?.load(page: page, fiche: fiche)
+        shared?.window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    let window: NSWindow
+    private var web: WKWebView!
+    private var observer: NSObjectProtocol?
+
+    override init() {
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1080, height: 740), styleMask: [.titled, .closable, .resizable, .miniaturizable], backing: .buffered, defer: false)
+        super.init()
+        window.title = "Mon compte Volum"
+        window.isReleasedWhenClosed = false
+        window.minSize = NSSize(width: 720, height: 480)
+        window.delegate = self
+        let conf = WKWebViewConfiguration()
+        conf.userContentController.add(self, name: "volum")
+        web = WKWebView(frame: .zero, configuration: conf)
+        web.navigationDelegate = self
+        web.uiDelegate = self
+        window.contentView = web
+        window.center()
+        window.setFrameAutosaveName("VolumCompte")
+        observer = NotificationCenter.default.addObserver(forName: Cloud.changed, object: nil, queue: .main) { [weak self] _ in
+            guard let self = self, self.window.isVisible else { return }
+            if !Cloud.connected { self.window.orderOut(nil); return }
+            self.web.evaluateJavaScript("window.__cloudText = \(AdminWindow.lit(Cloud.statusText))", completionHandler: nil)
         }
+    }
+
+    /// Une chaîne Swift → littéral JavaScript sûr.
+    static func lit(_ s: String) -> String {
+        (try? JSONSerialization.data(withJSONObject: [s])).flatMap { String(data: $0, encoding: .utf8) }.map { String($0.dropFirst().dropLast()) } ?? "\"\""
+    }
+    private static func json<T: Encodable>(_ v: T?) -> String {
+        guard let v = v, let d = try? JSONEncoder().encode(v), let s = String(data: d, encoding: .utf8) else { return "null" }
+        return s
+    }
+
+    func load(page: String, fiche: (owner: String, name: String)?) {
+        guard let s = Cloud.session, let admin = SchemaWindow.script("admin") else {
+            web.loadHTMLString("<p style='font:14px -apple-system;padding:20px'>Les pages du compte manquent dans l'app. Réinstalle Volum.</p>", baseURL: nil)
+            return
+        }
+        let ficheJS = fiche.map { "{ proprio: \(AdminWindow.lit($0.owner)), nom: \(AdminWindow.lit($0.name)) }" } ?? "null"
+        let boot = """
+        const post = (m) => window.webkit.messageHandlers.volum.postMessage(m);
+        let syncDone = null;
+        window.__cloudText = \(AdminWindow.lit(Cloud.statusText));
+        window.volumSyncDone = (t) => { if (syncDone) syncDone(t); syncDone = null; };
+        const api = makeApi(\(AdminWindow.lit(Cloud.baseURL)), () => \(AdminWindow.lit(s.jeton)), () => post({ logout: true }));
+        const page = mountAccountPage(document.getElementById('root'), {
+          api, me: \(AdminWindow.json(s.compte)), entreprise: \(AdminWindow.json(s.entreprise)),
+          page: \(AdminWindow.lit(page)), fiche: \(ficheJS), closeLabel: 'OK',
+          onClose: () => post({ close: true }),
+          onLogout: () => post({ logout: true }),
+          onAccount: (compte, entreprise) => post({ compte: JSON.stringify(compte), entreprise: entreprise ? JSON.stringify(entreprise) : '' }),
+          cloudText: () => window.__cloudText,
+          onSync: () => new Promise((ok) => { syncDone = ok; post({ sync: true }); }),
+          onOpenProject: (proprio, nom) => post({ open: nom, proprio }),
+          onRenamed: (proprio, ancien, nouveau) => post({ renamed: nouveau, ancien, proprio }),
+        });
+        """
+        let html = """
+        <!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="color-scheme" content="light dark">
+        <style>html,body{margin:0;height:100%;overflow:hidden}#root{height:100vh}</style></head>
+        <body><div id="root"></div><script>
+        \(admin)
+        \(boot)
+        </script></body></html>
+        """
+        web.loadHTMLString(html, baseURL: URL(string: "https://volum.app/"))
+    }
+
+    func userContentController(_ uc: WKUserContentController, didReceive message: WKScriptMessage) {
+        guard let m = message.body as? [String: Any] else { return }
+        if m["close"] != nil { window.orderOut(nil) }
+        if m["logout"] != nil { window.orderOut(nil); Cloud.logOut(); AccountWindow.show() }
+        if let c = m["compte"] as? String {
+            let e = m["entreprise"] as? String ?? ""
+            Cloud.storeAccount(Data(c.utf8), e.isEmpty ? nil : Data(e.utf8))
+        }
+        if m["sync"] != nil {
+            Cloud.syncAll { [weak self] in
+                let t = Cloud.status == .error ? Cloud.lastError : "Tout est dans le cloud"
+                self?.web.evaluateJavaScript("volumSyncDone(\(AdminWindow.lit(t)))", completionHandler: nil)
+            }
+        }
+        if let nom = m["open"] as? String {
+            window.orderOut(nil)
+            Cloud.openFromCloud(nom, owner: m["proprio"] as? String)
+        }
+        if let nouveau = m["renamed"] as? String, let ancien = m["ancien"] as? String {
+            Cloud.renamedInCloud(owner: m["proprio"] as? String, from: ancien, to: nouveau)
+        }
+    }
+
+    /// Le bouton du logo (<input type=file>) : la fenêtre « Ouvrir » du Mac.
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        let p = NSOpenPanel()
+        p.allowsMultipleSelection = false
+        p.canChooseDirectories = false
+        p.allowedContentTypes = [.image]
+        p.message = "Choisis le logo de l'entreprise (PNG, JPEG, SVG…)"
+        p.beginSheetModal(for: window) { r in completionHandler(r == .OK ? p.urls : nil) }
+    }
+    /// Les liens éventuels s'ouvrent dans le navigateur.
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction, decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        if action.navigationType == .linkActivated, let u = action.request.url { NSWorkspace.shared.open(u); decisionHandler(.cancel); return }
+        decisionHandler(.allow)
     }
 }

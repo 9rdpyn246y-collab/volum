@@ -3,7 +3,9 @@
 // Le site parle au « gardien » (cloud/worker.js, sur Cloudflare) ; lui range les projets dans le dépôt GitHub privé
 // volum-projets : projets/<identifiant>/<Nom du projet>.volum. Les projets restent aussi dans ce navigateur :
 // le cloud est une copie de plus, envoyée toute seule quelques secondes après chaque enregistrement.
-// Un compte créé attend que l'administrateur (Marc) le valide.
+// v1.55 : les comptes sont créés par l'administrateur (Marc) ou par le gérant d'une entreprise, avec un mot de passe
+// provisoire ; on se connecte avec son e-mail. Un projet peut être partagé : `cloudOwner` = la personne à qui il est,
+// `cloudRight` = voir | modifier. Un projet « voir » n'est jamais renvoyé dans le cloud.
 
 const KEY_SESSION = 'volum.compte';
 const KEY_URL = 'volum.cloud.url';
@@ -11,7 +13,7 @@ const DELAY = 8000;   // on attend un peu après une modification, pour ne pas e
 
 let baseURL = '';
 const listeners = new Set();
-export const state = { status: 'off', last: null, error: '', cloudList: null };   // off | ok | envoi | attente | erreur
+export const state = { status: 'off', last: null, error: '', cloudList: null, sharedList: [] };   // off | ok | envoi | attente | erreur
 
 /** Adresse du gardien : version.json (« cloud », écrit par build-web.sh depuis Info.plist), ou ?cloud=… pour tester. */
 export function configure(url) {
@@ -23,6 +25,20 @@ export function configure(url) {
 export const available = () => !!baseURL;
 export function session() { try { return JSON.parse(localStorage.getItem(KEY_SESSION)) || null; } catch { return null; } }
 export const account = () => session()?.compte || null;
+export const company = () => session()?.entreprise || null;
+export const token = () => session()?.jeton || '';
+export const base = () => baseURL;
+/** Garde le compte (et son entreprise) à jour dans la session, sans toucher au jeton. */
+export function storeAccount(compte, entreprise) {
+  const s = session(); if (!s) return;
+  if (compte) s.compte = compte;
+  if (entreprise !== undefined) s.entreprise = entreprise;
+  localStorage.setItem(KEY_SESSION, JSON.stringify(s)); emit();
+}
+/** Compte connecté mais qui doit d'abord choisir son mot de passe (mot de passe provisoire). */
+export const mustChange = () => connected() && !!account()?.doitChanger;
+/** Le projet est-il à quelqu'un d'autre (partagé avec moi) ? */
+export const isShared = (p) => !!p?.cloudOwner && p.cloudOwner !== account()?.identifiant;
 export const connected = () => available() && !!session()?.jeton;
 export function on(fn) { listeners.add(fn); return () => listeners.delete(fn); }
 function emit() { for (const fn of listeners) try { fn(state); } catch { /* */ } }
@@ -77,31 +93,44 @@ export async function signUp({ identifiant, nom, email, motDePasse }) {
   if (d.jeton) { localStorage.setItem(KEY_SESSION, JSON.stringify({ jeton: d.jeton, compte: d.compte })); emit(); syncAll(); }
   return d;   // { statut: 'attente' | 'valide', admin }
 }
+/** Connexion avec l'e-mail (ou l'identifiant des premiers comptes). */
 export async function logIn(identifiant, motDePasse) {
   const d = await callJSON('POST', '/connexion', { identifiant, motDePasse });
-  localStorage.setItem(KEY_SESSION, JSON.stringify({ jeton: d.jeton, compte: d.compte }));
+  localStorage.setItem(KEY_SESSION, JSON.stringify({ jeton: d.jeton, compte: d.compte, entreprise: d.entreprise || null }));
   emit();
-  syncAll();
+  if (!d.compte.doitChanger) syncAll();
   return d.compte;
 }
-export function logOut() { localStorage.removeItem(KEY_SESSION); state.cloudList = null; setStatus('off'); }
+export function logOut() { localStorage.removeItem(KEY_SESSION); state.cloudList = null; state.sharedList = []; setStatus('off'); }
 export async function refreshAccount() {
   const d = await callJSON('GET', '/compte');
-  const s = session(); if (s) { s.compte = d.compte; localStorage.setItem(KEY_SESSION, JSON.stringify(s)); emit(); }
+  storeAccount(d.compte, d.entreprise || null);
   return d.compte;
 }
-export const changePassword = (ancien, nouveau) => callJSON('POST', '/motdepasse', { ancien, nouveau });
+export async function changePassword(ancien, nouveau) {
+  const d = await callJSON('POST', '/motdepasse', { ancien, nouveau });
+  const was = account()?.doitChanger;
+  if (d.compte) storeAccount(d.compte);
+  if (was) syncAll();
+  return d;
+}
 export const adminAccounts = async () => (await callJSON('GET', '/admin/comptes')).comptes;
 export const adminSet = (id, statut) => callJSON('POST', '/admin/comptes/' + encodeURIComponent(id), { statut });
 
 // ---------- projets ----------
+const q = (proprio) => (proprio && proprio !== account()?.identifiant ? '?proprio=' + encodeURIComponent(proprio) : '');
 export async function listProjects() {
   const d = await callJSON('GET', '/projets');
   state.cloudList = d.projets;
-  return d.projets;   // [{ nom, taille, sha }]
+  state.sharedList = d.partages || [];
+  return d.projets;   // [{ nom, taille, sha, fiche }] ; les projets partagés avec moi sont dans state.sharedList
 }
-export const downloadProject = async (nom) => (await call('GET', '/projets/' + encodeURIComponent(nom))).json();
-export const deleteProject = (nom) => callJSON('DELETE', '/projets/' + encodeURIComponent(nom));
+/** → { json, droit } : droit = modifier | voir (projet partagé en lecture seule). */
+export async function downloadProject(nom, proprio) {
+  const r = await call('GET', '/projets/' + encodeURIComponent(nom) + q(proprio));
+  return { json: await r.json(), droit: r.headers.get('X-Volum-Droit') || 'modifier' };
+}
+export const deleteProject = (nom, proprio) => callJSON('DELETE', '/projets/' + encodeURIComponent(nom) + q(proprio));
 
 // ---------- envoi automatique après chaque enregistrement ----------
 let hooks = { exportProject: null, store: null };
@@ -114,7 +143,8 @@ let timer = null;
 let busy = null;
 
 export function queue(project) {
-  if (!connected() || !project || !hooks.exportProject) return;
+  if (!connected() || mustChange() || !project || !hooks.exportProject) return;
+  if (isShared(project) && project.cloudRight !== 'modifier') return;   // lecture seule : reste sur cet appareil
   pending.set(project.id, project);
   gen.set(project.id, (gen.get(project.id) || 0) + 1);
   if (state.status !== 'envoi') setStatus('attente');
@@ -127,7 +157,7 @@ function cloudNameFor(p) {
   const base = cleanName(p.name);
   const others = new Set();
   for (const it of hooks.store?.list() || []) {
-    if (it.id === p.id) continue;
+    if (it.id === p.id || isShared(it)) continue;
     others.add(it.cloudName || cleanName(it.name));
   }
   // un projet d'un autre appareil qui porte déjà ce nom et que ce projet n'est pas : on ne l'écrase pas
@@ -148,6 +178,21 @@ export async function flush() {
       if (state.cloudList == null) await listProjects().catch(() => {});
       for (const [id, p] of [...pending]) {
         const g = gen.get(id);
+        if (isShared(p)) {   // projet de quelqu'un d'autre : renvoyé chez lui seulement si on peut le modifier
+          if (p.cloudRight === 'modifier') {
+            try {
+              const text = hooks.exportProject(p);
+              const c = state.sharedList.find((x) => x.proprio === p.cloudOwner && x.nom === p.cloudName);
+              const sha = await gitSha(text);
+              if (c?.sha !== sha) { const d = await (await call('PUT', '/projets/' + encodeURIComponent(p.cloudName) + q(p.cloudOwner), toBase64(text), true)).json(); if (c) c.sha = d.sha || sha; }
+            } catch (e) {
+              if (e.status !== 403 && e.status !== 404) throw e;
+              p.cloudRight = 'voir'; hooks.store?.setCloudName?.(p.id, p.cloudName, { cloudOwner: p.cloudOwner, cloudRight: 'voir' });   // partage retiré
+            }
+          }
+          if (gen.get(id) === g) pending.delete(id);
+          continue;
+        }
         const name = cloudNameFor(p);
         const old = p.cloudName;
         const text = hooks.exportProject(p);
@@ -178,9 +223,10 @@ export async function flush() {
 
 /** À la connexion : envoie tous les projets du navigateur qui ne sont pas encore dans le cloud. */
 export async function syncAll() {
-  if (!connected() || !hooks.store) return;
+  if (!connected() || mustChange() || !hooks.store) return;
   try { await listProjects(); } catch { return; }
   for (const it of hooks.store.list()) {
+    if (isShared(it)) continue;   // les projets partagés ne repartent que quand on les modifie
     const p = hooks.store.load(it.id); if (!p) continue;
     const c = it.cloudName && state.cloudList.find((x) => x.nom === it.cloudName);
     if (c && c.sha === await gitSha(hooks.exportProject(p))) continue;   // déjà à jour dans le cloud

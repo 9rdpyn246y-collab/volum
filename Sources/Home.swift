@@ -194,7 +194,7 @@ final class HomeView: NSView {
     // v1.53 : compte et projets du cloud
     private let accountButton = NSButton(title: "Se connecter", target: nil, action: nil)
     private let cloudTitle = NSTextField(labelWithString: "Dans le cloud")
-    private let cloudNote = NSTextField(labelWithString: "Ces projets sont dans ton cloud mais pas dans le dossier de cet ordi. Clique pour les ouvrir ici.")
+    private let cloudNote = NSTextField(labelWithString: "Tes projets du cloud qui ne sont pas sur ce Mac, et ceux que ton équipe partage avec toi. Clique pour les ouvrir ici.")
     private let cloudGrid = NSStackView()
     static let columns = 4
     static let gap: CGFloat = 16
@@ -311,10 +311,11 @@ final class HomeView: NSView {
         accountButton.isHidden = !Cloud.available
         accountButton.title = Cloud.account.map { Cloud.connected ? $0.nom : "Se connecter" } ?? "Se connecter"
         let only = Cloud.connected ? Cloud.cloudOnly : []
-        cloudTitle.isHidden = only.isEmpty
-        cloudNote.isHidden = only.isEmpty
-        cloudGrid.isHidden = only.isEmpty
-        let names = only.map(\.nom)
+        let shared = Cloud.connected ? Cloud.sharedList : []   // v1.55 : partagés avec moi
+        cloudTitle.isHidden = only.isEmpty && shared.isEmpty
+        cloudNote.isHidden = only.isEmpty && shared.isEmpty
+        cloudGrid.isHidden = only.isEmpty && shared.isEmpty
+        let names = only.map(\.nom) + shared.map { "@" + $0.proprio + "/" + $0.nom + "/" + $0.droit }
         guard names != cloudShown else { return }
         cloudShown = names
         cloudGrid.arrangedSubviews.forEach { $0.removeFromSuperview() }
@@ -331,6 +332,16 @@ final class HomeView: NSView {
             del.target = self; del.representedObject = c.nom
             card.menu = menu
             card.toolTip = "Clic : ouvrir sur ce Mac. Clic droit : supprimer du cloud."
+            row?.addArrangedSubview(card)
+        }
+        for (j, c) in shared.enumerated() {
+            let i = only.count + j
+            if i % HomeView.columns == 0 {
+                let s = NSStackView(); s.spacing = HomeView.gap; s.alignment = .top
+                cloudGrid.addArrangedSubview(s); row = s
+            }
+            let card = ChoiceCard(symbol: "person.2", title: c.nom, subtitle: "Partagé par " + (c.nomProprio ?? c.proprio) + (c.droit == "modifier" ? " · tu peux modifier" : " · lecture seule")) { Cloud.openFromCloud(c.nom, owner: c.proprio) }
+            card.toolTip = "Projet partagé avec toi. Clic : ouvrir sur ce Mac."
             row?.addArrangedSubview(card)
         }
     }
