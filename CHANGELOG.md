@@ -2,6 +2,7 @@
 
 ## v1.56 — 2026-12-13
 - Correctif Mac : l'app plantait juste après la connexion à un compte créé avant la v1.55 (l'entreprise Volum n'existait pas encore dans le cloud). Elle se connecte maintenant normalement, et le cloud crée l'entreprise Volum s'il le faut.
+- « Modifier l'entreprise » : les mots « null » ont disparu, et on peut choisir le logo depuis ce formulaire.
 
 ## v1.55 — 2026-12-13
 - Entreprises, gérants et vraie page d'administration (site et Mac, même écran).
