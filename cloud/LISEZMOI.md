@@ -1,16 +1,23 @@
-# Volum Cloud : comptes et projets en ligne (v1.53)
-
-## Comment ça marche
+# Volum Cloud : comptes et projets en ligne (v1.53, entreprises en v1.55)
 
 ```
 Site Volum / app Mac  ──►  le « gardien » (Cloudflare, gratuit)  ──►  dépôt GitHub PRIVÉ volum-projets
+                                                                      entreprises/<entreprise>/entreprise.json, logo.png
                                                                       comptes/<identifiant>.json
-                                                                      projets/<identifiant>/<Nom du projet>.volum
+                                                                      emails/<e-mail>.json
+                                                                      projets/<entreprise>/<identifiant>/<Nom>.volum
+                                                                      projets/<entreprise>/<identifiant>/<Nom>.fiche.json
+                                                                      partages/<identifiant>.json
 ```
 
-- Chaque personne crée un compte dans Volum (site ou Mac). Le compte reste **en attente** jusqu'à ce que l'admin le valide
-  (Volum → Mon compte → Comptes à valider). L'admin reçoit un ticket GitHub (donc un e-mail) à chaque nouveau compte.
-- Le **tout premier compte créé est l'admin** : Marc doit créer le sien juste après la mise en ligne.
+- Depuis la v1.55, plus d'inscription libre : l'admin (Marc) et le gérant d'une entreprise ajoutent les personnes
+  (nom + e-mail, dans Mon compte → Mon entreprise ou Administration). Volum invente un mot de passe provisoire valable
+  7 jours ; la personne se connecte avec son e-mail et choisit le sien.
+- Rôles : admin (tout), gérant (son entreprise), membre. Seul l'admin nomme les gérants.
+- Chaque projet a une fiche (chef de projet, client, adresse, échéance, statut) et un partage « voir » / « modifier ».
+- Le **tout premier compte créé est l'admin** (seule inscription possible quand le dépôt est vide).
+- Les comptes et projets d'avant la v1.55 vont dans l'entreprise Volum (les projets sont déplacés au premier passage).
+rès la mise en ligne.
 - Les projets restent sur l'ordi (dossier des projets sur Mac, navigateur sur le site) **et** une copie part dans le cloud
   quelques secondes après chaque modification. Chaque envoi est un commit : l'historique de git garde toutes les versions.
 - Le jeton GitHub n'est jamais dans le site ni dans l'app (le dépôt volum est public) : seul le gardien le connaît.

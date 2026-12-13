@@ -1,5 +1,16 @@
 # Journal des versions
 
+## v1.55 — 2026-12-13
+- Entreprises, gérants et vraie page d'administration (site et Mac, même écran).
+  - Mon compte s'ouvre en grand, façon Réglages du Mac : Mon profil, Mes projets, Mon entreprise (gérant), et pour l'administrateur : Entreprises, Personnes, Activité.
+  - Entreprises : Volum par défaut, puis autant que tu veux. Nom, adresse, SIREN (vérifié) et logo : clique sur le logo ou glisse une image dessus. Le logo habille la carte de l'entreprise et le profil de chaque membre.
+  - Plus d'inscription libre : l'administrateur et le gérant d'une entreprise ajoutent les personnes (nom + e-mail). Volum invente un mot de passe provisoire (7 jours) que le gérant donne ; à la première connexion, la personne choisit le sien.
+  - On se connecte avec son e-mail.
+  - Le gérant voit et ouvre les projets de son équipe, refait un mot de passe provisoire, retire ou rend l'accès. Seul l'administrateur nomme les gérants.
+  - Fiche du projet (menu ⋯ ou Volum → Fiche du projet et partage) : chef de projet (le créateur, le gérant peut en nommer un autre), client, adresse, échéance, statut (esquisse, en cours, en attente, livré, archivé), renommer, supprimer.
+  - Partage : choisis des personnes de ton entreprise, « Peut voir » ou « Peut modifier » pour chacune. Elles retrouvent le projet dans « Partagés avec moi » à l'accueil.
+  - Les comptes et projets d'avant sont repris tels quels dans l'entreprise Volum.
+
 ## v1.54 — 2026-12-13
 - Les comptes Volum sont ouverts : le bouton « Se connecter » apparaît en haut à droite de l'accueil sur le site, et dans le menu Volum → Mon compte Volum sur le Mac.
 

@@ -23,16 +23,17 @@ export const Store = {
     try { localStorage.setItem(keyOf(project.id), JSON.stringify(project)); }
     catch { dispatchEvent(new CustomEvent('volum-plein')); return; }   // mémoire du navigateur pleine (photos)
     const list = Store.list().filter((x) => x.id !== project.id);
-    list.unshift({ id: project.id, name: project.name, updated: project.updated, ...(project.cloudName ? { cloudName: project.cloudName } : {}) });
+    list.unshift({ id: project.id, name: project.name, updated: project.updated, ...(project.cloudName ? { cloudName: project.cloudName } : {}), ...(project.cloudOwner ? { cloudOwner: project.cloudOwner, cloudRight: project.cloudRight } : {}) });
     localStorage.setItem(KEY_INDEX, JSON.stringify(list));
     dispatchEvent(new CustomEvent('volum-enregistre', { detail: project }));   // v1.53 : copie dans le cloud (cloud.js)
   },
-  /** v1.53 : nom du fichier de ce projet dans le cloud (gardé sans toucher à la date de modification). */
-  setCloudName(id, name) {
+  /** v1.53 : nom du fichier de ce projet dans le cloud (gardé sans toucher à la date de modification).
+   *  v1.55 : `extra` = { cloudOwner, cloudRight } pour un projet partagé par quelqu'un d'autre. */
+  setCloudName(id, name, extra = {}) {
     try {
       const p = JSON.parse(localStorage.getItem(keyOf(id)));
-      if (p) { p.cloudName = name; localStorage.setItem(keyOf(id), JSON.stringify(p)); }
-      localStorage.setItem(KEY_INDEX, JSON.stringify(Store.list().map((x) => (x.id === id ? { ...x, cloudName: name } : x))));
+      if (p) { Object.assign(p, { cloudName: name }, extra); localStorage.setItem(keyOf(id), JSON.stringify(p)); }
+      localStorage.setItem(KEY_INDEX, JSON.stringify(Store.list().map((x) => (x.id === id ? { ...x, cloudName: name, ...extra } : x))));
     } catch { /* mémoire pleine : on retentera au prochain envoi */ }
   },
   remove(id) {

@@ -1492,6 +1492,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             Cloud.projectSaved()   // sans compte : ne fait rien
             AccountWindow.show(); AccountWindow.shared?.window.orderOut(nil)
         }
+        step("entreprises, partage et pages du compte (v1.55)") {
+            // les pages du compte sont celles du site (admin.js, copié dans l'app) ; un projet partagé se lit
+            let shared = #"{"proprio":"lea","nomProprio":"Léa","nom":"Ma chambre","droit":"voir","taille":12,"sha":"ab"}"#
+            guard let js = SchemaWindow.script("admin"), js.contains("function mountAccountPage"), js.contains("function makeApi"),
+                  !js.components(separatedBy: "\n").contains(where: { $0.hasPrefix("export ") || $0.hasPrefix("import ") }),
+                  let sh = try? JSONDecoder().decode(CloudShared.self, from: Data(shared.utf8)), sh.droit == "voir",
+                  AdminWindow.lit("a\"b") == #""a\"b""#, !Cloud.mustChange, Cloud.currentCloudRef == nil
+            else { print("SMOKE ÉCHEC pages du compte"); exit(49) }
+            let w = AdminWindow(); w.window.orderOut(nil)
+        }
         step("vraies couleurs du scan (photos + profondeur)") {
             guard let hex = ScanColors.selfTest() else { print("SMOKE ÉCHEC couleurs du scan"); exit(20) }
             print("SMOKE couleurs du scan : mur \(hex)")
@@ -1894,6 +1904,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
     @objc func showQuantities() { QuantitiesWindow.show() }
     @objc func showAbout() { AboutWindow.show() }
     @objc func showAccount() { AccountWindow.show() }
+    /// v1.55 : fiche du projet ouvert dans le cloud (chef de projet, client, échéance, statut) et son partage.
+    @objc func showProjectFiche() {
+        guard Cloud.connected, !Cloud.mustChange else { AccountWindow.show(); return }
+        guard let ref = Cloud.currentCloudRef else {
+            Cloud.flush()
+            MarcUpdater.showAlert("Pas encore dans le cloud", "Ce projet part dans ton cloud quelques secondes après son enregistrement. Enregistre-le (⌘S), puis réessaie.")
+            return
+        }
+        AccountWindow.show(page: "fiche", fiche: ref)
+    }
     @objc func showSchema() { if Editor.shared.plan != nil { SchemaWindow.show() } }
     @objc func renderImageHD() { main.renderMedia("image") }
     @objc func renderPanorama() { main.renderMedia("pano") }
@@ -2266,6 +2286,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         aiItem.submenu = aiMenu
         appMenu.addItem(withTitle: "Dossier de mes projets…", action: #selector(AppDelegate.chooseProjectsFolderMenu), keyEquivalent: "")
         appMenu.addItem(withTitle: "Mon compte Volum (cloud)…", action: #selector(AppDelegate.showAccount), keyEquivalent: "")
+        appMenu.addItem(withTitle: "Fiche du projet et partage…", action: #selector(AppDelegate.showProjectFiche), keyEquivalent: "")
         appMenu.addItem(.separator())
         appMenu.addItem(withTitle: "Masquer \(appName)", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
         appMenu.addItem(.separator())
