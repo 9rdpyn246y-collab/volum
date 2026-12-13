@@ -1,5 +1,8 @@
 # Journal des versions
 
+## v1.54 — 2026-12-13
+- Les comptes Volum sont ouverts : le bouton « Se connecter » apparaît en haut à droite de l'accueil sur le site, et dans le menu Volum → Mon compte Volum sur le Mac.
+
 ## v1.53 — 2026-12-13
 - Comptes Volum et sauvegarde dans le cloud, sur le site comme sur le Mac : tes projets ne se perdent plus.
   - Crée ton compte (bouton en haut à droite de l'accueil sur le site, menu Volum → Mon compte Volum sur le Mac). Il est actif dès que l'administrateur l'a validé.
