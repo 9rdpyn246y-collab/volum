@@ -1,5 +1,11 @@
 # Journal des versions
 
+## v1.52 — 2026-12-13
+- Un projet sans plan s'ouvre enfin (avant, cliquer dessus ne faisait rien sur le Mac, et le site refusait un fichier .volum vide).
+  - Volum propose tout de suite d'y créer le premier plan : nouveau plan aux mesures tapées, ou (sur le Mac) depuis un scan iPhone, des photos ou une vidéo. « Plus tard » le laisse vide dans tes projets.
+  - Sur le site, la carte du projet indique « Pas encore de plan ».
+  - Mac : si le fichier d'un projet est abîmé, une copie « projet illisible … .json » est gardée dans son dossier avant tout, pour ne rien perdre.
+
 ## v1.51 — 2026-12-12
 - « Demander à Claude » ne s'ouvre plus d'un coup : une fenêtre montre d'abord les étapes (ce qui va s'ouvrir, quoi coller ou envoyer, glisser tes photos, puis comment ramener la réponse dans Volum et l'annuler si besoin).
   - Lis tranquillement, puis clique « J'ai compris, ouvrir Claude ». « Retour » te ramène à ta question.

@@ -518,6 +518,7 @@ enum VolumFormat {
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
         try? e.encode(f.project).write(to: dir.appendingPathComponent("projet.json"), options: .atomic)
         ed.openProject(dir)
+        (NSApp.delegate as? AppDelegate)?.main?.showOpenedProject()
         let missing = missingObjects(f.project)
         if !missing.isEmpty {
             MarcUpdater.showAlert("Il manque \(missing.count == 1 ? "un objet" : "\(missing.count) objets")",

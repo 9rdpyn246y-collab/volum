@@ -195,10 +195,10 @@ function showHome() {
   for (const it of list) {
     const p = Store.load(it.id); if (!p) continue;
     const cv = h('canvas', { class: 'thumb' });
-    const card = h('div', { class: 'card', role: 'button', tabindex: 0, onclick: () => editor.open(p) },
+    const card = h('div', { class: 'card', role: 'button', tabindex: 0, onclick: () => openProject(p) },
       cv,
       h('div', { class: 'body' }, h('div', { class: 'name' }, p.name),
-        h('div', { class: 'meta' }, `${p.plans.length} plan${p.plans.length > 1 ? 's' : ''} · ${new Date(p.updated).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`)),
+        h('div', { class: 'meta' }, `${p.plans.length ? p.plans.length + ' plan' + (p.plans.length > 1 ? 's' : '') : 'Pas encore de plan'} · ${new Date(p.updated).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`)),
       h('button', { class: 'del', 'data-tip': 'Supprimer', onclick: async (e) => {
         e.stopPropagation();
         if (await confirmBox('Supprimer « ' + p.name + ' » ?', 'Le projet sera effacé de ce navigateur.', 'Supprimer')) { Store.remove(p.id); showHome(); }
@@ -208,6 +208,26 @@ function showHome() {
   }
   $('#home-foot').replaceChildren('Tes projets restent dans ce navigateur. Pour les garder ou les passer sur un autre ordinateur (ou sur le Mac) : menu ⋯ → Enregistrer en .volum.  ·  ',
     h('button', { class: 'link-btn', onclick: () => showAbout() }, 'À propos de Volum' + (VERSION.version ? ' v' + VERSION.version : '')));
+}
+
+/** Ouvre un projet. S'il n'a aucun plan (fichier .volum vide, projet abîmé…), il est gardé
+ *  et on propose tout de suite d'y créer le premier plan, au lieu de refuser de l'ouvrir. */
+async function openProject(p) {
+  if (p.plans?.length) { editor.open(p); return; }
+  p.plans = [];
+  Store.save(p);
+  const r = await dialog('« ' + p.name + ' » n\'a pas encore de plan',
+    'Ajoute un plan pour commencer. Pour reprendre un plan enregistré, ouvre plutôt son fichier .volum (Ouvrir un fichier).', [
+      { id: 'name', label: 'Nom', value: p.name },
+      { id: 'type', label: 'Type', type: 'select', value: 'piece', options: Object.entries(PLAN_TYPES).map(([k, v]) => [k, v.label]) },
+      { id: 'w', label: 'Largeur', type: 'number', value: 350, unit: 'cm', min: 50 },
+      { id: 'd', label: 'Longueur', type: 'number', value: 300, unit: 'cm', min: 50 },
+    ], 'Créer le plan');
+  if (!r) { if (!editor.project) showHome(); return; }   // reste dans la liste des projets
+  const pl = makePlan(r.name || 'Ma pièce', r.type);
+  if (r.type !== 'maison' && r.w > 0 && r.d > 0) addRectangle(pl, r.w, r.d);
+  p.plans.push(pl);
+  editor.open(p);
 }
 
 async function startNew(type) {
@@ -1811,7 +1831,7 @@ $('#file-input').addEventListener('change', async (e) => {
   if (!f) return;
   try {
     const p = importProject(JSON.parse(await f.text()), f.name.replace(/\.(volum|json)$/i, ''));
-    editor.open(p);
+    await openProject(p);
   } catch (err) {
     await dialog('Ouverture impossible', 'Ce fichier n\'est pas un projet Volum (.volum). ' + (err.message || ''), [], 'OK');
   }

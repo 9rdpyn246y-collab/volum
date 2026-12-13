@@ -43,8 +43,9 @@ export function newProject(name, type, rect) {
 export function importProject(json, fallbackName) {
   if (Array.isArray(json.objects) && json.objects.length) install(json.objects).catch(() => {});
   const src = json.format === 'volum-projet' ? json.project || {} : json;
+  if (!src.plans && !src.walls && json.format !== 'volum-projet') throw new Error('Aucun plan dans ce fichier.');
+  // Un projet Volum sans plan s'ouvre quand même : on proposera d'y créer le premier plan.
   const plans = (src.plans || (src.walls ? [src] : [])).map(normalizePlan);
-  if (!plans.length) throw new Error('Aucun plan dans ce fichier.');
   return { id: uid(), name: json.name || fallbackName || 'Projet importé', plans, journal: Array.isArray(src.journal) ? src.journal : [], ...(src.info && typeof src.info === 'object' ? { info: src.info } : {}), ...(Array.isArray(src.textures) && src.textures.length ? { textures: src.textures.filter((t) => t && t.id && t.data) } : {}), updated: Date.now() };
 }
 
