@@ -8,12 +8,12 @@
     <key>CFBundleExecutable</key><string>Volum</string>
     <key>CFBundleIconFile</key><string>AppIcon</string>
     <key>CFBundlePackageType</key><string>APPL</string>
-    <key>CFBundleShortVersionString</key><string>1.53</string>
-    <key>CFBundleVersion</key><string>1.53</string>
+    <key>CFBundleShortVersionString</key><string>1.54</string>
+    <key>CFBundleVersion</key><string>1.54</string>
     <key>LSMinimumSystemVersion</key><string>13.0</string>
     <key>NAUpdateRepo</key><string>9rdpyn246y-collab/volum</string>
     <key>NABuildSHA</key><string></string>
-    <key>VolumCloudURL</key><string></string>
+    <key>VolumCloudURL</key><string>https://volum-cloud.bmmk9y6y7p.workers.dev</string>
     <key>CFBundleDocumentTypes</key>
     <array>
         <dict>
