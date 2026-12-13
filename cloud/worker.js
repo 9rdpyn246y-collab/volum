@@ -609,6 +609,7 @@ async function connexion(env, req) {
   if (acc.statut === 'attente') throw new Fail(403, 'attente', 'Ton compte attend encore la validation de l\'administrateur.');
   if (acc.statut !== 'valide') throw new Fail(403, 'refuse', 'Ce compte n\'a plus accès à Volum. Parle-en à ton gérant.');
   if (acc.doitChanger && acc.provisoireExpire && Date.parse(acc.provisoireExpire) < Date.now()) throw new Fail(401, 'expire', 'Ce mot de passe provisoire a expiré. Demande-en un nouveau à ton gérant.');
+  if (acc.entreprise === DEFAULT_ENT) await ensureDefaultEnt(env, {});   // comptes d'avant la v1.55 : l'entreprise Volum existe toujours
   return json({ jeton: await makeToken(env, acc.identifiant), compte: publicAccount(acc), entreprise: publicEnt(await getEnt(env, acc.entreprise)) });
 }
 
@@ -649,7 +650,7 @@ async function route(req, env) {
 
   const me = await who(env, req);
   if (!me) return fail(401, 'session', 'Reconnecte-toi à ton compte Volum.');
-  if (a === 'compte' && M === 'GET') return json({ compte: publicAccount(me), entreprise: publicEnt(await getEnt(env, me.entreprise)) });
+  if (a === 'compte' && M === 'GET') { if (me.entreprise === DEFAULT_ENT) await ensureDefaultEnt(env, ctx); return json({ compte: publicAccount(me), entreprise: publicEnt(await getEnt(env, me.entreprise)) }); }
   if (a === 'motdepasse' && M === 'POST') return changePassword(env, me, req);
   if (me.doitChanger) return fail(403, 'changer', 'Choisis d\'abord ton mot de passe.');
   if (a === 'compte' && M === 'PATCH') return editSelf(env, me, await body());

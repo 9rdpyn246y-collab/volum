@@ -152,11 +152,13 @@ enum Cloud {
             }
         }.resume()
     }
-    private static func decode<T: Decodable>(_ t: T.Type, _ r: Result<Data, CloudError>, key: String) -> Result<T, CloudError> {
+    static func decode<T: Decodable>(_ t: T.Type, _ r: Result<Data, CloudError>, key: String) -> Result<T, CloudError> {
         switch r {
         case .failure(let e): return .failure(e)
         case .success(let d):
+            // v1.56 : une valeur null (ex. « entreprise » pas encore créée) faisait planter JSONSerialization (exception Objective-C)
             guard let o = (try? JSONSerialization.jsonObject(with: d)) as? [String: Any], let v = o[key],
+                  JSONSerialization.isValidJSONObject(v),
                   let vd = try? JSONSerialization.data(withJSONObject: v), let out = try? JSONDecoder().decode(T.self, from: vd) else {
                 return .failure(CloudError(code: "format", message: "Réponse du cloud illisible."))
             }

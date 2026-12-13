@@ -1498,7 +1498,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             guard let js = SchemaWindow.script("admin"), js.contains("function mountAccountPage"), js.contains("function makeApi"),
                   !js.components(separatedBy: "\n").contains(where: { $0.hasPrefix("export ") || $0.hasPrefix("import ") }),
                   let sh = try? JSONDecoder().decode(CloudShared.self, from: Data(shared.utf8)), sh.droit == "voir",
-                  AdminWindow.lit("a\"b") == #""a\"b""#, !Cloud.mustChange, Cloud.currentCloudRef == nil
+                  AdminWindow.lit("a\"b") == #""a\"b""#, !Cloud.mustChange, Cloud.currentCloudRef == nil,
+                  // v1.56 : « entreprise »: null à la connexion faisait planter l'app
+                  case .failure = Cloud.decode(CloudCompany.self, .success(Data(#"{"entreprise":null}"#.utf8)), key: "entreprise"),
+                  case .success(let ent) = Cloud.decode(CloudCompany.self, .success(Data(#"{"entreprise":{"id":"volum","nom":"Volum","logo":null}}"#.utf8)), key: "entreprise"), ent.id == "volum"
             else { print("SMOKE ÉCHEC pages du compte"); exit(49) }
             let w = AdminWindow(); w.window.orderOut(nil)
         }

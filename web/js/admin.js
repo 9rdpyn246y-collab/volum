@@ -333,11 +333,15 @@ export function mountAccountPage(root, opts) {
     const form = el('form', {});
     for (const f of fields) {
       const id = 'va-f-' + f.id;
+      if (f.action) {   // une ligne-bouton (ex. « Choisir une image… » pour le logo)
+        form.append(el('label', {}, f.label), btn(f.action, () => { close(null); f.onClick(); }), ...(f.note ? [el('div', { class: 'va-note' }, f.note)] : []));
+        continue;
+      }
       const input = f.options
         ? el('select', { class: 'va-select', id }, f.options.map(([v, t]) => el('option', { value: v, selected: v === f.value }, t)))
         : el('input', { class: 'va-input', id, type: f.type || 'text', value: f.value || '', placeholder: f.placeholder || '', required: f.required, autocomplete: f.autocomplete || 'off', minLength: f.minlength });
       inputs[f.id] = input;
-      form.append(el('label', { for: id }, f.label), input, f.note ? el('div', { class: 'va-note' }, f.note) : null);
+      form.append(el('label', { for: id }, f.label), input, ...(f.note ? [el('div', { class: 'va-note' }, f.note)] : []));
     }
     const okBtn = el('button', { type: 'submit', class: 'va-btn primary' }, ok);
     form.append(msg, el('div', { class: 'va-actions' }, btn('Annuler', () => close(null)), okBtn));
@@ -348,7 +352,7 @@ export function mountAccountPage(root, opts) {
       okBtn.disabled = true; msg.textContent = '';
       try { close(await submit(v)); } catch (err) { msg.textContent = err.message; okBtn.disabled = false; }
     };
-    box.append(el('h3', {}, titre), texte ? el('p', {}, texte) : null, form);
+    box.append(el('h3', {}, titre), ...(texte ? [el('p', {}, texte)] : []), form);
   });
   /** Le mot de passe provisoire, en grand, à donner à la personne. */
   const showSecret = (person, pw) => modal((box, close) => {
@@ -672,10 +676,11 @@ export function mountAccountPage(root, opts) {
     const url = api.logo(ent);
     if (url) bg.style.backgroundImage = `url("${url}")`; else bg.style.background = gradient(ent.id);
     const gerants = d.personnes.filter((p) => p.role === 'gerant');
+    const [logoBtn, logoInput] = logoEditor(ent, afterEnt);
     const hero = el('section', { class: 'va-hero', 'aria-label': 'Entreprise' },
       el('div', { class: 'va-hero-band' }, bg),
       el('div', { class: 'va-hero-body' },
-        el('div', { class: 'pic' }, ...logoEditor(ent, afterEnt)),
+        el('div', { class: 'pic' }, logoBtn, logoInput),
         el('div', { class: 'who' },
           el('div', { class: 'n' }, ent.nom),
           el('div', { class: 'm' }, [ent.siren ? 'SIREN ' + fmtSiren(ent.siren) : 'SIREN à renseigner', ent.adresse].filter(Boolean).join(' · ')),
@@ -686,7 +691,8 @@ export function mountAccountPage(root, opts) {
             const r = await formBox('Modifier l\'entreprise', '', [
               { id: 'nom', label: 'Nom', value: ent.nom, required: true },
               { id: 'adresse', label: 'Adresse', value: ent.adresse, placeholder: '12 rue de la Paix, 75002 Paris' },
-              { id: 'siren', label: 'SIREN', value: fmtSiren(ent.siren), placeholder: '9 chiffres, sur le Kbis', note: 'Vérifié automatiquement.' }], 'Enregistrer',
+              { id: 'siren', label: 'SIREN', value: fmtSiren(ent.siren), placeholder: '9 chiffres, sur le Kbis', note: 'Vérifié automatiquement.' },
+              { id: 'logo', label: 'Logo', action: ent.logo ? 'Changer le logo…' : 'Choisir une image…', onClick: () => logoInput.click(), note: 'PNG, JPEG ou SVG. Tu peux aussi glisser une image sur le logo.' }], 'Enregistrer',
             (v) => api.editEnt(ent.id, v));
             if (r) { toast('Entreprise enregistrée'); afterEnt(r.entreprise); }
           }),
