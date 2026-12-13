@@ -1,5 +1,8 @@
 # Journal des versions
 
+## v1.56 — 2026-12-13
+- Correctif Mac : l'app plantait juste après la connexion à un compte créé avant la v1.55 (l'entreprise Volum n'existait pas encore dans le cloud). Elle se connecte maintenant normalement, et le cloud crée l'entreprise Volum s'il le faut.
+
 ## v1.55 — 2026-12-13
 - Entreprises, gérants et vraie page d'administration (site et Mac, même écran).
   - Mon compte s'ouvre en grand, façon Réglages du Mac : Mon profil, Mes projets, Mon entreprise (gérant), et pour l'administrateur : Entreprises, Personnes, Activité.
