@@ -196,10 +196,10 @@ function showHome() {
   for (const it of list) {
     const p = Store.load(it.id); if (!p) continue;
     const cv = h('canvas', { class: 'thumb' });
-    const card = h('div', { class: 'card', role: 'button', tabindex: 0, onclick: () => editor.open(p) },
+    const card = h('div', { class: 'card', role: 'button', tabindex: 0, onclick: () => openProject(p) },
       cv,
       h('div', { class: 'body' }, h('div', { class: 'name' }, p.name),
-        h('div', { class: 'meta' }, `${p.plans.length} plan${p.plans.length > 1 ? 's' : ''} · ${new Date(p.updated).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`)),
+        h('div', { class: 'meta' }, `${p.plans.length ? p.plans.length + ' plan' + (p.plans.length > 1 ? 's' : '') : 'Pas encore de plan'} · ${new Date(p.updated).toLocaleDateString('fr-FR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })}`)),
       h('button', { class: 'del', 'data-tip': 'Supprimer', onclick: async (e) => {
         e.stopPropagation();
         if (await confirmBox('Supprimer « ' + p.name + ' » ?', 'Le projet sera effacé de ce navigateur.' + (Cloud.connected() && it.cloudName ? ' Sa copie reste dans ton cloud (tu la retrouves plus bas, dans « Dans le cloud »).' : ''), 'Supprimer')) { Store.remove(p.id); showHome(); }
@@ -214,7 +214,7 @@ function showHome() {
     h('button', { class: 'link-btn', onclick: () => showAbout() }, 'À propos de Volum' + (VERSION.version ? ' v' + VERSION.version : '')));
 }
 
-// ---------- compte et cloud (v1.52) ----------
+// ---------- compte et cloud (v1.53) ----------
 const initials = (c) => (c?.nom || c?.identifiant || '?').split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase();
 const CLOUD_ICON = '<path d="M7 18h10a4 4 0 0 0 .6-7.95A6 6 0 0 0 6.1 9.1 4.5 4.5 0 0 0 7 18Z"/>';
 const fmtSize = (n) => (n > 1e6 ? (n / 1e6).toFixed(1).replace('.', ',') + ' Mo' : Math.max(1, Math.round(n / 1e3)) + ' ko');
@@ -263,7 +263,7 @@ async function openFromCloud(nom) {
     const json = await Cloud.downloadProject(nom);
     const p = importProject(json, nom);
     p.cloudName = nom;
-    editor.open(p);
+    openProject(p);
   } catch (e) {
     await dialog('Ouverture impossible', e.message || String(e), [], 'OK');
   }
@@ -364,6 +364,26 @@ function showAccount(tab = 'connexion') {
   }
   box.append(actions(h('button', { type: 'button', class: 'btn primary', onclick: close }, 'OK')));
   Cloud.refreshAccount().catch(() => {});
+}
+
+/** Ouvre un projet. S'il n'a aucun plan (fichier .volum vide, projet abîmé…), il est gardé
+ *  et on propose tout de suite d'y créer le premier plan, au lieu de refuser de l'ouvrir. */
+async function openProject(p) {
+  if (p.plans?.length) { editor.open(p); return; }
+  p.plans = [];
+  Store.save(p);
+  const r = await dialog('« ' + p.name + ' » n\'a pas encore de plan',
+    'Ajoute un plan pour commencer. Pour reprendre un plan enregistré, ouvre plutôt son fichier .volum (Ouvrir un fichier).', [
+      { id: 'name', label: 'Nom', value: p.name },
+      { id: 'type', label: 'Type', type: 'select', value: 'piece', options: Object.entries(PLAN_TYPES).map(([k, v]) => [k, v.label]) },
+      { id: 'w', label: 'Largeur', type: 'number', value: 350, unit: 'cm', min: 50 },
+      { id: 'd', label: 'Longueur', type: 'number', value: 300, unit: 'cm', min: 50 },
+    ], 'Créer le plan');
+  if (!r) { if (!editor.project) showHome(); return; }   // reste dans la liste des projets
+  const pl = makePlan(r.name || 'Ma pièce', r.type);
+  if (r.type !== 'maison' && r.w > 0 && r.d > 0) addRectangle(pl, r.w, r.d);
+  p.plans.push(pl);
+  editor.open(p);
 }
 
 async function startNew(type) {
@@ -1968,7 +1988,7 @@ $('#file-input').addEventListener('change', async (e) => {
   if (!f) return;
   try {
     const p = importProject(JSON.parse(await f.text()), f.name.replace(/\.(volum|json)$/i, ''));
-    editor.open(p);
+    await openProject(p);
   } catch (err) {
     await dialog('Ouverture impossible', 'Ce fichier n\'est pas un projet Volum (.volum). ' + (err.message || ''), [], 'OK');
   }
@@ -2121,7 +2141,7 @@ async function start() {
   $('#home-import').onclick = () => $('#file-input').click();
 
   VERSION = (await versionReady) || VERSION;
-  // v1.52 : comptes et cloud (adresse du gardien dans version.json)
+  // v1.53 : comptes et cloud (adresse du gardien dans version.json)
   Cloud.setup({ exportProject, store: Store });
   Cloud.configure(VERSION.cloud);
   addEventListener('volum-enregistre', (e) => Cloud.queue(e.detail));

@@ -654,12 +654,20 @@ enum Store {
     }
 
     static func load() -> Project {
-        guard let d = try? Data(contentsOf: url), let p = try? JSONDecoder().decode(Project.self, from: d) else { return Project() }
+        guard let d = try? Data(contentsOf: url) else { return Project() }
+        guard let p = try? JSONDecoder().decode(Project.self, from: d) else {
+            // Fichier abîmé : le projet s'ouvre vide, mais on garde une copie du fichier pour ne rien perdre.
+            if !d.isEmpty {
+                let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd HH-mm-ss"
+                try? d.write(to: currentDir.appendingPathComponent("projet illisible \(f.string(from: Date())).json"))
+            }
+            return Project()
+        }
         return p
     }
     static func save(_ p: Project) {
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
         if let d = try? e.encode(p) { try? d.write(to: url, options: .atomic) }
-        Cloud.projectSaved()   // v1.52 : une copie part dans le cloud quelques secondes après (si on est connecté)
+        Cloud.projectSaved()   // v1.53 : une copie part dans le cloud quelques secondes après (si on est connecté)
     }
 }

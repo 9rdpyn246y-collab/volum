@@ -945,7 +945,34 @@ final class MainController: NSObject, NSToolbarDelegate {
     /// Clic sur un projet récent : l'ouvre (ou revient simplement dessus s'il est déjà ouvert).
     func openFromHome(_ dir: URL) {
         if dir.standardizedFileURL != Store.currentDir.standardizedFileURL { editor.openProject(dir) }
-        if editor.plan != nil { showingHome = false } else { home.reload() }
+        showOpenedProject()
+    }
+
+    /// Après l'ouverture d'un projet : on passe à l'éditeur. Un projet sans plan s'ouvre aussi
+    /// (avant, rien ne se passait) : on propose tout de suite d'y créer le premier plan.
+    func showOpenedProject() {
+        if editor.plan != nil { showingHome = false; return }
+        home.reload()
+        showingHome = true
+        guard ProcessInfo.processInfo.environment["VOLUM_SMOKE"] == nil else { return }
+        DispatchQueue.main.async { [weak self] in self?.offerFirstPlan() }
+    }
+
+    func offerFirstPlan() {
+        guard editor.project.plans.isEmpty else { return }
+        let a = NSAlert()
+        a.messageText = "« \(Store.projectName) » n'a pas encore de plan"
+        a.informativeText = "Le projet est ouvert. Ajoute un plan pour commencer : dessine-le, ou pars d'un scan iPhone, de photos ou d'une vidéo.\n\nPour reprendre un plan enregistré, ouvre plutôt son fichier .volum (Fichier → Ouvrir un fichier .volum…)."
+        a.addButton(withTitle: "Nouveau plan…")
+        a.addButton(withTitle: "Depuis un scan iPhone…")
+        a.addButton(withTitle: "Depuis des photos ou une vidéo…")
+        a.addButton(withTitle: "Plus tard").keyEquivalent = "\u{1b}"
+        switch a.runModal() {
+        case .alertFirstButtonReturn: newPlanDialog(type: nil)
+        case .alertSecondButtonReturn: scanPlan()
+        case .alertThirdButtonReturn: photoPlan(newProject: false)
+        default: break
+        }
     }
 
     /// Depuis l'accueil, un nouveau plan démarre un nouveau projet (sauf si le projet ouvert est vide).
@@ -1455,7 +1482,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             guard let h = AboutWindow.html(), h.contains("mountAbout"), AboutWindow.text("CHANGELOG", "md").contains("## v") else { print("SMOKE ÉCHEC À propos"); exit(47) }
             AboutWindow.show(); AboutWindow.shared?.window.orderOut(nil)
         }
-        step("compte et cloud (v1.52)") {
+        step("compte et cloud (v1.53)") {
             // mêmes règles que le gardien et le site : nom de fichier propre, empreinte git, .volum toujours identique
             guard Cloud.cleanName(" Ma/chambre:  2 ") == "Ma-chambre- 2", Cloud.cleanName("...") == "Projet",
                   Cloud.gitSha(Data("hello\n".utf8)) == "ce013625030ba8dba906f756967f9e9ca394464a",
@@ -1780,6 +1807,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         step("autre projet") { if let d = Store.listProjects().first(where: { $0.lastPathComponent != "Test auto" }) { ed.openProject(d) } }
         step("retour projet") { if let d = Store.listProjects().first(where: { $0.lastPathComponent == "Test auto" }) { ed.openProject(d) } }
         step("retour accueil") { self.main.showHome(); self.main.home.display(); guard self.main.right.isHidden, self.main.canvas.isHidden else { print("SMOKE ÉCHEC retour accueil"); exit(12) } }
+        // Un projet sans plan doit s'ouvrir (accueil + proposition du 1er plan), sans plantage.
+        step("projet sans plan") {
+            let d = Store.createProject(named: "Test vide")
+            self.main.openFromHome(d)
+            guard Store.currentDir.standardizedFileURL == d.standardizedFileURL, ed.project.plans.isEmpty, ed.plan == nil, self.main.showingHome else { print("SMOKE ÉCHEC projet sans plan"); exit(48) }
+            self.main.refreshVisibility(); self.main.home.display()
+            if let back = Store.listProjects().first(where: { $0.lastPathComponent == "Test auto" }) { ed.openProject(back) }
+            try? FileManager.default.removeItem(at: d)
+        }
         step("ouvrir depuis l'accueil") {
             if let d = Store.listProjects().first(where: { $0.lastPathComponent == "Test auto" }) { self.main.openFromHome(d) }
             guard !self.main.showingHome else { print("SMOKE ÉCHEC ouvrir depuis l'accueil"); exit(13) }
@@ -1877,6 +1913,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
         guard let dir = sender.representedObject as? URL else { return }
         if main.showing3D { main.set3D(false) }
         Editor.shared.openProject(dir)
+        if Store.currentDir.standardizedFileURL == dir.standardizedFileURL { main.showOpenedProject() }
     }
     /// La liste « Ouvrir un projet » est refaite à chaque ouverture du menu.
     func menuNeedsUpdate(_ menu: NSMenu) {

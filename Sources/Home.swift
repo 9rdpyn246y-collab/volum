@@ -191,7 +191,7 @@ final class HomeView: NSView {
     private let stack = NSStackView()
     private let recentTitle = NSTextField(labelWithString: "Projets récents")
     private let recentGrid = NSStackView()
-    // v1.52 : compte et projets du cloud
+    // v1.53 : compte et projets du cloud
     private let accountButton = NSButton(title: "Se connecter", target: nil, action: nil)
     private let cloudTitle = NSTextField(labelWithString: "Dans le cloud")
     private let cloudNote = NSTextField(labelWithString: "Ces projets sont dans ton cloud mais pas dans le dossier de cet ordi. Clique pour les ouvrir ici.")
@@ -305,7 +305,7 @@ final class HomeView: NSView {
 
     @objc private func openAccount() { AccountWindow.show() }
 
-    /// v1.52 : bouton du compte et projets du cloud qui ne sont pas sur cet ordi.
+    /// v1.53 : bouton du compte et projets du cloud qui ne sont pas sur cet ordi.
     private var cloudShown: [String] = []
     private func showCloud() {
         accountButton.isHidden = !Cloud.available

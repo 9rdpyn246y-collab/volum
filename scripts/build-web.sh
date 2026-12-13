@@ -8,7 +8,7 @@ OUT="${1:-_site}"
 SHA="${2:-$(git rev-parse HEAD 2>/dev/null || date +%s)}"
 VERSION=$(python3 -c 'import plistlib;print(plistlib.load(open("Info.plist","rb"))["CFBundleShortVersionString"])')
 SHORT="${SHA:0:12}"
-# v1.52 : adresse du cloud (comptes et projets en ligne), la même que l'app Mac (clé VolumCloudURL d'Info.plist)
+# v1.53 : adresse du cloud (comptes et projets en ligne), la même que l'app Mac (clé VolumCloudURL d'Info.plist)
 CLOUD=$(python3 -c 'import plistlib;print(plistlib.load(open("Info.plist","rb")).get("VolumCloudURL",""))')
 
 rm -rf "$OUT"

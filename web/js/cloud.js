@@ -1,4 +1,4 @@
-// Cloud — comptes Volum et projets en ligne (v1.52). Même logique que Sources/Cloud.swift sur Mac.
+// Cloud — comptes Volum et projets en ligne (v1.53). Même logique que Sources/Cloud.swift sur Mac.
 //
 // Le site parle au « gardien » (cloud/worker.js, sur Cloudflare) ; lui range les projets dans le dépôt GitHub privé
 // volum-projets : projets/<identifiant>/<Nom du projet>.volum. Les projets restent aussi dans ce navigateur :

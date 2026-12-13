@@ -1,4 +1,4 @@
-# Volum Cloud : comptes et projets en ligne (v1.52)
+# Volum Cloud : comptes et projets en ligne (v1.53)
 
 ## Comment ça marche
 
@@ -42,7 +42,7 @@ Ne jamais le supprimer dans Cloudflare : tous les mots de passe deviendraient fa
 
 ## Tester sans rien mettre en ligne
 
-`node` + un faux GitHub : voir les essais de la PR v1.52. Sur le site, `?cloud=<adresse>` force une adresse de gardien.
+`node` + un faux GitHub : voir les essais de la PR v1.53. Sur le site, `?cloud=<adresse>` force une adresse de gardien.
 
 ## Limites (plan gratuit)
 

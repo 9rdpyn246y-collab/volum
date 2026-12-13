@@ -1,4 +1,4 @@
-// Cloud — comptes Volum et projets en ligne (v1.52). Même logique que web/js/cloud.js sur le site.
+// Cloud — comptes Volum et projets en ligne (v1.53). Même logique que web/js/cloud.js sur le site.
 //
 // L'app parle au « gardien » (cloud/worker.js, sur Cloudflare) ; lui range les projets dans le dépôt GitHub privé
 // volum-projets : projets/<identifiant>/<Nom du projet>.volum. Les projets restent dans le dossier de l'ordi

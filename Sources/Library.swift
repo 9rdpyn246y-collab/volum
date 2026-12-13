@@ -480,7 +480,7 @@ enum VolumFormat {
         try data(project, name: name, photosDir: Store.photosDir, embedObjects: embedObjects).write(to: url, options: .atomic)
     }
 
-    /// Le contenu d'un fichier .volum (v1.52 : aussi envoyé tel quel dans le cloud, pour n'importe quel projet du dossier).
+    /// Le contenu d'un fichier .volum (v1.53 : aussi envoyé tel quel dans le cloud, pour n'importe quel projet du dossier).
     static func data(_ project: Project, name: String, photosDir: URL, embedObjects: Bool) throws -> Data {
         var f = VolumFile(name: name, project: project)
         for plan in project.plans {
@@ -509,7 +509,7 @@ enum VolumFormat {
 
     /// Ouvre un fichier .volum : crée un projet dans Documents/Volum, installe les objets embarqués,
     /// et prévient s'il manque des objets (ils s'affichent alors en mode dégradé : une boîte grise aux bonnes dimensions).
-    /// v1.52 : `name` = nom du projet à créer (projet venu du cloud) ; rend le dossier du projet créé.
+    /// v1.53 : `name` = nom du projet à créer (projet venu du cloud) ; rend le dossier du projet créé.
     @discardableResult
     static func open(_ url: URL, as name: String? = nil) -> URL? {
         guard let d = try? Data(contentsOf: url), let f = try? JSONDecoder().decode(VolumFile.self, from: d), f.format == "volum-projet" else {
@@ -526,6 +526,7 @@ enum VolumFormat {
         let e = JSONEncoder(); e.outputFormatting = [.prettyPrinted, .sortedKeys]
         try? e.encode(f.project).write(to: dir.appendingPathComponent("projet.json"), options: .atomic)
         ed.openProject(dir)
+        (NSApp.delegate as? AppDelegate)?.main?.showOpenedProject()
         let missing = missingObjects(f.project)
         if !missing.isEmpty {
             MarcUpdater.showAlert("Il manque \(missing.count == 1 ? "un objet" : "\(missing.count) objets")",

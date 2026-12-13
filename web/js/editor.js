@@ -25,9 +25,9 @@ export const Store = {
     const list = Store.list().filter((x) => x.id !== project.id);
     list.unshift({ id: project.id, name: project.name, updated: project.updated, ...(project.cloudName ? { cloudName: project.cloudName } : {}) });
     localStorage.setItem(KEY_INDEX, JSON.stringify(list));
-    dispatchEvent(new CustomEvent('volum-enregistre', { detail: project }));   // v1.52 : copie dans le cloud (cloud.js)
+    dispatchEvent(new CustomEvent('volum-enregistre', { detail: project }));   // v1.53 : copie dans le cloud (cloud.js)
   },
-  /** v1.52 : nom du fichier de ce projet dans le cloud (gardé sans toucher à la date de modification). */
+  /** v1.53 : nom du fichier de ce projet dans le cloud (gardé sans toucher à la date de modification). */
   setCloudName(id, name) {
     try {
       const p = JSON.parse(localStorage.getItem(keyOf(id)));
@@ -52,8 +52,9 @@ export function newProject(name, type, rect) {
 export function importProject(json, fallbackName) {
   if (Array.isArray(json.objects) && json.objects.length) install(json.objects).catch(() => {});
   const src = json.format === 'volum-projet' ? json.project || {} : json;
+  if (!src.plans && !src.walls && json.format !== 'volum-projet') throw new Error('Aucun plan dans ce fichier.');
+  // Un projet Volum sans plan s'ouvre quand même : on proposera d'y créer le premier plan.
   const plans = (src.plans || (src.walls ? [src] : [])).map(normalizePlan);
-  if (!plans.length) throw new Error('Aucun plan dans ce fichier.');
   return { id: uid(), name: json.name || fallbackName || 'Projet importé', plans, journal: Array.isArray(src.journal) ? src.journal : [], ...(src.info && typeof src.info === 'object' ? { info: src.info } : {}), ...(Array.isArray(src.textures) && src.textures.length ? { textures: src.textures.filter((t) => t && t.id && t.data) } : {}), updated: Date.now() };
 }
 
