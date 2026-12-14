@@ -162,6 +162,7 @@ enum Scene3D {
                 let plate = SCNBox(width: m(i.width), height: m(i.height), length: 0.012, chamferRadius: 0.004)
                 plate.firstMaterial = i.color.flatMap { Materials.hex($0) }.map { material($0, roughness: 0.3) } ?? plasticMat
                 let n = SCNNode(geometry: plate)
+                n.name = "at:" + i.id.uuidString   // v1.57 : la plaque s'attrape directement (mode Éditer), même sur un mur transparent
                 n.position = SCNVector3(m(i.t), m(i.elevation), m(z))
                 node.addChildNode(n)
                 if i.kind == .outlet {

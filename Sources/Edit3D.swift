@@ -19,6 +19,7 @@ enum Pick3D {
         if name == "ceiling" { return .ceiling(p) }
         if name.hasPrefix("item:"), let id = UUID(uuidString: String(name.dropFirst(5))) { return .item(id) }
         if name.hasPrefix("furn:"), let id = UUID(uuidString: String(name.dropFirst(5))) { return .furniture(id) }
+        if name.hasPrefix("at:"), let id = UUID(uuidString: String(name.dropFirst(3))) { return .item(id) }   // prise, interrupteur (v1.57)
         guard name.hasPrefix("wall:"), let id = UUID(uuidString: String(name.dropFirst(5))), let w = plan.wall(id) else { return nil }
         let t = w.project(p).t
         // une porte, une fenêtre, une prise ou un interrupteur à cet endroit du mur ?
@@ -76,6 +77,7 @@ extension MainController {
             while let cur = n, (cur.name ?? "").isEmpty { n = cur.parent }
             guard let name = n?.name else { continue }
             let eye = scnView.pointOfView?.worldPosition ?? SCNVector3(0, 5, 0)
+            if h.node.opacity < 0.5 { continue }   // mur transparent du mode Éditer (v1.57) : on vise à travers
             if let p = Pick3D.make(name: name, hit: h.worldCoordinates, eye: eye, plan: plan) { return p }
         }
         return nil
@@ -217,6 +219,7 @@ extension MainController {
 
     func setBrush(_ b: Brush?) {
         MainController.currentBrush = b
+        if b != nil, edit3D { setEdit3D(false) }   // pinceau et mode Éditer ne vont pas ensemble
         bar3D.brushButton.contentTintColor = b == nil ? nil : Palette.accent
         bar3D.brushButton.state = b == nil ? .off : .on
         if let b = b {

@@ -120,6 +120,13 @@ final class VolumSCNView: SCNView {
     /// Clic simple (sans tourner la vue) : le pinceau (v1.32). Rend vrai s'il a servi.
     var onClick: ((CGPoint) -> Bool)?
     var onEscape: (() -> Bool)?
+    /// Mode Éditer (v1.57) : bouton enfoncé sur un objet (rend vrai s'il est attrapé), glisser, relâcher.
+    var onEditDown: ((CGPoint) -> Bool)?
+    var onEditDrag: ((CGPoint, Bool) -> Void)?
+    var onEditUp: (() -> Void)?
+    /// Touche « r » en mode Éditer : tourner le meuble choisi.
+    var onEditKey: ((String) -> Bool)?
+    private var editGrab = false
     private var downAt: NSPoint?
 
     override func menu(for event: NSEvent) -> NSMenu? {
@@ -200,6 +207,7 @@ final class VolumSCNView: SCNView {
 
     override func keyDown(with e: NSEvent) {
         if !walking, e.keyCode == 53, onEscape?() == true { return }
+        if !walking, let k = e.charactersIgnoringModifiers?.lowercased(), onEditKey?(k) == true { return }
         guard walking else { super.keyDown(with: e); return }
         if e.keyCode == 53 { onExitWalk?(); return }   // Échap
         if let k = key(e) { keys.insert(k) }
@@ -209,6 +217,7 @@ final class VolumSCNView: SCNView {
         if let k = key(e) { keys.remove(k) }
     }
     override func mouseUp(with e: NSEvent) {
+        if editGrab { editGrab = false; downAt = nil; onEditUp?(); return }
         super.mouseUp(with: e)
         guard let d = downAt else { return }
         downAt = nil
@@ -217,11 +226,13 @@ final class VolumSCNView: SCNView {
     }
     override func mouseDown(with e: NSEvent) {
         downAt = e.locationInWindow
+        if !walking, onEditDown?(convert(e.locationInWindow, from: nil)) == true { editGrab = true; window?.makeFirstResponder(self); return }
         guard walking else { super.mouseDown(with: e); return }
         window?.makeFirstResponder(self)
         lastDrag = e.locationInWindow
     }
     override func mouseDragged(with e: NSEvent) {
+        if editGrab { onEditDrag?(convert(e.locationInWindow, from: nil), e.modifierFlags.contains(.option)); return }
         guard walking else { super.mouseDragged(with: e); return }
         yaw -= Double(e.deltaX) * 0.005
         pitch = min(max(pitch - Double(e.deltaY) * 0.004, -1.2), 1.2)
@@ -312,6 +323,7 @@ final class View3DBar: NSView {
     let sunButton = NSButton()
     let brushButton = NSButton()
     let lightButton = NSButton()
+    let editButton = NSButton()
     let exitButton = NSButton()
     let slider = NSSlider(value: View3D.hour, minValue: 6, maxValue: 22, target: nil, action: nil)
     let hourLabel = NSTextField(labelWithString: "")
@@ -326,6 +338,7 @@ final class View3DBar: NSView {
     var onDrop: ((NSPoint) -> Void)?
     var onBrush: ((NSButton) -> Void)?
     var onLights: ((NSButton) -> Void)?
+    var onEdit: (() -> Void)?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -343,6 +356,9 @@ final class View3DBar: NSView {
         brushButton.target = self; brushButton.action = #selector(brush)
         round(lightButton, "lightbulb", "Lumières : allumer ou éteindre les lampes (ou clique sur un interrupteur dans la 3D)")
         lightButton.target = self; lightButton.action = #selector(lights)
+        round(editButton, "arrow.up.and.down.and.arrow.left.and.right", "Éditer : attrape un meuble, une lampe, une prise, une porte… et déplace-le")
+        editButton.setButtonType(.pushOnPushOff)
+        editButton.target = self; editButton.action = #selector(edit)
         round(exitButton, "xmark", "Sortir de la visite (Échap)")
         exitButton.target = self; exitButton.action = #selector(walk)
         person.onClick = { [weak self] in self?.onWalk?() }
@@ -358,7 +374,7 @@ final class View3DBar: NSView {
         NSLayoutConstraint.activate([hint.topAnchor.constraint(equalTo: hintBox.topAnchor, constant: 6), hint.bottomAnchor.constraint(equalTo: hintBox.bottomAnchor, constant: -6),
                                      hint.leadingAnchor.constraint(equalTo: hintBox.leadingAnchor, constant: 9), hint.trailingAnchor.constraint(equalTo: hintBox.trailingAnchor, constant: -9)])
 
-        let buttons = NSStackView(views: [person, sunButton, brushButton, lightButton, exitButton])
+        let buttons = NSStackView(views: [person, editButton, sunButton, brushButton, lightButton, exitButton])
         buttons.orientation = .vertical; buttons.spacing = 8
         let row = NSStackView(views: [hintBox, buttons])
         row.orientation = .horizontal; row.alignment = .top; row.spacing = 8
@@ -394,6 +410,7 @@ final class View3DBar: NSView {
         walking = on
         exitButton.isHidden = !on
         person.isHidden = on
+        editButton.isHidden = on
         flash(note ?? (on ? "Z Q S D ou flèches pour marcher, glisser pour regarder. Clic droit pour ajouter. Échap pour sortir."
                           : "Lâche le personnage dans la pièce pour la visiter. Clic droit pour ajouter un élément."),
               keep: note != nil)
@@ -412,6 +429,12 @@ final class View3DBar: NSView {
     }
 
     @objc private func walk() { onWalk?() }
+    @objc private func edit() { onEdit?() }
+    /// Bouton Éditer allumé (bleu) ou non.
+    func setEditing(_ on: Bool) {
+        editButton.state = on ? .on : .off
+        editButton.contentTintColor = on ? Palette.accent : nil
+    }
     @objc private func brush() { onBrush?(brushButton) }
     @objc private func lights() { onLights?(lightButton) }
     @objc private func showSun() { popover.show(relativeTo: sunButton.bounds, of: sunButton, preferredEdge: .minX) }
