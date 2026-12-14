@@ -1012,7 +1012,7 @@ final class PlanCanvas: NSView {
             color.setStroke()
             let n = w.normal * (w.thickness / 2)
             if i.kind == .window {
-                // fenêtre : symbole selon son type (battante, oscillo, soufflet, coulissante, fixe, porte-fenêtre, baie), v1.58
+                // fenêtre : symbole selon son type (battante, oscillo, soufflet, coulissante, fixe, porte-fenêtre, baie), v1.59
                 _ = n
                 for part in Windows.symbol(w, i) {
                     let path = NSBezierPath()

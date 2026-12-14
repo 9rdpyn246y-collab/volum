@@ -905,7 +905,7 @@ export class PlanCanvas {
       g.strokeStyle = sel ? PAL.accent : PAL.ink;
       const n = mul(wallNormal(w), w.thickness / 2), V = (p) => this.toView(p);
       if (i.kind === 'window') {
-        // fenêtre : symbole selon son type (battante, oscillo, soufflet, coulissante, fixe, porte-fenêtre, baie), v1.58
+        // fenêtre : symbole selon son type (battante, oscillo, soufflet, coulissante, fixe, porte-fenêtre, baie), v1.59
         for (const part of windowSymbol(w, i)) {
           const st = part.style;
           g.lineWidth = st === 'frame' ? 1.5 : 1;
