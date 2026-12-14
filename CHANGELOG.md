@@ -1,5 +1,13 @@
 # Journal des versions
 
+## v1.57 — 2026-12-14
+- Plusieurs types de lampes, comme pour les portes (site et Mac) : suspension, ampoule à douille, plafonnier, spot encastré, applique murale, réglette LED, ruban LED et hublot extérieur.
+  - Choisis le type dans le panneau de droite : la taille, la hauteur et le symbole du plan suivent. Le dernier type choisi sert pour les lampes suivantes.
+  - Règle l'ampoule : culot (E27, E14, GU10…), puissance LED en watts (avec les lumens) et teinte, du blanc chaud (2700 K) à la lumière du jour (6500 K). « La même ampoule pour toutes les lampes de ce type » en un clic.
+  - En 3D, chaque type a sa forme, et une fois allumée la lampe éclaire avec sa teinte et sa puissance.
+  - L'applique et le hublot s'accrochent au mur le plus proche ; la réglette et le ruban LED se dessinent à leur longueur, à l'horizontale, à la verticale ou en biais.
+  - Schéma électrique et devis : le bon symbole pour chaque type, et une nouvelle partie « Luminaires et ampoules » dans le devis (prix modifiables). Les métrés listent les luminaires par type, culot, puissance et teinte.
+
 ## v1.56 — 2026-12-13
 - Correctif Mac : l'app plantait juste après la connexion à un compte créé avant la v1.55 (l'entreprise Volum n'existait pas encore dans le cloud). Elle se connecte maintenant normalement, et le cloud crée l'entreprise Volum s'il le faut.
 - « Modifier l'entreprise » : les mots « null » ont disparu, et on peut choisir le logo depuis ce formulaire.

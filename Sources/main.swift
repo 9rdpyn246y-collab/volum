@@ -134,7 +134,7 @@ final class PlansSidebar: NSView, NSOutlineViewDataSource, NSOutlineViewDelegate
                 case .lamp: group = "Lampes"
                 }
                 let sub = it.kind.isOpening ? "\(safeInt(it.width)) × \(safeInt(it.height))" : "à \(safeInt(it.elevation)) cm du sol"
-                add(r, group, PlanNode(.element(.item(it.id)), it.isSpot ? "Spot encastré" : it.kind.label, sub))
+                add(r, group, PlanNode(.element(.item(it.id)), it.kind == .lamp ? Lights.name(it) : it.kind.label, sub))
             }
             for f in plan.furniture {
                 add(roomOf(f.pos), "Meubles", PlanNode(.element(.furniture(f.id)), f.name, "\(safeInt(f.width)) × \(safeInt(f.depth))"))
@@ -1704,6 +1704,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             self.main.set3D(false)
             View3D.lampsOff = []
             print("SMOKE lumières : \(list.count) lampe(s), éteinte = 0 lumière")
+        }
+        step("types de lampes") {   // v1.57 : chaque type dans le plan, la 3D, le panneau, les métrés et le schéma
+            guard var p = ed.plan else { exit(50) }
+            var ids: [UUID] = []
+            for (k, t) in Lights.types.enumerated() {
+                var it = Item.make(.lamp); it.pos = Pt(x: 30 + Double(k) * 40, y: 25)
+                Lights.setType(&it, t.id, top: p.wallHeight, remember: false)
+                if t.id == "ruban" { it.angle = 90; it.kelvin = 4000; it.watts = 30 }
+                guard ElecSymbols.of(it)?.id == t.sym else { print("SMOKE ÉCHEC types de lampes : symbole de \(t.name)"); exit(50) }
+                p.items.append(it); ids.append(it.id)
+            }
+            let parts = p.items.filter { ids.contains($0.id) }.map { Lights.parts(p, $0) }
+            guard parts.allSatisfy({ !$0.parts.isEmpty && !$0.lights.isEmpty }) else { print("SMOKE ÉCHEC types de lampes : 3D"); exit(50) }
+            _ = Scene3D.build(p)
+            ed.edit { $0 = p }
+            guard Quantities.tables(ed.project).contains(where: { $0.title == "Luminaires et ampoules" }) else { print("SMOKE ÉCHEC types de lampes : métrés"); exit(50) }
+            for id in ids { ed.selection = .item(id); self.main.inspector.reload(); self.main.canvas.display() }
+            ed.edit { $0.items.removeAll { ids.contains($0.id) } }
+            ed.selection = nil
+            print("SMOKE types de lampes : \(Lights.types.count) types")
         }
         step("personnalisation (couleurs)") {
             guard var p = ed.plan else { print("SMOKE ÉCHEC couleurs : pas de plan"); exit(43) }

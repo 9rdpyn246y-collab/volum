@@ -48,6 +48,7 @@ enum Quantities {
         out += wallTables(plans)
         out.append(structureTable(plans))
         out.append(electricTable(plans))
+        if let lt = lampTable(plans) { out.append(lt) }   // v1.57
         out.append(terrainTable(plans))
         out.append(furnitureTable(plans))
         return out
@@ -181,6 +182,24 @@ enum Quantities {
         }
         return Table(title: "Électricité", cols: ["Niveau", "Prises", "Interrupteurs", "Points lumineux", "Spots", "Circuits"],
                      rows: rows, total: rows.count > 1 ? ["Total"] + tot.map(String.init) : nil, note: nil)
+    }
+
+    /// Luminaires et ampoules, par type (v1.57) : de quoi faire la liste des achats.
+    private static func lampTable(_ plans: [Plan]) -> Table? {
+        var order: [String] = [], groups: [String: (i: Item, n: Int, len: Double)] = [:]
+        for p in plans { for i in p.items where i.kind == .lamp {
+            let k = [Lights.name(i), Lights.socket(i), Lights.wattsText(Lights.watts(i)), String(Lights.kelvin(i))].joined(separator: "|")
+            if groups[k] == nil { order.append(k); groups[k] = (i, 0, 0) }
+            groups[k]!.n += 1
+            if Lights.isLinear(i) { groups[k]!.len += i.width }
+        } }
+        guard !order.isEmpty else { return nil }
+        let rows = order.map { k -> [String] in
+            let g = groups[k]!
+            return [Lights.name(g.i), Lights.socket(g.i), Lights.wattsText(Lights.watts(g.i)) + " W", "\(Lights.kelvin(g.i)) K", String(g.n),
+                    g.len > 0 ? String(format: "%.2f", g.len / 100).replacingOccurrences(of: ".", with: ",") + " m" : ""]
+        }
+        return Table(title: "Luminaires et ampoules", cols: ["Type", "Culot", "Puissance (LED)", "Teinte", "Quantité", "Longueur"], rows: rows, total: nil, note: nil)
     }
 
     private static func terrainTable(_ plans: [Plan]) -> Table {

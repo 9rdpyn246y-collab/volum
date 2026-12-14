@@ -6,7 +6,7 @@
 // Le même fichier sert au site et à l'app Mac (chargé avec schema.js dans la fenêtre « Schéma électrique »).
 // Tout ce qui est en haut de ce fichier a un nom à lui (le Mac colle les fichiers dans un seul script).
 import { panelOf, pointsOf, cableName, sectionFor, folioOf, cartouche, text, line } from './schema.js';
-import { symbol, symbolOf, svgOps } from './symbols.js';
+import { symbol, symbolOf, svgOps, lampStyle } from './symbols.js';
 
 const epEsc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const epNum = (v, d = 2) => (Math.round(v * 10 ** d) / 10 ** d).toLocaleString('fr-FR', { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -133,7 +133,7 @@ export function panelSVG(plan, sel = '', withHits = true) {
 
 // ---------- nomenclature et devis ----------
 // Prix indicatifs HT (France, fin 2026), modifiables ligne par ligne dans le devis (panel.prices).
-const SYM_PRICE = { prise: 6, 'prise-double': 12, 'prise-commandee': 10, 'prise-etanche': 12, usb: 25, point: 5, applique: 5, spot: 15, reglette: 20, 'point-attente': 3, exterieur: 15,
+const SYM_PRICE = { prise: 6, 'prise-double': 12, 'prise-commandee': 10, 'prise-etanche': 12, usb: 25, point: 5, applique: 5, spot: 15, reglette: 20, ruban: 8, 'point-attente': 3, exterieur: 15,
   interrupteur: 6, double: 9, 'va-et-vient': 7, poussoir: 7, variateur: 25, detecteur: 30, telerupteur: 25, sonnette: 25, alarme: 30, 'borne-ve': 650 };
 const CONDUIT = { encastre: ['Gaine ICTA', 0.35, 0.45, 0.6], tube: ['Tube IRL', 0.8, 1.0, 1.4], apparent: ['Moulure 32 × 12', 2.5, 2.5, 3.5] };
 const CABLE_PRICE = { 1.5: 0.75, 2.5: 1.1, 4: 2, 6: 2.9, 10: 5, 16: 8 };
@@ -171,6 +171,16 @@ export function bom(plan) {
       const spec = s.group === 'Circuits spécialisés';
       add('sym-' + s.id, 'Appareillage', spec ? `${s.name} : ${c.amps >= 32 ? 'sortie de câble 32 A' : 'prise spécialisée'}` : s.name + (mode === 'apparent' ? ' (saillie)' : ''), n, 'u', SYM_PRICE[s.id] ?? (spec ? (c.amps >= 32 ? 8 : 6) : 8));
     }
+  }
+  // luminaires et ampoules posés sur le plan, selon leur type (v1.57)
+  for (const i of plan.items || []) {
+    if (i.kind !== 'lamp') continue;
+    const st = lampStyle(i), sock = i.socket || st.socket, w = +i.watts > 0 ? +i.watts : st.watts, k = [2700, 3000, 4000, 6500].includes(+i.kelvin) ? +i.kelvin : 2700;
+    const key = `lum-${i.style || 'suspension'}-${sock}-${w}-${k}`;
+    if (st.perMeter) {
+      add(key, 'Luminaires et ampoules', `${st.supply} ${w} W, ${k} K`, Math.round(+i.width || 200) / 100, 'm', st.price);
+      add('lum-alim-ruban', 'Luminaires et ampoules', 'Alimentation de ruban LED', 1, 'u', 25);
+    } else add(key, 'Luminaires et ampoules', `${st.supply} · ${sock} ${w} W ${k} K`, 1, 'u', st.price);
   }
   add('mo-tableau', 'Main d\'œuvre', 'Pose et câblage du tableau', 3 + 0.25 * (plan.circuits || []).length, 'h', rate);
   add('mo-points', 'Main d\'œuvre', `Pose des points (${points}), passage des câbles`, Math.round(points * 0.75 * 4) / 4 + Math.round(runs.reduce((n, r) => n + r.length, 0) / 40 * 4) / 4, 'h', rate);

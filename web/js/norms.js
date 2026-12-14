@@ -1,6 +1,7 @@
 // Norms — la norme NF C 15-100 pour un plan juste (même logique que Sources/Norms.swift de l'app Mac) :
 // prises et points lumineux par pièce, interrupteur à chaque porte, hauteurs, volumes de la salle de bain.
 import { P, add, mul, dist, wallLength, wallNormal, wallPoint, findRooms, centroid, makeItem, furnCorners } from './model.js';
+import { lampType } from './lights.js';
 
 export const USAGES = {
   sejour: { label: 'Séjour / salon', short: 'Séjour' },
@@ -14,6 +15,8 @@ export const USAGES = {
 };
 
 export const isSpot = (i) => i.kind === 'lamp' && i.style === 'spot';
+/** Point de centre (suspension, ampoule, plafonnier, réglette) : ce que la norme demande au plafond (v1.57). */
+export const isCenter = (i) => i.kind === 'lamp' && !!lampType(i).center;
 
 export function pointIn(p, poly) {
   let inside = false;
@@ -101,7 +104,7 @@ export function checkNorms(plan) {
     if (guessed && u === 'autre') out.push({ level: 0, text: `Pièce de ${fr(area)} m² : indique son type pour vérifier les bons minimums.`, at: c });
     if (outlets < need) out.push({ level: 1, text: `${name} : ${outlets} prise${outlets > 1 ? 's' : ''}, il en faut au moins ${need}${u === 'cuisine' && need === 6 ? ' (dont 4 au-dessus du plan de travail)' : ''}.`, at: c });
     if (!lamps.length) out.push({ level: 1, text: `${name} : aucun point lumineux. Il en faut au moins un au plafond (ou une applique).`, at: c });
-    else if (['sejour', 'chambre', 'cuisine'].includes(u) && lamps.every(isSpot)) out.push({ level: 1, text: `${name} : des spots, mais pas de point de centre. La norme demande un point au plafond avec une prise DCL.`, at: c });
+    else if (['sejour', 'chambre', 'cuisine'].includes(u) && !lamps.some(isCenter)) out.push({ level: 1, text: `${name} : pas de point de centre (suspension, plafonnier…). La norme demande un point au plafond avec une prise DCL.`, at: c });
     const switches = inside.filter((i) => i.kind === 'lightSwitch').map((i) => itemPoint(i, plan));
     for (const w of roomWalls(r, plan)) {
       for (const d of plan.items.filter((i) => i.kind === 'door' && i.wallID === w.id)) {
@@ -146,7 +149,7 @@ export function completeNorms(plan) {
     const side = (w) => (pointIn(add(wallPoint(w, wallLength(w) / 2), mul(wallNormal(w), w.thickness / 2 + 5)), r.pts) ? 1 : -1);
     const ceiling = rw.length ? Math.max(...rw.map((w) => w.height)) : 250;
     const lamps = plan.items.filter((i) => i.kind === 'lamp' && pointIn(i.pos, r.pts));
-    if (!lamps.length || (['sejour', 'chambre', 'cuisine'].includes(u) && lamps.every(isSpot))) {
+    if (!lamps.length || (['sejour', 'chambre', 'cuisine'].includes(u) && !lamps.some(isCenter))) {
       const l = makeItem('lamp'); l.pos = roomCenter(r); l.elevation = Math.max(ceiling - 20, 10);
       plan.items.push(l); added++;
     }

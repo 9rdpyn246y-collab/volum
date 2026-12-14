@@ -186,70 +186,76 @@ enum Scene3D {
             }
         }
 
-        // lampes : une boule lumineuse et une vraie lumière
+        // lampes (v1.57, voir Lights) : suspension, ampoule, plafonnier, spot, applique, réglette, ruban LED, hublot,
+        // avec la teinte et la puissance de l'ampoule ; une vraie lumière pour chacune
         var spotShadows = 0
-        for i in plan.items where i.isSpot {
-            // spot encastré : un petit disque lumineux au ras du plafond, qui éclaire vers le bas
-            let ceiling = plan.wallHeight
-            let disc = SCNCylinder(radius: m(max(i.width, 4) / 2), height: 0.01)
-            let mat = material(NSColor(calibratedRed: 1, green: 0.97, blue: 0.88, alpha: 1))
+        for i in plan.items where i.kind == .lamp {
             let off = View3D.lampsOff.contains(i.id)   // lampe éteinte (v1.34)
-            mat.emission.contents = off ? NSColor.black : NSColor(calibratedRed: 1, green: 0.93, blue: 0.75, alpha: 1)
-            if off { mat.diffuse.contents = NSColor(white: 0.88, alpha: 1) }
-            disc.firstMaterial = mat
-            let n = SCNNode(geometry: disc)
-            n.name = "item:" + i.id.uuidString
-            n.position = SCNVector3(m(i.pos.x), m(min(i.elevation, ceiling) - 0.6), m(i.pos.y))
-            root.addChildNode(n)
-            let ring = SCNTorus(ringRadius: m(max(i.width, 4) / 2 + 0.6), pipeRadius: 0.004)
-            ring.firstMaterial = material(NSColor(white: 0.85, alpha: 1))
-            let rn = SCNNode(geometry: ring); rn.position = n.position
-            root.addChildNode(rn)
-            let light = SCNLight()
-            light.type = .spot
-            light.color = NSColor(calibratedRed: 1, green: 0.9, blue: 0.72, alpha: 1)
-            light.intensity = off ? 0 : 450
-            light.spotInnerAngle = 30
-            light.spotOuterAngle = 75
-            light.attenuationStartDistance = 0.3
-            light.attenuationEndDistance = 6
-            if spotShadows < 6 {
-                light.castsShadow = true; light.shadowMode = .deferred
-                light.shadowColor = NSColor(white: 0, alpha: 0.45); light.shadowSampleCount = 4
-                spotShadows += 1
+            let tint = Lights.tint(i), tc = NSColor(calibratedRed: CGFloat(tint.r), green: CGFloat(tint.g), blue: CGFloat(tint.b), alpha: 1)
+            let (parts, lights) = Lights.parts(plan, i)
+            for q in parts {
+                let geo: SCNGeometry
+                switch q.s {
+                case .box: geo = SCNBox(width: m(q.l), height: m(q.h), length: m(q.d), chamferRadius: 0)
+                case .cyl, .disc: geo = SCNCylinder(radius: m(q.r), height: m(q.h))
+                case .sphere: geo = SCNSphere(radius: m(q.r))
+                case .dome: let sp = SCNSphere(radius: m(q.r)); sp.segmentCount = 32; geo = sp
+                case .cone: geo = SCNCone(topRadius: 0.004, bottomRadius: m(q.r), height: m(q.h))
+                }
+                let mat: SCNMaterial
+                switch q.mat {
+                case .glow:
+                    mat = material(off ? NSColor(white: 0.88, alpha: 1) : NSColor(calibratedRed: 1, green: 0.99, blue: 0.96, alpha: 1), roughness: 0.4)
+                    mat.emission.contents = off ? NSColor.black : tc
+                case .shade: mat = material(NSColor(calibratedRed: 0.95, green: 0.93, blue: 0.9, alpha: 1), roughness: 0.7); mat.isDoubleSided = true
+                case .dark: mat = material(NSColor(calibratedRed: 0.17, green: 0.18, blue: 0.22, alpha: 1))
+                case .metal: mat = material(NSColor(white: 0.76, alpha: 1), roughness: 0.35); mat.metalness.contents = 0.6
+                case .white: mat = material(NSColor(white: 0.93, alpha: 1), roughness: 0.5)
+                }
+                geo.firstMaterial = mat
+                let n = SCNNode(geometry: geo)
+                n.name = "item:" + i.id.uuidString
+                n.position = SCNVector3(m(q.x), m(q.z), m(q.y))
+                switch q.s {
+                case .box: n.eulerAngles.y = CGFloat(-q.ang)
+                case .disc:
+                    // l'axe du cylindre (y) tourné vers la normale du mur
+                    let ax = simd_normalize(SIMD3<Float>(Float(q.axis.x), 0, Float(q.axis.y)))
+                    n.simdOrientation = simd_quatf(from: SIMD3<Float>(0, 1, 0), to: ax)
+                case .dome:
+                    // demi-boule sous le plafond : on aplatit la boule et on garde sa moitié basse (le haut est dans le plafond)
+                    n.scale = SCNVector3(1, CGFloat(q.h / max(q.r, 0.1)), 1)
+                default: break
+                }
+                n.castsShadow = q.mat != .glow
+                root.addChildNode(n)
             }
-            let ln = SCNNode()
-            ln.light = light
-            ln.position = SCNVector3(m(i.pos.x), m(min(i.elevation, ceiling) - 2), m(i.pos.y))
-            ln.eulerAngles.x = -.pi / 2
-            root.addChildNode(ln)
-        }
-        for i in plan.items where i.kind == .lamp && !i.isSpot {
-            let bulb = SCNSphere(radius: m(i.width / 2))
-            let mat = material(NSColor(calibratedRed: 1, green: 0.95, blue: 0.8, alpha: 1))
-            let off = View3D.lampsOff.contains(i.id)   // lampe éteinte (v1.34)
-            mat.emission.contents = off ? NSColor.black : NSColor(calibratedRed: 1, green: 0.9, blue: 0.65, alpha: 1)
-            if off { mat.diffuse.contents = NSColor(white: 0.88, alpha: 1) }
-            bulb.firstMaterial = mat
-            let n = SCNNode(geometry: bulb)
-            n.name = "item:" + i.id.uuidString
-            n.position = SCNVector3(m(i.pos.x), m(i.elevation), m(i.pos.y))
-            let light = SCNLight()
-            light.type = .omni
-            light.color = NSColor(calibratedRed: 1, green: 0.88, blue: 0.7, alpha: 1)
-            light.intensity = off ? 0 : 900
-            light.attenuationStartDistance = 0.5
-            light.attenuationEndDistance = 8
-            n.light = light
-            root.addChildNode(n)
-            // fil jusqu'au plafond
-            let ceiling = plan.wallHeight
-            if ceiling > i.elevation + 2 {
-                let wire = SCNCylinder(radius: 0.004, height: m(ceiling - i.elevation))
-                wire.firstMaterial = material(NSColor(white: 0.15, alpha: 1))
-                let wn = SCNNode(geometry: wire)
-                wn.position = SCNVector3(m(i.pos.x), m((ceiling + i.elevation) / 2), m(i.pos.y))
-                root.addChildNode(wn)
+            for l in lights {
+                let light = SCNLight()
+                light.color = tc
+                light.attenuationEndDistance = 6
+                if l.spot {
+                    light.type = .spot
+                    light.intensity = off ? 0 : 450 * CGFloat(l.power)
+                    light.spotInnerAngle = 30; light.spotOuterAngle = 75
+                    light.attenuationStartDistance = 0.3
+                    if spotShadows < 6 {
+                        light.castsShadow = true; light.shadowMode = .deferred
+                        light.shadowColor = NSColor(white: 0, alpha: 0.45); light.shadowSampleCount = 4
+                        spotShadows += 1
+                    }
+                } else {
+                    light.type = .omni
+                    light.intensity = off ? 0 : 900 * CGFloat(l.power)
+                    light.attenuationStartDistance = 0.5
+                    light.attenuationEndDistance = 8
+                }
+                let ln = SCNNode()
+                ln.name = "item:" + i.id.uuidString
+                ln.light = light
+                ln.position = SCNVector3(m(l.x), m(l.z), m(l.y))
+                if l.spot { ln.eulerAngles.x = -.pi / 2 }
+                root.addChildNode(ln)
             }
         }
 

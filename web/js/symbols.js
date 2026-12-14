@@ -35,6 +35,7 @@ export const SYMBOLS = [
   { id: 'applique', name: 'Applique murale', group: 'Éclairage', kind: 'lamp', ops: [['c', 0, 0, 7], ...X(0, 0, 7), ['l', -9, 10, 9, 10], ['l', 0, 7, 0, 10]] },
   { id: 'spot', name: 'Spot encastré', group: 'Éclairage', kind: 'lamp', ops: [['c', 0, 0, 6], ['C', 0, 0, 2]] },
   { id: 'reglette', name: 'Réglette (tube)', group: 'Éclairage', kind: 'lamp', ops: [['l', -11, 0, 11, 0], ['l', -11, -4, -11, 4], ['l', 11, -4, 11, 4]] },
+  { id: 'ruban', name: 'Ruban LED', group: 'Éclairage', kind: 'lamp', ops: [['l', -11, 0, -7, 0], ['l', -3, 0, 1, 0], ['l', 5, 0, 9, 0], ['C', -9, 0, 1.4], ['C', -1, 0, 1.4], ['C', 7, 0, 1.4], ['t', 0, -7, 5, 'LED']] },
   { id: 'point-attente', name: 'Point d\'attente (DCL)', group: 'Éclairage', kind: 'lamp', ops: [['c', 0, 0, 9], ...X(0, 0, 9), ['t', 0, -12, 5, 'DCL']] },
   { id: 'exterieur', name: 'Éclairage extérieur', group: 'Éclairage', kind: 'lamp', ops: [['c', 0, 0, 9], ...X(0, 0, 9), ['l', -12, 12, 12, 12]] },
   // commandes
@@ -78,11 +79,24 @@ export const BOARD = {
   contacteur: [['l', 0, -20, 0, -7], ['r', -9, -7, 18, 14], ['t', 0, 0.5, 6, 'HC'], ['l', 0, 7, 0, 20]],
 };
 
+/** Types de lampes (v1.57) : symbole, ampoule par défaut et prix indicatif HT du luminaire (devis). Le reste (taille, 3D) est dans
+ *  web/js/lights.js ; même liste dans Sources/Lights.swift. Ici pour que le schéma et le devis (aussi chargés sur Mac) les aient. */
+export const LAMP_STYLES = {
+  '': { sym: 'point', name: 'Suspension', socket: 'E27', watts: 8, price: 35, supply: 'Suspension avec abat-jour' },
+  ampoule: { sym: 'point', name: 'Ampoule (douille)', socket: 'E27', watts: 8, price: 9, supply: 'Douille et ampoule' },
+  plafonnier: { sym: 'point', name: 'Plafonnier', socket: 'LED intégrée', watts: 18, price: 45, supply: 'Plafonnier LED' },
+  spot: { sym: 'spot', name: 'Spot encastré', socket: 'GU10', watts: 5, price: 4, supply: 'Ampoule' },
+  applique: { sym: 'applique', name: 'Applique murale', socket: 'E14', watts: 5, price: 40, supply: 'Applique murale' },
+  reglette: { sym: 'reglette', name: 'Réglette LED', socket: 'LED intégrée', watts: 18, price: 30, supply: 'Réglette LED' },
+  ruban: { sym: 'ruban', name: 'Ruban LED', socket: 'LED intégrée', watts: 20, price: 12, perMeter: true, supply: 'Ruban LED' },
+  hublot: { sym: 'exterieur', name: 'Hublot (extérieur, IP44)', socket: 'E27', watts: 10, price: 30, supply: 'Hublot extérieur IP44' },
+};
+export const lampStyle = (i) => LAMP_STYLES[i.style || ''] || LAMP_STYLES[''];
 export const symbol = (id) => SYMBOLS.find((s) => s.id === id) || null;
 /** Le symbole d'un élément du plan (prise, lampe, interrupteur), avec ceux d'avant la v1.30. */
 export function symbolOf(i) {
   if (i.symbol && symbol(i.symbol)) return symbol(i.symbol);
-  if (i.kind === 'lamp') return symbol(i.style === 'spot' ? 'spot' : 'point');
+  if (i.kind === 'lamp') return symbol(lampStyle(i).sym) || symbol('point');   // le symbole du type de lampe (v1.57)
   if (i.kind === 'lightSwitch') return symbol('interrupteur');
   if (i.kind === 'outlet') return symbol('prise');
   return null;

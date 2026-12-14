@@ -41,7 +41,7 @@ enum PlanDiff {
 
         // portes, fenêtres, prises, interrupteurs, lampes
         for i in b.items {
-            let label = i.isSpot ? "Spot" : i.kind.label
+            let label = i.kind == .lamp ? Lights.name(i) : i.kind.label
             let whereText: String = {
                 guard let wid = i.wallID, let w = b.walls.first(where: { $0.id == wid }) else { return "" }
                 return " sur le \(wallName(w, in: b)), à \(cm(i.t)) cm du début"
@@ -52,7 +52,7 @@ enum PlanDiff {
             if old != i { lines.append("Modifié : \(label.lowercased())\(whereText)"); changed.insert(i.id) }
         }
         for i in a.items where !b.items.contains(where: { $0.id == i.id }) {
-            lines.append("Enlevé : \((i.isSpot ? "Spot" : i.kind.label).lowercased())")
+            lines.append("Enlevé : \((i.kind == .lamp ? Lights.name(i) : i.kind.label).lowercased())")
         }
 
         // murs

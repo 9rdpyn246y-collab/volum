@@ -131,8 +131,8 @@ enum Norms {
             }
             if lamps.isEmpty {
                 out.append(NormIssue(level: 1, text: "\(name) : aucun point lumineux. Il en faut au moins un au plafond (ou une applique).", at: r.center))
-            } else if [.sejour, .chambre, .cuisine].contains(u) && lamps.allSatisfy(\.isSpot) {
-                out.append(NormIssue(level: 1, text: "\(name) : des spots, mais pas de point de centre. La norme demande un point au plafond avec une prise DCL.", at: r.center))
+            } else if [.sejour, .chambre, .cuisine].contains(u) && !lamps.contains(where: Lights.isCenter) {
+                out.append(NormIssue(level: 1, text: "\(name) : pas de point de centre (suspension, plafonnier…). La norme demande un point au plafond avec une prise DCL.", at: r.center))
             }
             // un interrupteur près de chaque porte de la pièce
             let switches = inside.filter { $0.kind == .lightSwitch }.map { point(of: $0, in: plan) }
@@ -200,7 +200,7 @@ enum Norms {
 
             // 1. point lumineux
             var lamps = plan.items.filter { $0.kind == .lamp && pointIn($0.pos, r.inner) }
-            if lamps.isEmpty || ([.sejour, .chambre, .cuisine].contains(u) && lamps.allSatisfy(\.isSpot)) {
+            if lamps.isEmpty || ([.sejour, .chambre, .cuisine].contains(u) && !lamps.contains(where: Lights.isCenter)) {
                 var l = Item.make(.lamp); l.pos = r.center; l.elevation = max(ceiling - 20, 10)
                 plan.items.append(l); lamps.append(l); added += 1
             }

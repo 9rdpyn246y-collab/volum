@@ -8,6 +8,7 @@ import * as Bld from './building.js';
 import { slabOf, baseOf } from './structure.js';
 import * as Ter from './terrain.js';
 import { doorParts } from './doors.js';
+import * as Lights from './lights.js';
 
 const m = (cm) => cm / 100;
 const WALK_EYE = 160, WALK_RADIUS = 22;
@@ -408,30 +409,42 @@ export class Scene3D {
     for (const i of plan.items) {
       if (ITEM_KINDS[i.kind].opening) continue;
       tag = i.kind === 'lightSwitch' ? { wall: i.wallID, sw: i.id } : ITEM_KINDS[i.kind].onWall ? { wall: i.wallID } : { item: i.id };
-      if (i.kind === 'lamp' && i.style === 'spot') {
-        // spot encastré : petit disque lumineux au ras du plafond, lumière vers le bas
-        const x = m(i.pos.x), z = m(i.pos.y), top = m(plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : 250);
-        const disc = new THREE.Mesh(new THREE.CylinderGeometry(m(Math.max(i.width, 4)) / 2, m(Math.max(i.width, 4)) / 2, 0.01, 24), mat('#FFF6DA', { emissive: '#FFE9B0' }).clone());
-        disc.position.set(x, top - 0.008, z); disc.userData.pick = tag; R.add(disc); part(i.id).glow.push(disc);
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(m(Math.max(i.width, 4)) / 2 + 0.006, 0.004, 8, 24), mat('#D9D9D9'));
-        ring.rotation.x = Math.PI / 2; ring.position.set(x, top - 0.008, z); R.add(ring);
-        if (lights++ < 10) {
-          const l = new THREE.SpotLight('#FFE6B0', 2.2, 6, Math.PI / 3, 0.6, 1.6);
-          l.position.set(x, top - 0.03, z); l.target.position.set(x, 0, z); l.castShadow = lights <= 4; l.shadow.mapSize.set(512, 512); l.shadow.bias = -0.001; l.userData.base = l.intensity; l.userData.lamp = i.id; part(i.id).lights.push(l); this.lampLights.push(l); R.add(l); R.add(l.target);
-        }
-        continue;
-      }
       if (i.kind === 'lamp') {
-        const x = m(i.pos.x), z = m(i.pos.y), top = m(plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : 250);
-        const y = Math.min(m(i.elevation), top - 0.05);
-        const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, Math.max(top - y, 0.01)), mat('#2B2F38'));
-        cord.position.set(x, (top + y) / 2, z); R.add(cord);
-        const shade = new THREE.Mesh(new THREE.ConeGeometry(m(i.width) / 2, m(i.height), 24, 1, true), mat('#F2EEE6', { rough: 0.7 }));
-        shade.material.side = THREE.DoubleSide;
-        shade.position.set(x, y, z); shade.userData.pick = tag; R.add(shade);
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), mat('#FFF3B0', { emissive: '#FFE27A' }).clone());
-        bulb.position.set(x, y - m(i.height) / 2 + 0.03, z); bulb.userData.pick = tag; R.add(bulb); part(i.id).glow.push(bulb);
-        if (lights++ < 6) { const l = new THREE.PointLight('#FFE6B0', 1.6, 6, 1.6); l.position.set(x, y - 0.12, z); l.userData.base = l.intensity; l.userData.lamp = i.id; part(i.id).lights.push(l); this.lampLights.push(l); R.add(l); }
+        // types de lampes (v1.57, web/js/lights.js) : suspension, ampoule, plafonnier, spot, applique, réglette, ruban LED, hublot
+        const { parts, lights: ls } = Lights.lampParts(plan, i), tint = Lights.tintHex(i);
+        const P3 = (q) => [m(q.x), m(q.z), m(q.y)];
+        for (const q of parts) {
+          let geo, rotY = 0, axis = null;
+          if (q.s === 'box') { geo = new THREE.BoxGeometry(m(q.l), m(q.h), m(q.d)); rotY = -q.ang; }
+          else if (q.s === 'cyl') geo = new THREE.CylinderGeometry(m(q.r), m(q.r), m(q.h), 24);
+          else if (q.s === 'disc') { geo = new THREE.CylinderGeometry(m(q.r), m(q.r), m(q.h), 32); axis = q.axis; }
+          else if (q.s === 'sphere') geo = new THREE.SphereGeometry(m(q.r), 20, 14);
+          else if (q.s === 'dome') { geo = new THREE.SphereGeometry(m(q.r), 32, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2); geo.scale(1, q.h / q.r, 1); }
+          else geo = new THREE.ConeGeometry(m(q.r), m(q.h), 24, 1, true);
+          const glow = q.mat === 'glow';
+          const material = glow ? new THREE.MeshStandardMaterial({ color: '#FFFDF6', emissive: tint, roughness: 0.4 })
+            : q.mat === 'shade' ? mat('#F2EEE6', { rough: 0.7 }) : q.mat === 'dark' ? mat('#2B2F38') : q.mat === 'metal' ? mat('#C0C2C5', { rough: 0.35, metal: 0.6 }) : mat('#EDEDED', { rough: 0.5 });
+          const mesh = new THREE.Mesh(geo, material);
+          if (q.s === 'cone') { material.side = THREE.DoubleSide; }
+          const [x, y, z] = P3(q.at);
+          mesh.position.set(x, q.s === 'dome' ? y : y, z); mesh.rotation.y = rotY;
+          if (axis) { mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(axis.x, 0, axis.y)); }
+          mesh.castShadow = !glow; mesh.userData.pick = tag; R.add(mesh);
+          if (glow) { mesh.userData.onColor = '#FFFDF6'; part(i.id).glow.push(mesh); }
+        }
+        for (const L of ls) {
+          const [x, y, z] = P3(L.at);
+          if (L.type === 'spot') {
+            if (lights++ >= 12) continue;
+            const l = new THREE.SpotLight(tint, 2.2 * L.power, 6, Math.PI / 3, 0.6, 1.6);
+            l.position.set(x, y, z); l.target.position.set(x, 0, z); l.castShadow = lights <= 4; l.shadow.mapSize.set(512, 512); l.shadow.bias = -0.001;
+            l.userData.base = l.intensity; l.userData.lamp = i.id; part(i.id).lights.push(l); this.lampLights.push(l); R.add(l); R.add(l.target);
+          } else {
+            if (lights++ >= 10) continue;
+            const l = new THREE.PointLight(tint, 1.6 * L.power, 6, 1.6); l.position.set(x, y, z);
+            l.userData.base = l.intensity; l.userData.lamp = i.id; part(i.id).lights.push(l); this.lampLights.push(l); R.add(l);
+          }
+        }
         continue;
       }
       const w = plan.walls.find((x) => x.id === i.wallID); if (!w) continue;
@@ -521,7 +534,7 @@ export class Scene3D {
   applyLamps() {
     for (const [id, pr] of this.lampParts || []) {
       const off = this.lampOff.has(id);
-      for (const g of pr.glow) { g.material.emissiveIntensity = off ? 0 : 1; g.material.color.set(off ? '#E8E6E0' : (g.geometry.type === 'SphereGeometry' ? '#FFF3B0' : '#FFF6DA')); }
+      for (const g of pr.glow) { g.material.emissiveIntensity = off ? 0 : 1; g.material.color.set(off ? '#E8E6E0' : (g.userData.onColor || (g.geometry.type === 'SphereGeometry' ? '#FFF3B0' : '#FFF6DA'))); }
     }
     this.applyHour();
   }

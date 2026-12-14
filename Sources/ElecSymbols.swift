@@ -61,7 +61,7 @@ enum ElecSymbols {
     static func of(_ i: Item) -> ElecSymbol? {
         if let s = symbol(i.symbol), s.itemKind == i.kind { return s }
         switch i.kind {
-        case .lamp: return symbol(i.isSpot ? "spot" : "point")
+        case .lamp: return symbol(Lights.type(i).sym) ?? symbol("point")   // le symbole du type de lampe (v1.57)
         case .lightSwitch: return symbol("interrupteur")
         case .outlet: return symbol("prise")
         default: return nil

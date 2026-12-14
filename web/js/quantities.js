@@ -3,6 +3,7 @@
 import { doorLabel } from './doors.js';
 import { findRooms, wallLength, dist } from './model.js';
 import { usageOf, USAGES, isSpot } from './norms.js';
+import { lampName, socketOf, wattsOf, kelvinOf, isLinear } from './lights.js';
 import * as Bld from './building.js';
 import { MATERIALS, COMPOSITIONS, slabOf, isStructure } from './structure.js';
 import * as Ter from './terrain.js';
@@ -129,6 +130,18 @@ export function quantities(project) {
       rows.push([levelLabel(p), ...c.map(String)]);
     }
     out.push({ title: 'Électricité', cols: ['Niveau', 'Prises', 'Interrupteurs', 'Points lumineux', 'Spots', 'Circuits'], rows, total: rows.length > 1 ? ['Total', ...tot.map(String)] : null });
+  }
+
+  // luminaires et ampoules, par type (v1.57) : de quoi faire la liste des achats
+  {
+    const groups = new Map();
+    for (const p of plans) for (const i of p.items) {
+      if (i.kind !== 'lamp') continue;
+      const k = [lampName(i), socketOf(i), wattsOf(i), kelvinOf(i)].join('|');
+      const g = groups.get(k) || { i, n: 0, len: 0 }; g.n++; if (isLinear(i)) g.len += +i.width || 0; groups.set(k, g);
+    }
+    const rows = [...groups.values()].map((g) => [lampName(g.i), socketOf(g.i), `${wattsOf(g.i)} W`, `${kelvinOf(g.i)} K`, String(g.n), g.len ? (g.len / 100).toFixed(2).replace('.', ',') + ' m' : '']);
+    if (rows.length) out.push({ title: 'Luminaires et ampoules', cols: ['Type', 'Culot', 'Puissance (LED)', 'Teinte', 'Quantité', 'Longueur'], rows, total: null });
   }
 
   // terrain (v1.26) : parcelle, emprise, CES, reculs, dénivelé

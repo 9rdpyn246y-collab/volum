@@ -147,7 +147,7 @@ enum Ifc {
                 switch i.kind {
                 case .outlet: inside.append(w.add("IFCOUTLET('\(guid(i.id))',$,'Prise',$,$,\(ep),$,$,.POWEROUTLET.)"))
                 case .lightSwitch: inside.append(w.add("IFCSWITCHINGDEVICE('\(guid(i.id))',$,'Interrupteur',$,$,\(ep),$,$,.TOGGLESWITCH.)"))
-                default: inside.append(w.add("IFCLIGHTFIXTURE('\(guid(i.id))',$,\(str(i.isSpot ? "Spot encastré" : "Point lumineux")),$,$,\(ep),$,$,.POINTSOURCE.)"))
+                default: inside.append(w.add("IFCLIGHTFIXTURE('\(guid(i.id))',$,\(str(Lights.name(i))),$,$,\(ep),$,$,.POINTSOURCE.)"))
                 }
             }
 

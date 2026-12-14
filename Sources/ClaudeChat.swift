@@ -89,10 +89,11 @@ final class ClaudeSession {
              "description": "Ajoute un mur de (x1, y1) à (x2, y2). Par défaut sa longueur est marquée « estimée, à vérifier » ; estime = false si l'utilisateur a donné la vraie mesure.",
              "input_schema": obj(["x1": num, "y1": num, "x2": num, "y2": num, "epaisseur": num, "hauteur": num, "estime": ["type": "boolean"]], ["x1", "y1", "x2", "y2"])],
             ["name": "ajouter_element",
-             "description": "Ajoute une porte, une fenêtre, une prise ou un interrupteur sur un mur (wall_id, t), ou une lampe / un spot encastré au plafond (x, y). Suis la norme NF C 15-100 (prises à 30 cm du sol, interrupteurs à 110 cm près des portes, pas de prise à moins de 60 cm de la douche ou de la baignoire).",
+             "description": "Ajoute une porte, une fenêtre, une prise ou un interrupteur sur un mur (wall_id, t), ou une lampe / un spot encastré au plafond (x, y) ; modele_lampe : suspension, ampoule, plafonnier, spot, applique, reglette, ruban ou hublot (applique et hublot : x, y près d'un mur). Suis la norme NF C 15-100 (prises à 30 cm du sol, interrupteurs à 110 cm près des portes, pas de prise à moins de 60 cm de la douche ou de la baignoire).",
              "input_schema": obj(["type": ["type": "string", "enum": ["porte", "fenetre", "prise", "interrupteur", "lampe", "spot"]],
                                   "wall_id": str, "t": num, "x": num, "y": num, "largeur": num, "hauteur": num, "hauteur_du_sol": num,
-                                  "modele_porte": ["type": "string", "enum": Doors.types.map(\.id)]],
+                                  "modele_porte": ["type": "string", "enum": Doors.types.map(\.id)],
+                                  "modele_lampe": ["type": "string", "enum": ["suspension"] + Lights.types.map(\.id).filter { !$0.isEmpty }]],
                                  ["type"])],
             ["name": "changer_matieres",
              "description": "Change la matière du sol et/ou la couleur des murs du plan.",
@@ -117,6 +118,7 @@ final class ClaudeSession {
         d["elements"] = plan.items.map { i -> [String: Any] in
             var e: [String: Any] = ["id": short(i.id), "type": i.kind.label, "largeur": r(i.width), "hauteur": r(i.height), "hauteur_du_sol": r(i.elevation)]
             if i.kind == .door, let st = i.style { e["modele_porte"] = st }
+            if i.kind == .lamp, let st = i.style { e["modele_lampe"] = st }   // v1.57
             if let w = i.wallID { e["wall_id"] = short(w); e["t"] = r(i.t) } else { e["x"] = r(i.pos.x); e["y"] = r(i.pos.y) }
             return e
         }
@@ -336,7 +338,10 @@ final class ClaudeSession {
                 let kinds: [String: ItemKind] = ["porte": .door, "fenetre": .window, "prise": .outlet, "interrupteur": .lightSwitch, "lampe": .lamp, "spot": .lamp]
                 guard let t = inp["type"] as? String, let kind = kinds[t] else { ok = false; msg = "Type inconnu."; return }
                 var it = Item.make(kind)
-                if t == "spot" { it.style = "spot"; it.width = 8; it.height = 2; it.elevation = plan.wallHeight }
+                if kind == .lamp {   // type de lampe (v1.57)
+                    let ml = t == "spot" ? "spot" : (inp["modele_lampe"] as? String ?? "")
+                    Lights.setType(&it, Lights.types.contains { $0.id == ml } ? ml : "", top: plan.wallHeight, remember: false)
+                }
                 if kind == .door, let mp = inp["modele_porte"] as? String { Doors.setType(&it, mp, remember: false) }   // v1.50
                 if let v = dbl(inp["largeur"]), v > 0 { it.width = v }
                 if let v = dbl(inp["hauteur"]), v > 0 { it.height = v }
@@ -350,7 +355,7 @@ final class ClaudeSession {
                 } else {
                     guard let x = dbl(inp["x"]), let y = dbl(inp["y"]) else { ok = false; msg = "Position manquante."; return }
                     it.pos = Pt(x: x, y: y)
-                    if dbl(inp["hauteur_du_sol"]) == nil { it.elevation = max(plan.wallHeight - 20, 10) }
+                    if dbl(inp["hauteur_du_sol"]) == nil && kind != .lamp { it.elevation = max(plan.wallHeight - 20, 10) }
                 }
                 plan.items.append(it)
                 msg = "Élément ajouté, id \(short(it.id))."

@@ -3,6 +3,7 @@
 // (IfcDoor / IfcWindow dans une IfcOpeningElement), pièces (IfcSpace), meubles (IfcFurniture), prises, interrupteurs, lampes.
 // Import : les étages, les murs (axe ou volume rectangulaire), leur épaisseur et hauteur, les portes et les fenêtres.
 import { ifcOperation, styleFromIfc } from './doors.js';
+import { lampName } from './lights.js';
 import { uid, P, dist, wallLength, wallDir, wallProject, findRooms, centroid, makePlan, makeItem, furnCorners } from './model.js';
 import { USAGES, usageOf } from './norms.js';
 import { levelName, elevation } from './building.js';
@@ -127,7 +128,7 @@ export function projectToIFC(project, name = 'Volum') {
       const ep = place(stPl, m(p.x), -m(p.y), m(i.elevation || 0));
       const e = i.kind === 'outlet' ? add(`IFCOUTLET('${ifcGuid(i.id)}',$,'Prise',$,$,${ep},$,$,.POWEROUTLET.)`)
         : i.kind === 'lightSwitch' ? add(`IFCSWITCHINGDEVICE('${ifcGuid(i.id)}',$,'Interrupteur',$,$,${ep},$,$,.TOGGLESWITCH.)`)
-        : add(`IFCLIGHTFIXTURE('${ifcGuid(i.id)}',$,${str(i.style === 'spot' ? 'Spot encastré' : 'Point lumineux')},$,$,${ep},$,$,.POINTSOURCE.)`);
+        : add(`IFCLIGHTFIXTURE('${ifcGuid(i.id)}',$,${str(lampName(i))},$,$,${ep},$,$,.POINTSOURCE.)`);
       inside.push(e);
     }
 

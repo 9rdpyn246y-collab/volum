@@ -554,7 +554,7 @@ final class Inspector: NSView {
 
         case .item(let id)?:
             guard let it = plan.items.first(where: { $0.id == id }) else { break }
-            stack.addArrangedSubview(title(it.isSpot ? "Spot encastré" : it.kind == .door ? Doors.label(it) : it.kind.label))
+            stack.addArrangedSubview(title(it.kind == .lamp ? Lights.name(it) : it.kind == .door ? Doors.label(it) : it.kind.label))
             func apply(_ change: (inout Item) -> Void) {
                 self.editor.edit { p in
                     guard let k = p.items.firstIndex(where: { $0.id == id }) else { return }
@@ -621,17 +621,44 @@ final class Inspector: NSView {
                     self.editor.edit { p in for k in p.items.indices where p.items[k].kind == .outlet || p.items[k].kind == .lightSwitch { p.items[k].color = it.color } }
                 })
             case .lamp:
-                let kinds: [(id: String, name: String, color: NSColor?)] = [("", "Point de centre", nil), ("spot", "Spot encastré", nil)]
-                stack.addArrangedSubview(popupRow("Type", ChoicePopup(kinds, selected: it.style ?? "") { v in
-                    let ceiling = self.editor.plan?.wallHeight ?? 250
-                    apply { x in
-                        x.style = v.isEmpty ? nil : v
-                        if v == "spot" { x.width = 8; x.height = 2; x.elevation = ceiling } else { x.width = 30; x.height = 20; x.elevation = max(ceiling - 20, 10) }
-                    }
+                // type de lampe et ampoule (v1.57, voir Lights)
+                let t = Lights.type(it), ceiling = self.editor.plan?.wallHeight ?? 250
+                stack.addArrangedSubview(note(t.place == .wall ? "Pose-la près d'un mur : elle s'y accroche." : t.linear ? "Fais-la glisser ; règle sa longueur et son sens." : "Fais-la glisser au plafond."))
+                stack.addArrangedSubview(popupRow("Type", ChoicePopup(Lights.types.map { (id: $0.id, name: $0.name, color: NSColor?.none) }, selected: t.id) { v in
+                    apply { Lights.setType(&$0, v, top: ceiling) }
                 }))
-                stack.addArrangedSubview(row("Hauteur du sol", it.elevation) { v in apply { $0.elevation = max(v, 0) } })
-                stack.addArrangedSubview(row("Diamètre", it.width) { v in guard v > 2 else { return }; apply { $0.width = v } })
-            }
+                stack.addArrangedSubview(row("Hauteur du sol", it.elevation) { v in apply { $0.elevation = max(v, 20) } })
+                if t.linear {
+                    stack.addArrangedSubview(row("Longueur", it.width) { v in guard v >= 10 else { return }; apply { $0.width = v } })
+                    let a = (Int((it.angle ?? 0).rounded()) % 180 + 180) % 180
+                    let dirs: [(id: String, name: String, color: NSColor?)] = [("0", "Horizontal ↔", nil), ("90", "Vertical ↕", nil), ("45", "En biais ⤢", nil), ("135", "En biais ⤡", nil)]
+                    stack.addArrangedSubview(popupRow("Sens", ChoicePopup(dirs, selected: String(a)) { v in
+                        apply { $0.angle = (Double(v) ?? 0) == 0 ? nil : Double(v) }
+                    }))
+                } else {
+                    let lab = ["spot", "hublot", "plafonnier"].contains(t.id) ? "Diamètre" : "Largeur"
+                    stack.addArrangedSubview(row(lab, it.width) { v in guard v >= 3 else { return }; apply { $0.width = v } })
+                }
+                stack.addArrangedSubview(subtitle("Ampoule"))
+                let cur = Lights.socket(it)
+                let socks = (Lights.sockets.contains(cur) ? Lights.sockets : Lights.sockets + [cur]).map { (id: $0, name: $0, color: NSColor?.none) }
+                stack.addArrangedSubview(popupRow("Culot", ChoicePopup(socks, selected: cur) { v in apply { $0.socket = v == t.socket ? nil : v } }))
+                stack.addArrangedSubview(row("Puissance (LED)", Lights.watts(it), unit: "W") { v in
+                    let w = min(max(v, 1), 200)
+                    apply { $0.watts = w == t.watts ? nil : w }
+                })
+                stack.addArrangedSubview(popupRow("Teinte", ChoicePopup(Lights.tints.map { (id: String($0.k), name: $0.name, color: NSColor?.none) }, selected: String(Lights.kelvin(it))) { v in
+                    let k = Int(v) ?? 2700
+                    apply { $0.kelvin = k == 2700 ? nil : k }
+                }))
+                stack.addArrangedSubview(note("Environ \(Lights.lumens(it)) lumens. La teinte et la puissance se voient en 3D quand la lampe est allumée."))
+                stack.addArrangedSubview(ActionButton("La même ampoule pour toutes les lampes de ce type", symbol: "square.on.square") {
+                    self.editor.edit { p in
+                        for k in p.items.indices where p.items[k].kind == .lamp && (p.items[k].style ?? "") == (it.style ?? "") {
+                            p.items[k].socket = it.socket; p.items[k].watts = it.watts; p.items[k].kelvin = it.kelvin
+                        }
+                    }
+                })
             if it.kind == .outlet || it.kind == .lamp || it.kind == .lightSwitch {
                 stack.addArrangedSubview(separator())
                 stack.addArrangedSubview(subtitle("Plan électrique"))
@@ -640,11 +667,11 @@ final class Inspector: NSView {
                 stack.addArrangedSubview(popupRow("Symbole", ChoicePopup(syms, selected: ElecSymbols.of(it)?.id ?? "") { v in
                     let ceiling = self.editor.plan?.wallHeight ?? 250
                     apply { x in
-                        x.symbol = v
-                        if x.kind == .lamp && (v == "spot") != x.isSpot {
-                            if v == "spot" { x.style = "spot"; x.width = 8; x.height = 2; x.elevation = ceiling }
-                            else { x.style = nil; x.width = 30; x.height = 20; x.elevation = max(ceiling - 20, 10) }
-                        }
+                        if x.kind == .lamp {
+                            // un symbole d'un autre type de lampe change le type (v1.57) ; sinon le symbole est gardé (ex. point d'attente DCL)
+                            if let t = Lights.typeFor(symbol: v), Lights.type(x).sym != v { Lights.setType(&x, t.id, top: ceiling, remember: false) }
+                            x.symbol = Lights.type(x).sym == v ? nil : v
+                        } else { x.symbol = v }
                     }
                 }))
                 stack.addArrangedSubview(ActionButton("Repère : " + ((it.label ?? "").isEmpty ? "aucun" : it.label!) + "…") {
@@ -684,10 +711,11 @@ final class Inspector: NSView {
                         stack.addArrangedSubview(note("Pose une lampe ou un spot : tu pourras dire ici quelles lampes cet interrupteur allume."))
                     } else {
                         stack.addArrangedSubview(note("Allume :"))
-                        var nSpot = 0, nLamp = 0
+                        var count: [String: Int] = [:]
                         for l in lamps {
-                            let name: String
-                            if l.isSpot { nSpot += 1; name = "Spot \(nSpot)" } else { nLamp += 1; name = "Lampe \(nLamp)" }
+                            let kind = Lights.shortName(l)
+                            count[kind, default: 0] += 1
+                            let name = "\(kind) \(count[kind] ?? 1)"
                             let on = (it.controls ?? []).contains(l.id)
                             let cb = ActionButton(name) {
                                 apply { x in
