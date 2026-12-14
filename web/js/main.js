@@ -770,7 +770,7 @@ function moveGrab(d, x, y, alt) {
   }
   flash3D(info, true);
   plan2d.draw();
-  if (!rebuildRaf) rebuildRaf = requestAnimationFrame(() => { rebuildRaf = 0; if (editor.plan) scene3d.build(editor.plan, editor.project); });
+  if (!rebuildRaf) rebuildRaf = requestAnimationFrame(() => { rebuildRaf = 0; if (editor.plan) { scene3d.build(editor.plan, editor.project); renderInspector(); } });
 }
 
 // ---------- lumières (v1.34) ----------
