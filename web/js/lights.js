@@ -20,10 +20,10 @@ export const LAMP_TYPES = [
 ].map((t) => ({ ...LAMP_STYLES[t.id], ...t }));
 export const SOCKETS = ['E27', 'E14', 'B22', 'GU10', 'GU5.3', 'G9', 'LED intégrée'];
 export const TINTS = [
-  { k: 2700, name: 'Blanc chaud (2700 K)', hex: '#FFD9A6' },
-  { k: 3000, name: 'Blanc doux (3000 K)', hex: '#FFE4BE' },
-  { k: 4000, name: 'Blanc neutre (4000 K)', hex: '#FFF3E4' },
-  { k: 6500, name: 'Lumière du jour (6500 K)', hex: '#EEF3FF' },
+  { k: 2700, name: 'Chaud · 2700 K', hex: '#FFD9A6' },
+  { k: 3000, name: 'Doux · 3000 K', hex: '#FFE4BE' },
+  { k: 4000, name: 'Neutre · 4000 K', hex: '#FFF3E4' },
+  { k: 6500, name: 'Jour · 6500 K', hex: '#EEF3FF' },
 ];
 
 export const lampType = (i) => LAMP_TYPES.find((t) => t.id === (i.style || '')) || LAMP_TYPES[0];

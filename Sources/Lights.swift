@@ -26,10 +26,10 @@ enum Lights {
     static let sockets = ["E27", "E14", "B22", "GU10", "GU5.3", "G9", "LED intégrée"]
     struct Tint { let k: Int, name: String, r: Double, g: Double, b: Double }
     static let tints: [Tint] = [
-        Tint(k: 2700, name: "Blanc chaud (2700 K)", r: 1, g: 0.851, b: 0.651),
-        Tint(k: 3000, name: "Blanc doux (3000 K)", r: 1, g: 0.894, b: 0.745),
-        Tint(k: 4000, name: "Blanc neutre (4000 K)", r: 1, g: 0.953, b: 0.894),
-        Tint(k: 6500, name: "Lumière du jour (6500 K)", r: 0.933, g: 0.953, b: 1),
+        Tint(k: 2700, name: "Chaud · 2700 K", r: 1, g: 0.851, b: 0.651),
+        Tint(k: 3000, name: "Doux · 3000 K", r: 1, g: 0.894, b: 0.745),
+        Tint(k: 4000, name: "Neutre · 4000 K", r: 1, g: 0.953, b: 0.894),
+        Tint(k: 6500, name: "Jour · 6500 K", r: 0.933, g: 0.953, b: 1),
     ]
 
     static func type(_ i: Item) -> LampType { types.first { $0.id == (i.style ?? "") } ?? types[0] }
