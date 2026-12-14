@@ -366,7 +366,7 @@ final class HomeView: NSView {
                 let s = NSStackView(); s.spacing = HomeView.gap; s.alignment = .top
                 recentGrid.addArrangedSubview(s); row = s
             }
-            let isOpen = r.dir.standardizedFileURL == open && !r.project.plans.isEmpty
+            let isOpen = r.dir.standardizedFileURL == open   // un projet vide ouvert est marqué « Ouvert » aussi
             row?.addArrangedSubview(ProjectTile(r, isOpen: isOpen) { [weak self] in self?.onOpenProject?(r.dir) })
         }
         scroll.contentView.scroll(to: .zero)
