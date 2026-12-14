@@ -1045,7 +1045,7 @@ final class PlanCanvas: NSView {
         guard i.kind != .door, i.kind != .window, let sym = ElecSymbols.of(i) else { return }
         let lw: CGFloat = selected ? 2 : 1.6
         if i.kind == .lamp {
-            // type de lampe (v1.57) : réglette et ruban à leur longueur, applique et hublot tournés vers leur mur
+            // type de lampe (v1.58) : réglette et ruban à leur longueur, applique et hublot tournés vers leur mur
             if let ln = Lights.planLine(i) {
                 let a = toView(ln.a), b = toView(ln.b)
                 let halo = NSBezierPath(); halo.move(to: a); halo.line(to: b); halo.lineWidth = 9; halo.lineCapStyle = .round
@@ -1384,10 +1384,10 @@ final class PlanCanvas: NSView {
             } else {
                 item.pos = snap(p)
                 item.elevation = max(plan.wallHeight - 20, 10)
-                if kind == .lamp { Lights.applyLast(&item, top: plan.wallHeight) }   // le dernier type de lampe choisi (v1.57)
+                if kind == .lamp { Lights.applyLast(&item, top: plan.wallHeight) }   // le dernier type de lampe choisi (v1.58)
             }
             if let s = ElecSymbols.symbol(editor.placingSymbol), s.itemKind == kind {
-                // symbole de la bibliothèque : pour une lampe, le type qui va avec (v1.57)
+                // symbole de la bibliothèque : pour une lampe, le type qui va avec (v1.58)
                 if kind == .lamp, let t = Lights.typeFor(symbol: s.id) { Lights.setType(&item, t.id, top: plan.wallHeight, remember: false) }
                 else { item.symbol = s.id }
             }

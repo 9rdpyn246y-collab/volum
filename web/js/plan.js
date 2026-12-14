@@ -341,7 +341,7 @@ export class PlanCanvas {
         const i = makeItem('lamp'); i.pos = this.snap(p);
         const ps = editor.placingSymbol, top = plan.walls.length ? Math.max(...plan.walls.map((x) => x.height)) : 250;
         if (ps && ps.kind === 'lamp') {
-          // symbole de la bibliothèque : le type de lampe qui va avec (v1.57)
+          // symbole de la bibliothèque : le type de lampe qui va avec (v1.58)
           const t = Lights.typeForSymbol(ps.id); if (t) Lights.setLampType(i, t.id, top, false);
           if (!t) i.symbol = ps.id;
         } else Lights.applyLastLamp(i, top);   // le dernier type de lampe choisi
@@ -973,7 +973,7 @@ export class PlanCanvas {
     // symboles électriques normalisés (NF EN 60617), v1.30
     const sym = symbolOf(i); if (!sym) return;
     if (i.kind === 'lamp') {
-      // type de lampe (v1.57) : réglette et ruban à leur longueur, applique et hublot tournés vers leur mur
+      // type de lampe (v1.58) : réglette et ruban à leur longueur, applique et hublot tournés vers leur mur
       const sh = Lights.planShape(plan, i);
       if (sh?.line) {
         const [a, b] = sh.line.map((q) => this.toView(q));

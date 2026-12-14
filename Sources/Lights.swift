@@ -1,7 +1,7 @@
 import Foundation
 
-/// Types de lampes et d'ampoules (v1.57) : même code que web/js/lights.js (et LAMP_STYLES de web/js/symbols.js) sur le site.
-/// Une lampe garde son type dans `style` (nil = suspension, comme les fichiers d'avant la v1.57 ; "spot" = spot encastré),
+/// Types de lampes et d'ampoules (v1.58) : même code que web/js/lights.js (et LAMP_STYLES de web/js/symbols.js) sur le site.
+/// Une lampe garde son type dans `style` (nil = suspension, comme les fichiers d'avant la v1.58 ; "spot" = spot encastré),
 /// son ampoule dans `socket` (culot), `watts` (puissance LED) et `kelvin` (teinte) : nil = ceux du type.
 /// `angle` (degrés) = sens d'une réglette ou d'un ruban LED sur le plan (nil = 0, vers la droite).
 /// Une applique ou un hublot se colle au mur le plus proche (à moins de 60 cm) en 3D et sur le plan.

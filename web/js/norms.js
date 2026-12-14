@@ -15,7 +15,7 @@ export const USAGES = {
 };
 
 export const isSpot = (i) => i.kind === 'lamp' && i.style === 'spot';
-/** Point de centre (suspension, ampoule, plafonnier, réglette) : ce que la norme demande au plafond (v1.57). */
+/** Point de centre (suspension, ampoule, plafonnier, réglette) : ce que la norme demande au plafond (v1.58). */
 export const isCenter = (i) => i.kind === 'lamp' && !!lampType(i).center;
 
 export function pointIn(p, poly) {

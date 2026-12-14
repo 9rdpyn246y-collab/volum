@@ -133,7 +133,7 @@ export function quantities(project) {
     out.push({ title: 'Électricité', cols: ['Niveau', 'Prises', 'Interrupteurs', 'Points lumineux', 'Spots', 'Circuits'], rows, total: rows.length > 1 ? ['Total', ...tot.map(String)] : null });
   }
 
-  // luminaires et ampoules, par type (v1.57) : de quoi faire la liste des achats
+  // luminaires et ampoules, par type (v1.58) : de quoi faire la liste des achats
   {
     const groups = new Map();
     for (const p of plans) for (const i of p.items) {

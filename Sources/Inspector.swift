@@ -651,7 +651,7 @@ final class Inspector: NSView {
                     self.editor.edit { p in for k in p.items.indices where p.items[k].kind == .outlet || p.items[k].kind == .lightSwitch { p.items[k].color = it.color } }
                 })
             case .lamp:
-                // type de lampe et ampoule (v1.57, voir Lights)
+                // type de lampe et ampoule (v1.58, voir Lights)
                 let t = Lights.type(it), ceiling = self.editor.plan?.wallHeight ?? 250
                 stack.addArrangedSubview(note(t.place == .wall ? "Pose-la près d'un mur : elle s'y accroche." : t.linear ? "Fais-la glisser ; règle sa longueur et son sens." : "Fais-la glisser au plafond."))
                 stack.addArrangedSubview(popupRow("Type", ChoicePopup(Lights.types.map { (id: $0.id, name: $0.name, color: NSColor?.none) }, selected: t.id) { v in
@@ -700,7 +700,7 @@ final class Inspector: NSView {
                     let ceiling = self.editor.plan?.wallHeight ?? 250
                     apply { x in
                         if x.kind == .lamp {
-                            // un symbole d'un autre type de lampe change le type (v1.57) ; sinon le symbole est gardé (ex. point d'attente DCL)
+                            // un symbole d'un autre type de lampe change le type (v1.58) ; sinon le symbole est gardé (ex. point d'attente DCL)
                             if let t = Lights.typeFor(symbol: v), Lights.type(x).sym != v { Lights.setType(&x, t.id, top: ceiling, remember: false) }
                             x.symbol = Lights.type(x).sym == v ? nil : v
                         } else { x.symbol = v }

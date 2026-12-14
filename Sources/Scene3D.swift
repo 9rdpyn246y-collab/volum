@@ -178,6 +178,7 @@ enum Scene3D {
                     let g: SCNGeometry = q.cyl ? SCNCylinder(radius: m(q.w / 2), height: m(q.d)) : SCNBox(width: m(q.w), height: m(q.h), length: m(q.d), chamferRadius: 0)
                     g.firstMaterial = mt
                     let n = SCNNode(geometry: g)
+                    n.name = "at:" + i.id.uuidString   // v1.57 : la plaque s'attrape directement (mode Éditer), même sur un mur transparent
                     if q.cyl { n.eulerAngles.x = .pi / 2 }
                     n.position = SCNVector3(m(i.t + q.u), m(i.elevation + q.v), m(z))
                     node.addChildNode(n)
@@ -185,7 +186,7 @@ enum Scene3D {
             }
         }
 
-        // lampes (v1.57, voir Lights) : suspension, ampoule, plafonnier, spot, applique, réglette, ruban LED, hublot,
+        // lampes (v1.58, voir Lights) : suspension, ampoule, plafonnier, spot, applique, réglette, ruban LED, hublot,
         // avec la teinte et la puissance de l'ampoule ; une vraie lumière pour chacune
         var spotShadows = 0
         for i in plan.items where i.kind == .lamp {

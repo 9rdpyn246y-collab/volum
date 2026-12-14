@@ -402,6 +402,12 @@ final class MainController: NSObject, NSToolbarDelegate {
     let bar3D = View3DBar()
     /// Début d'un mur commencé dans la 3D (clic droit sur le sol).
     var wallStart3D: Pt?
+    /// Mode Éditer de la 3D (v1.57) : on attrape et on déplace les objets (voir Move3D.swift).
+    var edit3D = false
+    var grab3D: Grab3D?
+    var dragging3D = false
+    var cutawayTimer: Timer?
+    var lastCutaway: Set<UUID>?
     let home = HomeView()
     /// L'écran d'accueil est affiché (au lancement, ou menu Fichier → Accueil).
     var showingHome = true {
@@ -514,8 +520,24 @@ final class MainController: NSObject, NSToolbarDelegate {
         scnView.onContextMenu = { [weak self] v in self?.menu3D(at: v) }
         bar3D.onBrush = { [weak self] b in self?.brushMenu(from: b) }
         bar3D.onLights = { [weak self] b in self?.lightsMenu(from: b) }
-        scnView.onClick = { [weak self] v in guard let s = self else { return false }; return s.paint3D(at: v) || s.switch3D(at: v) }
-        scnView.onEscape = { [weak self] in guard let s = self, s.brush != nil else { return false }; s.setBrush(nil); return true }
+        scnView.onClick = { [weak self] v in
+            guard let s = self else { return false }
+            if s.edit3D { s.editor.selection = nil; return true }   // clic dans le vide : plus rien de choisi
+            return s.paint3D(at: v) || s.switch3D(at: v)
+        }
+        scnView.onEscape = { [weak self] in
+            guard let s = self else { return false }
+            if s.edit3D { if s.editor.selection != nil { s.editor.selection = nil } else { s.setEdit3D(false) }; return true }
+            guard s.brush != nil else { return false }; s.setBrush(nil); return true
+        }
+        bar3D.onEdit = { [weak self] in guard let s = self else { return }; s.setEdit3D(!s.edit3D) }
+        scnView.onEditDown = { [weak self] v in self?.editDown3D(at: v) ?? false }
+        scnView.onEditDrag = { [weak self] v, alt in self?.editDrag3D(at: v, alt: alt) }
+        scnView.onEditUp = { [weak self] in self?.editUp3D() }
+        scnView.onEditKey = { [weak self] k in
+            guard let s = self, s.edit3D, k == "r", case .furniture? = s.editor.selection else { return false }
+            s.editor.rotateSelection(); return true
+        }
         NSLayoutConstraint.activate([
             sidebar.topAnchor.constraint(equalTo: root.topAnchor),
             sidebar.bottomAnchor.constraint(equalTo: root.bottomAnchor),
@@ -555,7 +577,7 @@ final class MainController: NSObject, NSToolbarDelegate {
             self.canvas.needsDisplay = true
             self.canvas.window?.invalidateCursorRects(for: self.canvas)
             self.refreshVisibility()
-            if self.showing3D { self.rebuild3D() }
+            if self.showing3D { if self.dragging3D { self.scheduleRebuild3D() } else { self.rebuild3D() } }
         }
         NotificationCenter.default.addObserver(forName: .volumFit, object: nil, queue: .main) { [weak self] _ in self?.fit() }
         NotificationCenter.default.addObserver(forName: .volumSaveState, object: nil, queue: .main) { [weak self] _ in self?.refreshSaveState() }
@@ -820,8 +842,9 @@ final class MainController: NSObject, NSToolbarDelegate {
     /// Panneau de droite : Claude s'il est ouvert, sinon l'inspecteur, sauf en vue 3D (toute la place pour la 3D).
     func updateRightPanel() {
         claudePanel.isHidden = !showingClaude
-        inspector.isHidden = showingClaude || showing3D
-        let visible = !showingHome && (showingClaude || !showing3D)
+        // en 3D, le panneau de réglages revient en mode Éditer (v1.57) : il montre l'objet choisi
+        inspector.isHidden = showingClaude || (showing3D && !edit3D)
+        let visible = !showingHome && (showingClaude || !showing3D || edit3D)
         right.isHidden = !visible
         rightWidth.constant = showingClaude ? 330 : (visible ? 250 : 0)
     }
@@ -1072,6 +1095,7 @@ final class MainController: NSObject, NSToolbarDelegate {
         }
         scnView.pointOfView = scene.rootNode.childNode(withName: "camera", recursively: false)
         scnView.refreshWalk(plan)
+        decorate3D()
     }
 
     private var rebuildPending = false
@@ -1116,6 +1140,7 @@ final class MainController: NSObject, NSToolbarDelegate {
             let d = p - Pt(x: Double(eye.x) * 100, y: Double(eye.z) * 100)
             if d.length > 1 { facing = atan2(-d.x, -d.y) }
         }
+        if edit3D { setEdit3D(false) }
         scnView.scene = nil
         scnView.startWalk(plan, at: p, facing: facing)
         rebuild3D()
@@ -1130,6 +1155,7 @@ final class MainController: NSObject, NSToolbarDelegate {
             scnView.scene = nil
             rebuild3D()
         } else {
+            if edit3D { setEdit3D(false) }
             scnView.scene = nil
             scnView.startWalk(plan)        // passe en mode visite avant de construire (plafond, portes ouvertes)
             rebuild3D()
@@ -1152,6 +1178,7 @@ final class MainController: NSObject, NSToolbarDelegate {
 
     func set3D(_ on: Bool) {
         if !on && scnView.walking { scnView.stopWalk(); bar3D.setWalking(false) }
+        if !on && edit3D { setEdit3D(false) }
         showing3D = on
         modePicker.selectedSegment = on ? 1 : 0
         // En entrant dans la 3D depuis le plan : heure par défaut (les réglages de la 3D ne vivent que dans la 3D).
@@ -1431,6 +1458,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 }
             }
         }
+        step("3D mode Éditer") {
+            if let e = Move3D.selfTest() { print("SMOKE ÉCHEC mode Éditer 3D : " + e); exit(50) }
+            self.main.setEdit3D(true)
+            guard self.main.edit3D, !self.main.right.isHidden else { print("SMOKE ÉCHEC mode Éditer 3D : panneau"); exit(50) }
+            if let f = ed.plan?.furniture.first { ed.selection = .furniture(f.id) } else if let i = ed.plan?.items.first { ed.selection = .item(i.id) }
+            self.main.rebuild3D()
+            let c = CGPoint(x: self.main.scnView.bounds.midX, y: self.main.scnView.bounds.midY)
+            if self.main.editDown3D(at: c) {
+                self.main.editDrag3D(at: CGPoint(x: c.x + 40, y: c.y + 20), alt: false)
+                self.main.editDrag3D(at: CGPoint(x: c.x + 80, y: c.y + 30), alt: true)
+                self.main.editUp3D()
+                print("SMOKE 3D mode Éditer : objet déplacé")
+            }
+            self.main.setEdit3D(false)
+        }
         step("3D le soir") { View3D.hour = 21.5; self.main.rebuild3D() }
         step("3D la nuit") { View3D.hour = 22; self.main.rebuild3D() }
         step("3D le matin") { View3D.hour = 8; self.main.rebuild3D(); View3D.hour = 15 }
@@ -1705,7 +1747,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             View3D.lampsOff = []
             print("SMOKE lumières : \(list.count) lampe(s), éteinte = 0 lumière")
         }
-        step("types de lampes") {   // v1.57 : chaque type dans le plan, la 3D, le panneau, les métrés et le schéma
+        step("types de lampes") {   // v1.58 : chaque type dans le plan, la 3D, le panneau, les métrés et le schéma
             guard var p = ed.plan else { exit(50) }
             var ids: [UUID] = []
             for (k, t) in Lights.types.enumerated() {
@@ -1725,7 +1767,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             ed.selection = nil
             print("SMOKE types de lampes : \(Lights.types.count) types")
         }
-        step("types de fenêtres, prises, meubles") {   // v1.57
+        step("types de fenêtres, prises, meubles") {   // v1.58
             guard var p = ed.plan, let w = p.walls.first(where: { $0.length > 260 }) else { print("SMOKE types : pas de mur assez long, passé"); return }
             var ids: [UUID] = []
             for t in Windows.types {
