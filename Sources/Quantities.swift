@@ -48,6 +48,7 @@ enum Quantities {
         out += wallTables(plans)
         out.append(structureTable(plans))
         out.append(electricTable(plans))
+        if let lt = lampTable(plans) { out.append(lt) }   // v1.59
         out.append(terrainTable(plans))
         out.append(furnitureTable(plans))
         return out
@@ -91,7 +92,7 @@ enum Quantities {
             let area = Double(g.n) * g.item.width * g.item.height
             n += g.n; s += area
             let win = g.item.kind == .window
-            rows.append([win ? "Fenêtre" : Doors.label(g.item), "\(Int(g.item.width.rounded())) × \(Int(g.item.height.rounded()))",
+            rows.append([win ? Windows.label(g.item) : Doors.label(g.item), "\(Int(g.item.width.rounded())) × \(Int(g.item.height.rounded()))",
                          win ? cm(g.item.elevation) : "—", String(g.n), f2(area / 10000), g.levels.joined(separator: ", ")])
         }
         return Table(title: "Portes et fenêtres", cols: ["Type", "Largeur × hauteur (cm)", "Allège (cm)", "Quantité", "Surface (m²)", "Niveaux"],
@@ -183,6 +184,24 @@ enum Quantities {
                      rows: rows, total: rows.count > 1 ? ["Total"] + tot.map(String.init) : nil, note: nil)
     }
 
+    /// Luminaires et ampoules, par type (v1.59) : de quoi faire la liste des achats.
+    private static func lampTable(_ plans: [Plan]) -> Table? {
+        var order: [String] = [], groups: [String: (i: Item, n: Int, len: Double)] = [:]
+        for p in plans { for i in p.items where i.kind == .lamp {
+            let k = [Lights.name(i), Lights.socket(i), Lights.wattsText(Lights.watts(i)), String(Lights.kelvin(i))].joined(separator: "|")
+            if groups[k] == nil { order.append(k); groups[k] = (i, 0, 0) }
+            groups[k]!.n += 1
+            if Lights.isLinear(i) { groups[k]!.len += i.width }
+        } }
+        guard !order.isEmpty else { return nil }
+        let rows = order.map { k -> [String] in
+            let g = groups[k]!
+            return [Lights.name(g.i), Lights.socket(g.i), Lights.wattsText(Lights.watts(g.i)) + " W", "\(Lights.kelvin(g.i)) K", String(g.n),
+                    g.len > 0 ? String(format: "%.2f", g.len / 100).replacingOccurrences(of: ".", with: ",") + " m" : ""]
+        }
+        return Table(title: "Luminaires et ampoules", cols: ["Type", "Culot", "Puissance (LED)", "Teinte", "Quantité", "Longueur"], rows: rows, total: nil, note: nil)
+    }
+
     private static func terrainTable(_ plans: [Plan]) -> Table {
         var rows: [[String]] = []
         if let base = plans.first(where: { $0.terrain != nil }), let t = base.terrain {
@@ -257,7 +276,8 @@ enum Quantities {
     /// Test anti-plantage : tableaux, CSV et HTML du projet.
     static func selfTest(_ project: Project) -> String? {
         let t = tables(project)
-        guard t.count == 8 else { return "\(t.count) tableaux au lieu de 8" }
+        let want = 8 + (project.plans.contains { $0.items.contains { $0.kind == .lamp } } ? 1 : 0)   // + luminaires (v1.59)
+        guard t.count == want else { return "\(t.count) tableaux au lieu de \(want)" }
         let c = csv(t, title: "Test")
         guard c.hasPrefix("\u{FEFF}Métrés"), c.contains("Pièces et surfaces"), html(t).contains("<table>") || t.allSatisfy({ $0.rows.isEmpty }) else { return "CSV / HTML" }
         print("SMOKE métrés : " + t.map { "\($0.title) \($0.rows.count)" }.joined(separator: ", ") + " · CSV \(c.count) caractères")

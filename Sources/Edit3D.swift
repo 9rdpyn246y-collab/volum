@@ -37,6 +37,7 @@ enum Pick3D {
         guard let w = plan.wall(id) else { return nil }
         var it = Item.make(kind)
         if kind == .door { Doors.applyLast(&it) }
+        if kind == .window { Windows.applyLast(&it) }
         it.wallID = id
         let half = kind.isOpening ? it.width / 2 : 4
         guard w.length > 2 * half else { return nil }
@@ -49,8 +50,8 @@ enum Pick3D {
     static func addLamp(spot: Bool, at p: Pt, in plan: inout Plan) -> Item {
         var it = Item.make(.lamp)
         it.pos = Pt(x: (p.x / 5).rounded() * 5, y: (p.y / 5).rounded() * 5)
-        if spot { it.style = "spot"; it.width = 8; it.height = 2; it.elevation = plan.wallHeight }
-        else { it.elevation = max(plan.wallHeight - 20, 10) }
+        if spot { Lights.setType(&it, "spot", top: plan.wallHeight, remember: false) }
+        else { it.elevation = max(plan.wallHeight - 20, 10); Lights.applyLast(&it, top: plan.wallHeight) }
         plan.items.append(it)
         return it
     }
@@ -114,7 +115,7 @@ extension MainController {
             add("Supprimer ce mur") { [weak self] in self?.editor.selection = .wall(id); self?.editor.deleteSelection() }
         case let .item(id):
             guard let it = plan.items.first(where: { $0.id == id }) else { return nil }
-            let label = it.isSpot ? "spot" : it.kind.label.lowercased()
+            let label = it.kind == .lamp ? Lights.name(it).lowercased() : it.kind.label.lowercased()
             if it.kind.onWall && it.kind != .window {
                 add(it.kind == .door ? "Ouvrir de l'autre côté" : "Passer de l'autre côté du mur") { [weak self] in
                     self?.editor.edit { p in if let k = p.items.firstIndex(where: { $0.id == id }) { p.items[k].side *= -1 } }
@@ -125,8 +126,8 @@ extension MainController {
                     let h = plan.wallHeight
                     self?.editor.edit { p in
                         guard let k = p.items.firstIndex(where: { $0.id == id }) else { return }
-                        if p.items[k].isSpot { p.items[k].style = nil; p.items[k].width = 30; p.items[k].height = 20; p.items[k].elevation = max(h - 20, 10) }
-                        else { p.items[k].style = "spot"; p.items[k].width = 8; p.items[k].height = 2; p.items[k].elevation = h }
+                        let to = p.items[k].isSpot ? "" : "spot"
+                        Lights.setType(&p.items[k], to, top: h, remember: false)
                     }
                 }
             }
@@ -302,7 +303,7 @@ extension MainController {
         let rooms = Rooms.find(in: plan)
         var n: [String: Int] = [:]
         return plan.items.filter { $0.kind == .lamp }.map { i in
-            let kind = i.isSpot ? "Spot" : "Lampe"
+            let kind = Lights.shortName(i)   // « Applique murale 2 », « Spot encastré 1 » (v1.59)
             n[kind, default: 0] += 1
             let r = rooms.first { Norms.pointIn(i.pos, $0.axis) }
             let room = r.map { " · " + Norms.usage(of: $0, in: plan, roomCount: rooms.count).0.short } ?? ""

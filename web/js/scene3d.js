@@ -8,6 +8,9 @@ import * as Bld from './building.js';
 import { slabOf, baseOf } from './structure.js';
 import * as Ter from './terrain.js';
 import { doorParts } from './doors.js';
+import * as Lights from './lights.js';
+import { windowParts } from './windows.js';
+import { fittingParts } from './fittings.js';
 
 const m = (cm) => cm / 100;
 const WALK_EYE = 160, WALK_RADIUS = 22;
@@ -391,13 +394,11 @@ export class Scene3D {
             box(m(q.dt), m(q.dy), m(q.dz), doorMats[q.mat], x, y, z, rot, R, q.mat === 'door' || q.mat === 'garage');
           }
         } else {
-          const [x, y, z] = at((o.t0 + o.t1) / 2, (y0 + y1) / 2);
-          box(ow, oh, 0.012, glassMat, x, y, z, rot, R, false);
-          // cadre
-          const fw = 0.05;
-          for (const [t, hh] of [[o.t0 + 2.5, y0], [o.t1 - 2.5, y0]]) { const [a1, , a3] = at(t, 0); box(fw, oh, m(T) * 0.6, frameMat, a1, m(y0) + oh / 2, a3, rot); }
-          for (const hy of [y0 + 2.5, y1 - 2.5]) { const [a1, a2, a3] = at((o.t0 + o.t1) / 2, hy); box(ow, fw, m(T) * 0.6, frameMat, a1, a2, a3, rot); }
-          const [mx, , mz] = at((o.t0 + o.t1) / 2, 0); box(0.035, oh, m(T) * 0.5, frameMat, mx, m(y0) + oh / 2, mz, rot);
+          // menuiserie, vitres et poignées selon le type de fenêtre (v1.59)
+          for (const q of windowParts(w, o.i, o.t0, o.t1, y0, y1)) {
+            const [x, y, z] = at(q.t, q.y, q.off);
+            box(m(q.dt), m(q.dy), m(q.dz), q.mat === 'glass' ? glassMat : q.mat === 'metal' ? doorMats.metal : frameMat, x, y, z, rot, R, q.mat !== 'glass');
+          }
         }
         cur = o.t1;
       }
@@ -410,44 +411,59 @@ export class Scene3D {
     for (const i of plan.items) {
       if (ITEM_KINDS[i.kind].opening) continue;
       tag = i.kind === 'lightSwitch' ? { wall: i.wallID, sw: i.id, at: i.id } : ITEM_KINDS[i.kind].onWall ? { wall: i.wallID, at: i.id } : { item: i.id };
-      if (i.kind === 'lamp' && i.style === 'spot') {
-        // spot encastré : petit disque lumineux au ras du plafond, lumière vers le bas
-        const x = m(i.pos.x), z = m(i.pos.y), top = m(plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : 250);
-        const disc = new THREE.Mesh(new THREE.CylinderGeometry(m(Math.max(i.width, 4)) / 2, m(Math.max(i.width, 4)) / 2, 0.01, 24), mat('#FFF6DA', { emissive: '#FFE9B0' }).clone());
-        disc.position.set(x, top - 0.008, z); disc.userData.pick = tag; R.add(disc); part(i.id).glow.push(disc);
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(m(Math.max(i.width, 4)) / 2 + 0.006, 0.004, 8, 24), mat('#D9D9D9'));
-        ring.rotation.x = Math.PI / 2; ring.position.set(x, top - 0.008, z); R.add(ring);
-        if (lights++ < 10) {
-          const l = new THREE.SpotLight('#FFE6B0', 2.2, 6, Math.PI / 3, 0.6, 1.6);
-          l.position.set(x, top - 0.03, z); l.target.position.set(x, 0, z); l.castShadow = lights <= 4; l.shadow.mapSize.set(512, 512); l.shadow.bias = -0.001; l.userData.base = l.intensity; l.userData.lamp = i.id; part(i.id).lights.push(l); this.lampLights.push(l); R.add(l); R.add(l.target);
-        }
-        continue;
-      }
       if (i.kind === 'lamp') {
-        const x = m(i.pos.x), z = m(i.pos.y), top = m(plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : 250);
-        const y = Math.min(m(i.elevation), top - 0.05);
-        const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.004, 0.004, Math.max(top - y, 0.01)), mat('#2B2F38'));
-        cord.position.set(x, (top + y) / 2, z); R.add(cord);
-        const shade = new THREE.Mesh(new THREE.ConeGeometry(m(i.width) / 2, m(i.height), 24, 1, true), mat('#F2EEE6', { rough: 0.7 }));
-        shade.material.side = THREE.DoubleSide;
-        shade.position.set(x, y, z); shade.userData.pick = tag; R.add(shade);
-        const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.035, 16, 12), mat('#FFF3B0', { emissive: '#FFE27A' }).clone());
-        bulb.position.set(x, y - m(i.height) / 2 + 0.03, z); bulb.userData.pick = tag; R.add(bulb); part(i.id).glow.push(bulb);
-        if (lights++ < 6) { const l = new THREE.PointLight('#FFE6B0', 1.6, 6, 1.6); l.position.set(x, y - 0.12, z); l.userData.base = l.intensity; l.userData.lamp = i.id; part(i.id).lights.push(l); this.lampLights.push(l); R.add(l); }
+        // types de lampes (v1.59, web/js/lights.js) : suspension, ampoule, plafonnier, spot, applique, réglette, ruban LED, hublot
+        const { parts, lights: ls } = Lights.lampParts(plan, i), tint = Lights.tintHex(i);
+        const P3 = (q) => [m(q.x), m(q.z), m(q.y)];
+        for (const q of parts) {
+          let geo, rotY = 0, axis = null;
+          if (q.s === 'box') { geo = new THREE.BoxGeometry(m(q.l), m(q.h), m(q.d)); rotY = -q.ang; }
+          else if (q.s === 'cyl') geo = new THREE.CylinderGeometry(m(q.r), m(q.r), m(q.h), 24);
+          else if (q.s === 'disc') { geo = new THREE.CylinderGeometry(m(q.r), m(q.r), m(q.h), 32); axis = q.axis; }
+          else if (q.s === 'sphere') geo = new THREE.SphereGeometry(m(q.r), 20, 14);
+          else if (q.s === 'dome') { geo = new THREE.SphereGeometry(m(q.r), 32, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2); geo.scale(1, q.h / q.r, 1); }
+          else geo = new THREE.ConeGeometry(m(q.r), m(q.h), 24, 1, true);
+          const glow = q.mat === 'glow';
+          const material = glow ? new THREE.MeshStandardMaterial({ color: '#FFFDF6', emissive: tint, roughness: 0.4 })
+            : q.mat === 'shade' ? mat('#F2EEE6', { rough: 0.7 }) : q.mat === 'dark' ? mat('#2B2F38') : q.mat === 'metal' ? mat('#C0C2C5', { rough: 0.35, metal: 0.6 }) : mat('#EDEDED', { rough: 0.5 });
+          const mesh = new THREE.Mesh(geo, material);
+          if (q.s === 'cone') { material.side = THREE.DoubleSide; }
+          const [x, y, z] = P3(q.at);
+          mesh.position.set(x, q.s === 'dome' ? y : y, z); mesh.rotation.y = rotY;
+          if (axis) { mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(axis.x, 0, axis.y)); }
+          mesh.castShadow = !glow; mesh.userData.pick = tag; R.add(mesh);
+          if (glow) { mesh.userData.onColor = '#FFFDF6'; part(i.id).glow.push(mesh); }
+        }
+        for (const L of ls) {
+          const [x, y, z] = P3(L.at);
+          if (L.type === 'spot') {
+            if (lights++ >= 12) continue;
+            const l = new THREE.SpotLight(tint, 2.2 * L.power, 6, Math.PI / 3, 0.6, 1.6);
+            l.position.set(x, y, z); l.target.position.set(x, 0, z); l.castShadow = lights <= 4; l.shadow.mapSize.set(512, 512); l.shadow.bias = -0.001;
+            l.userData.base = l.intensity; l.userData.lamp = i.id; part(i.id).lights.push(l); this.lampLights.push(l); R.add(l); R.add(l.target);
+          } else {
+            if (lights++ >= 10) continue;
+            const l = new THREE.PointLight(tint, 1.6 * L.power, 6, 1.6); l.position.set(x, y, z);
+            l.userData.base = l.intensity; l.userData.lamp = i.id; part(i.id).lights.push(l); this.lampLights.push(l); R.add(l);
+          }
+        }
         continue;
       }
       const w = plan.walls.find((x) => x.id === i.wallID); if (!w) continue;
       const p = wallPoint(w, i.t), n = wallNormal(w), dir = wallDir(w);
-      const off = (w.thickness / 2 + 0.6) * i.side;
-      const s = i.kind === 'outlet' ? 0.08 : 0.085;
-      box(s, s, 0.012, i.color ? mat(i.color, { rough: 0.3, metal: /^#(B9BCC0|C0C2C5|B89B5E)$/i.test(i.color) ? 0.6 : 0 }) : plastic, m(p.x + n.x * off), m(i.elevation), m(p.y + n.y * off), -Math.atan2(dir.y, dir.x), R, false);
-      const off2 = (w.thickness / 2 + 1.3) * i.side;
-      if (i.kind === 'outlet') {
-        const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.004, 20), mat('#E3E3E3'));
-        hole.rotation.z = Math.PI / 2; hole.rotation.y = -Math.atan2(dir.y, dir.x) + Math.PI / 2;
-        hole.position.set(m(p.x + n.x * off2), m(i.elevation), m(p.y + n.y * off2)); R.add(hole);
-      } else {
-        box(0.03, 0.045, 0.01, mat(i.color ? shadeHex(i.color) : '#EDEDED', { rough: 0.3 }), m(p.x + n.x * off2), m(i.elevation), m(p.y + n.y * off2), -Math.atan2(dir.y, dir.x), R, false);
+      // prise ou interrupteur selon son type (v1.59, web/js/fittings.js) : prise double, USB, étanche, variateur, détecteur…
+      const sd = i.side || 1, rot = -Math.atan2(dir.y, dir.x), face = (u, o) => [m(p.x + dir.x * u + n.x * sd * (w.thickness / 2 + o)), m(p.y + dir.y * u + n.y * sd * (w.thickness / 2 + o))];
+      const metal = i.color && /^#(B9BCC0|C0C2C5|B89B5E)$/i.test(i.color);
+      const fmat = { plate: i.color ? mat(i.color, { rough: 0.3, metal: metal ? 0.6 : 0 }) : plastic, key: mat(i.color ? shadeHex(i.color) : '#EDEDED', { rough: 0.3 }),
+        insert: mat('#E3E3E3'), dark: mat('#2B2F38'), grey: mat('#B9BCC0', { rough: 0.5 }), metal: mat('#C9CCD1', { rough: 0.25, metal: 0.6 }), led: mat('#FFB347', { emissive: '#FF9A1F' }) };
+      for (const q of fittingParts(i)) {
+        const [x, z] = face(q.u, q.out), y = m(i.elevation + q.v);
+        if (q.shape === 'box') box(m(q.w), m(q.h), m(q.d), fmat[q.mat], x, y, z, rot, R, false);
+        else {
+          const c = new THREE.Mesh(new THREE.CylinderGeometry(m(q.w) / 2, m(q.w) / 2, m(q.d), 24), fmat[q.mat]);
+          c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(n.x, 0, n.y));
+          c.position.set(x, y, z); if (tag) c.userData.pick = tag; R.add(c);
+        }
       }
     }
 
@@ -523,7 +539,7 @@ export class Scene3D {
   applyLamps() {
     for (const [id, pr] of this.lampParts || []) {
       const off = this.lampOff.has(id);
-      for (const g of pr.glow) { g.material.emissiveIntensity = off ? 0 : 1; g.material.color.set(off ? '#E8E6E0' : (g.geometry.type === 'SphereGeometry' ? '#FFF3B0' : '#FFF6DA')); }
+      for (const g of pr.glow) { g.material.emissiveIntensity = off ? 0 : 1; g.material.color.set(off ? '#E8E6E0' : (g.userData.onColor || (g.geometry.type === 'SphereGeometry' ? '#FFF3B0' : '#FFF6DA'))); }
     }
     this.applyHour();
   }

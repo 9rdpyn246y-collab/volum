@@ -133,7 +133,7 @@ enum Ifc {
                     if i.kind == .door {
                         el = w.add("IFCDOOR('\(guid(i.id))',$,'Porte',$,$,\(fp),\(fShape),$,\(num(m(i.height))),\(num(m(wd))),.DOOR.,.\(Doors.ifcOperation(wall, i)).,$)")
                     } else {
-                        el = w.add("IFCWINDOW('\(guid(i.id))',$,\(str("Fenêtre")),$,$,\(fp),\(fShape),$,\(num(m(i.height))),\(num(m(wd))),.WINDOW.,.SINGLE_PANEL.,$)")
+                        el = w.add("IFCWINDOW('\(guid(i.id))',$,\(str(Windows.label(i))),$,$,\(fp),\(fShape),$,\(num(m(i.height))),\(num(m(wd))),.WINDOW.,.\(Windows.ifcPartitioning(i)).,$)")
                     }
                     w.add("IFCRELFILLSELEMENT('\(guid())',$,$,$,\(opening),\(el))")
                     inside.append(el)
@@ -147,7 +147,7 @@ enum Ifc {
                 switch i.kind {
                 case .outlet: inside.append(w.add("IFCOUTLET('\(guid(i.id))',$,'Prise',$,$,\(ep),$,$,.POWEROUTLET.)"))
                 case .lightSwitch: inside.append(w.add("IFCSWITCHINGDEVICE('\(guid(i.id))',$,'Interrupteur',$,$,\(ep),$,$,.TOGGLESWITCH.)"))
-                default: inside.append(w.add("IFCLIGHTFIXTURE('\(guid(i.id))',$,\(str(i.isSpot ? "Spot encastré" : "Point lumineux")),$,$,\(ep),$,$,.POINTSOURCE.)"))
+                default: inside.append(w.add("IFCLIGHTFIXTURE('\(guid(i.id))',$,\(str(Lights.name(i))),$,$,\(ep),$,$,.POINTSOURCE.)"))
                 }
             }
 

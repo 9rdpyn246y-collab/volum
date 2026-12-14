@@ -11,6 +11,8 @@ import * as Elec from './electric.js';
 import { elecMatch } from './electric.js';
 import { symbolOf, drawOps } from './symbols.js';
 import { doorSymbol, applyLastStyle } from './doors.js';
+import * as Lights from './lights.js';
+import { windowSymbol, applyLastWindow } from './windows.js';
 import * as Bld from './building.js';
 import { planForVersion } from './model.js';
 import { isStructure, layerColor, layerTotal } from './structure.js';
@@ -322,6 +324,7 @@ export class PlanCanvas {
       editor.change((plan) => {
         const i = makeItem(tool);
         if (tool === 'door') applyLastStyle(i);   // le dernier type de porte choisi (v1.46)
+        if (tool === 'window') applyLastWindow(i);   // et de fenêtre (v1.59)
         i.wallID = w.id;
         i.t = Math.min(Math.max(pr.t, i.width / 2), wallLength(w) - i.width / 2);
         const n = wallNormal(w);
@@ -336,11 +339,12 @@ export class PlanCanvas {
     if (tool === 'lamp') {
       editor.change((plan) => {
         const i = makeItem('lamp'); i.pos = this.snap(p);
-        const ps = editor.placingSymbol;
+        const ps = editor.placingSymbol, top = plan.walls.length ? Math.max(...plan.walls.map((x) => x.height)) : 250;
         if (ps && ps.kind === 'lamp') {
-          i.symbol = ps.id;
-          if (ps.id === 'spot') { const top = plan.walls.length ? Math.max(...plan.walls.map((x) => x.height)) : 250; Object.assign(i, { style: 'spot', width: 8, height: 2, elevation: top }); }
-        }
+          // symbole de la bibliothèque : le type de lampe qui va avec (v1.59)
+          const t = Lights.typeForSymbol(ps.id); if (t) Lights.setLampType(i, t.id, top, false);
+          if (!t) i.symbol = ps.id;
+        } else Lights.applyLastLamp(i, top);   // le dernier type de lampe choisi
         plan.items.push(i); editor.sel = { kind: 'item', id: i.id };
       });
       return;
@@ -901,9 +905,14 @@ export class PlanCanvas {
       g.strokeStyle = sel ? PAL.accent : PAL.ink;
       const n = mul(wallNormal(w), w.thickness / 2), V = (p) => this.toView(p);
       if (i.kind === 'window') {
-        g.lineWidth = 1.5;
-        for (const k of [-0.6, 0.6]) { const a = V(add(wallPoint(w, t0), mul(n, k))), b = V(add(wallPoint(w, t1), mul(n, k))); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
-        for (const t of [t0, t1]) { const a = V(add(wallPoint(w, t), n)), b = V(sub(wallPoint(w, t), n)); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
+        // fenêtre : symbole selon son type (battante, oscillo, soufflet, coulissante, fixe, porte-fenêtre, baie), v1.59
+        for (const part of windowSymbol(w, i)) {
+          const st = part.style;
+          g.lineWidth = st === 'frame' ? 1.5 : 1;
+          g.setLineDash(st === 'arc' ? [4, 3] : st === 'hidden' ? [3, 3] : []);
+          g.beginPath(); part.pts.forEach((q, k) => { const p = V(q); k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); }); g.stroke();
+        }
+        g.setLineDash([]);
       } else {
         // porte : symbole selon son type (battant, double, coulissante, galandage, pliante, garage), v1.46
         for (const part of doorSymbol(w, i)) {
@@ -964,8 +973,22 @@ export class PlanCanvas {
     // symboles électriques normalisés (NF EN 60617), v1.30
     const sym = symbolOf(i); if (!sym) return;
     if (i.kind === 'lamp') {
+      // type de lampe (v1.59) : réglette et ruban à leur longueur, applique et hublot tournés vers leur mur
+      const sh = Lights.planShape(plan, i);
+      if (sh?.line) {
+        const [a, b] = sh.line.map((q) => this.toView(q));
+        g.save(); g.lineCap = 'round';
+        g.strokeStyle = rgba(PAL.electric, 0.18); g.lineWidth = 9; g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke();
+        g.strokeStyle = col; g.lineWidth = sel ? 2.5 : 2; if (sh.dashed) g.setLineDash([5, 4]);
+        g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); g.restore();
+      }
+      if (sh?.n) {
+        const v = this.toView(sh.at), k = 0.8;
+        drawOps(g, sym.ops, v.x + sh.n.x * 12 * k, v.y + sh.n.y * 12 * k, k, Math.atan2(sh.n.x, -sh.n.y), col, sel ? 2 : 1.6);
+        return;
+      }
       const v = this.toView(i.pos), k = isSpot(i) && sym.id === 'spot' ? 0.75 : 0.95;
-      g.beginPath(); g.arc(v.x, v.y, (sym.id === 'spot' ? 6 : 9) * k, 0, Math.PI * 2); g.fillStyle = rgba(PAL.electric, 0.16); g.fill();
+      g.beginPath(); g.arc(v.x, v.y, (sym.id === 'spot' ? 6 : 9) * k, 0, Math.PI * 2); g.fillStyle = rgba(PAL.electric, sh?.line ? 0 : 0.16); g.fill();
       drawOps(g, sym.ops, v.x, v.y, k, 0, col, sel ? 2 : 1.6);
       return;
     }

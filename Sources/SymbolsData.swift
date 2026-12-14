@@ -11,6 +11,7 @@ enum SymbolsData {
         "applique|Applique murale|Éclairage|lamp|0|0|0|c 0 0 7;l -4.95 -4.95 4.95 4.95;l -4.95 4.95 4.95 -4.95;l -9 10 9 10;l 0 7 0 10",
         "spot|Spot encastré|Éclairage|lamp|0|0|0|c 0 0 6;C 0 0 2",
         "reglette|Réglette (tube)|Éclairage|lamp|0|0|0|l -11 0 11 0;l -11 -4 -11 4;l 11 -4 11 4",
+        "ruban|Ruban LED|Éclairage|lamp|0|0|0|l -11 0 -7 0;l -3 0 1 0;l 5 0 9 0;C -9 0 1.4;C -1 0 1.4;C 7 0 1.4;t 0 -7 5 LED",
         "point-attente|Point d'attente (DCL)|Éclairage|lamp|0|0|0|c 0 0 9;l -6.364 -6.364 6.364 6.364;l -6.364 6.364 6.364 -6.364;t 0 -12 5 DCL",
         "exterieur|Éclairage extérieur|Éclairage|lamp|0|0|0|c 0 0 9;l -6.364 -6.364 6.364 6.364;l -6.364 6.364 6.364 -6.364;l -12 12 12 12",
         "interrupteur|Interrupteur simple|Commandes|lightSwitch|0|0|0|c 0 6 2.6;l 0 8.6 0 12;l 1.9 4.2 9 -4;l 9 -4 11.6 -1.4",

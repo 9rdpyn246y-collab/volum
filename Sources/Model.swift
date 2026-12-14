@@ -95,7 +95,7 @@ struct Item: Codable, Equatable {
     var elevation: Double = 0
     /// Côté du mur où l'élément est posé (prise, interrupteur) : 1 ou -1.
     var side: Double = 1
-    /// Variante : pour une lampe, "spot" = spot encastré (nil = point de centre / suspension) ;
+    /// Variante : pour une lampe, son type (v1.59, voir Lights) : "spot", "plafonnier", "applique"… (nil = suspension) ;
     /// pour une porte, son type (v1.50, voir Doors) : "double", "coulissante", "galandage"… (nil = simple battant).
     var style: String?
     /// Porte (v1.50) : côté des gonds, ou côté où elle se range en coulissant (1 = début du mur, -1 = fin ; nil = 1).
@@ -103,6 +103,12 @@ struct Item: Codable, Equatable {
     /// Porte double battant (v1.50) : largeur du vantail principal en cm (nil = la moitié).
     var leaf: Double?
     var isSpot: Bool { kind == .lamp && style == "spot" }
+    /// Lampe (v1.59, voir Lights) : culot, puissance LED (W), teinte (K) de l'ampoule (nil = ceux du type),
+    /// et sens d'une réglette / d'un ruban LED en degrés (nil = 0).
+    var socket: String?
+    var watts: Double?
+    var kelvin: Int?
+    var angle: Double?
     /// Plan électrique : le circuit de l'élément (prises, lampes, interrupteurs).
     var circuit: UUID?
     /// Pour un interrupteur : les lampes qu'il commande.

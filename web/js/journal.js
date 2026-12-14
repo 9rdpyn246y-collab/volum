@@ -1,5 +1,6 @@
 // journal.js — ce qui a changé entre deux états d'un plan, en français simple (même texte que l'app Mac : PlanDiff.swift).
 import { ITEM_KINDS } from './model.js';
+import { lampName } from './lights.js';
 import * as Cat from './catalog.js';
 
 const cm = (v) => String(Math.round(v));
@@ -8,7 +9,7 @@ const len = (w) => dist(w.a, w.b);
 const isHex = (s) => typeof s === 'string' && /^#[0-9a-f]{6}$/i.test(s);
 const colorName = (id) => (isHex(id) ? id.toUpperCase() : ((Cat.COLORS.find((c) => c.id === id) || Cat.COLORS[0]).name.toLowerCase()));
 const wallColorName = (id) => (id == null ? 'couleur du plan' : isHex(id) ? id.toUpperCase() : ((Cat.WALL_COLORS.find((c) => c.id === id) || Cat.WALL_COLORS[0]).name.toLowerCase()));
-const itemLabel = (i) => (i.kind === 'lamp' && i.style === 'spot' ? 'Spot' : ITEM_KINDS[i.kind]?.label || 'Élément');
+const itemLabel = (i) => (i.kind === 'lamp' ? lampName(i) : ITEM_KINDS[i.kind]?.label || 'Élément');
 
 /** Rend { lines, changed } : lignes lisibles et ids des éléments ajoutés ou modifiés. */
 export function describe(a, b) {

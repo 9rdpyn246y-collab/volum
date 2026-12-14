@@ -1,5 +1,17 @@
 # Journal des versions
 
+## v1.59 — 2026-12-14
+- Un « Type » pour chaque élément du plan, comme pour les portes, pour tout personnaliser (site et Mac). Le dernier type choisi sert pour les éléments suivants.
+- Fenêtres : battante 2 vantaux, battante 1 vantail, oscillo-battante, à soufflet, coulissante, fixe, porte-fenêtre et baie vitrée coulissante. Chacune a son symbole sur le plan (ouverture, coulissement, bascule), sa menuiserie et ses poignées en 3D, et ses tailles habituelles. On choisit le côté où elle s'ouvre et le côté des gonds.
+- Prises et interrupteurs : le type (prise double, USB, étanche, commandée, RJ45, TV, sortie de câble, borne de recharge ; interrupteur double, va-et-vient, poussoir, variateur, détecteur…) se choisit en haut du panneau et se voit maintenant en 3D.
+- Meubles : « Type » change le meuble pour un autre de la même catégorie sans le reposer (un lit 90 en lit 160, un canapé 2 places en 4 places…). Nouveaux meubles : canapé 4 places, îlot central, colonne four, réfrigérateur américain, douche à l'italienne, meuble double vasque.
+- Plusieurs types de lampes (site et Mac) : suspension, ampoule à douille, plafonnier, spot encastré, applique murale, réglette LED, ruban LED et hublot extérieur.
+  - Choisis le type dans le panneau de droite : la taille, la hauteur et le symbole du plan suivent. Le dernier type choisi sert pour les lampes suivantes.
+  - Règle l'ampoule : culot (E27, E14, GU10…), puissance LED en watts (avec les lumens) et teinte, du blanc chaud (2700 K) à la lumière du jour (6500 K). « La même ampoule pour toutes les lampes de ce type » en un clic.
+  - En 3D, chaque type a sa forme, et une fois allumée la lampe éclaire avec sa teinte et sa puissance.
+  - L'applique et le hublot s'accrochent au mur le plus proche ; la réglette et le ruban LED se dessinent à leur longueur, à l'horizontale, à la verticale ou en biais.
+  - Schéma électrique et devis : le bon symbole pour chaque type, et une nouvelle partie « Luminaires et ampoules » dans le devis (prix modifiables). Les métrés listent les luminaires par type, culot, puissance et teinte.
+
 ## v1.58 — 2026-12-14
 - Un projet sans plan ne disparaît plus (Mac). Avant, si tu commençais un nouveau projet depuis l'accueil et fermais la fenêtre « Nouveau plan » sans rien créer, le projet était supprimé.
   - Maintenant il reste dans tes projets, marqué « Ouvert ». Le prochain plan que tu crées depuis l'accueil va dedans (pas de projet en double) et lui donne son nom.

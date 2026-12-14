@@ -1012,15 +1012,16 @@ final class PlanCanvas: NSView {
             color.setStroke()
             let n = w.normal * (w.thickness / 2)
             if i.kind == .window {
-                // fenêtre : deux traits fins dans l'épaisseur du mur
-                for k in [-0.3, 0.3] {
-                    let p = NSBezierPath()
-                    p.move(to: toView(w.point(at: t0) + n * k * 2)); p.line(to: toView(w.point(at: t1) + n * k * 2))
-                    p.lineWidth = 1.5; p.stroke()
+                // fenêtre : symbole selon son type (battante, oscillo, soufflet, coulissante, fixe, porte-fenêtre, baie), v1.59
+                _ = n
+                for part in Windows.symbol(w, i) {
+                    let path = NSBezierPath()
+                    for (k, q) in part.pts.enumerated() { if k == 0 { path.move(to: toView(q)) } else { path.line(to: toView(q)) } }
+                    path.lineWidth = part.style == .frame ? 1.5 : 1
+                    if part.style == .arc { path.setLineDash([4, 3], count: 2, phase: 0) }
+                    if part.style == .hidden { path.setLineDash([3, 3], count: 2, phase: 0) }
+                    color.setStroke(); path.stroke()
                 }
-                let edge = NSBezierPath(); edge.lineWidth = 1.5
-                for t in [t0, t1] { edge.move(to: toView(w.point(at: t) + n)); edge.line(to: toView(w.point(at: t) - n)) }
-                edge.stroke()
             } else {
                 // porte : symbole selon son type (battant, double, coulissante, galandage, pliante, garage), v1.50
                 for part in Doors.symbol(w, i) {
@@ -1044,6 +1045,22 @@ final class PlanCanvas: NSView {
         guard i.kind != .door, i.kind != .window, let sym = ElecSymbols.of(i) else { return }
         let lw: CGFloat = selected ? 2 : 1.6
         if i.kind == .lamp {
+            // type de lampe (v1.59) : réglette et ruban à leur longueur, applique et hublot tournés vers leur mur
+            if let ln = Lights.planLine(i) {
+                let a = toView(ln.a), b = toView(ln.b)
+                let halo = NSBezierPath(); halo.move(to: a); halo.line(to: b); halo.lineWidth = 9; halo.lineCapStyle = .round
+                Palette.electric.withAlphaComponent(0.18).setStroke(); halo.stroke()
+                let bar = NSBezierPath(); bar.move(to: a); bar.line(to: b); bar.lineWidth = selected ? 2.5 : 2; bar.lineCapStyle = .round
+                if ln.dashed { bar.setLineDash([5, 4], count: 2, phase: 0) }
+                color.setStroke(); bar.stroke()
+            }
+            if let wf = Lights.wallOf(plan, i) {
+                let v = toView(wf.face), o = toView(wf.face + wf.n)
+                let dx = o.x - v.x, dy = o.y - v.y, l = max((dx * dx + dy * dy).squareRoot(), 0.001)
+                let nx = dx / l, ny = dy / l, k: CGFloat = 0.8
+                ElecSymbols.draw(sym.ops, at: CGPoint(x: v.x + nx * 12 * k, y: v.y + ny * 12 * k), scale: k, rotation: atan2(nx, -ny), color: color, width: lw)
+                return
+            }
             let v = toView(i.pos)
             let k: CGFloat = sym.id == "spot" && i.isSpot ? 0.75 : 0.95
             let r: CGFloat = (sym.id == "spot" ? 6 : 9) * k
@@ -1354,6 +1371,7 @@ final class PlanCanvas: NSView {
             guard let kind = editor.tool.itemKind else { return }
             var item = Item.make(kind)
             if kind == .door { Doors.applyLast(&item) }   // le dernier type de porte choisi (v1.50)
+            if kind == .window { Windows.applyLast(&item) }   // et de fenêtre (v1.59)
             if kind.onWall {
                 guard let w = plan.walls.min(by: { $0.project(p).dist < $1.project(p).dist }),
                       w.project(p).dist < w.thickness / 2 + cm(30) else { NSSound.beep(); return }
@@ -1366,10 +1384,12 @@ final class PlanCanvas: NSView {
             } else {
                 item.pos = snap(p)
                 item.elevation = max(plan.wallHeight - 20, 10)
+                if kind == .lamp { Lights.applyLast(&item, top: plan.wallHeight) }   // le dernier type de lampe choisi (v1.59)
             }
             if let s = ElecSymbols.symbol(editor.placingSymbol), s.itemKind == kind {
-                item.symbol = s.id
-                if s.id == "spot" { item.style = "spot"; item.width = 8; item.height = 2; item.elevation = plan.wallHeight }
+                // symbole de la bibliothèque : pour une lampe, le type qui va avec (v1.59)
+                if kind == .lamp, let t = Lights.typeFor(symbol: s.id) { Lights.setType(&item, t.id, top: plan.wallHeight, remember: false) }
+                else { item.symbol = s.id }
             }
             editor.edit { $0.items.append(item) }
             editor.selection = .item(item.id)
@@ -1648,6 +1668,7 @@ final class PlanCanvas: NSView {
         guard let plan = editor.plan else { return }
         var item = Item.make(kind)
         if kind == .door { Doors.applyLast(&item) }
+        if kind == .window { Windows.applyLast(&item) }
         let p = contextPoint
         if kind.onWall {
             guard let w = plan.walls.min(by: { $0.project(p).dist < $1.project(p).dist }) else { return }
@@ -1658,14 +1679,15 @@ final class PlanCanvas: NSView {
         } else {
             item.pos = snap(p)
             item.elevation = max(plan.wallHeight - 20, 10)
+            if kind == .lamp { Lights.applyLast(&item, top: plan.wallHeight) }
         }
         editor.edit { $0.items.append(item) }
         editor.selection = .item(item.id)
     }
     @objc private func ctxSpot() {
         guard let plan = editor.plan else { return }
-        var s = Item.make(.lamp); s.style = "spot"; s.width = 8; s.height = 2
-        s.pos = snap(contextPoint); s.elevation = plan.wallHeight
+        var s = Item.make(.lamp); Lights.setType(&s, "spot", top: plan.wallHeight, remember: false)
+        s.pos = snap(contextPoint)
         editor.edit { $0.items.append(s) }
         editor.selection = .item(s.id)
     }

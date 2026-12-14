@@ -1,8 +1,10 @@
 // quantities.js — v1.24 : métrés et quantités de tout le projet (pièces, menuiseries, murs, matériaux, structure,
 // électricité, mobilier). Même calcul que l'app Mac (Sources/Quantities.swift). Sortie : des tableaux + un CSV pour Excel / Numbers.
 import { doorLabel } from './doors.js';
+import { windowLabel } from './windows.js';
 import { findRooms, wallLength, dist } from './model.js';
 import { usageOf, USAGES, isSpot } from './norms.js';
+import { lampName, socketOf, wattsOf, kelvinOf, isLinear } from './lights.js';
 import * as Bld from './building.js';
 import { MATERIALS, COMPOSITIONS, slabOf, isStructure } from './structure.js';
 import * as Ter from './terrain.js';
@@ -60,12 +62,12 @@ export function quantities(project) {
     const groups = new Map();
     for (const p of plans) for (const i of p.items) {
       if (!isOpening(i)) continue;
-      const k = [i.kind, i.kind === 'door' ? i.style || '' : '', Math.round(i.width), Math.round(i.height), i.kind === 'window' ? Math.round(i.elevation || 0) : 0].join('|');
+      const k = [i.kind, i.style || '', Math.round(i.width), Math.round(i.height), i.kind === 'window' ? Math.round(i.elevation || 0) : 0].join('|');
       const g = groups.get(k) || { i, n: 0, levels: new Set() }; g.n++; g.levels.add(levelLabel(p)); groups.set(k, g);
     }
     const list = [...groups.values()].sort((a, b) => (a.i.kind === b.i.kind ? b.i.width - a.i.width : a.i.kind === 'door' ? -1 : 1));
     let n = 0, s = 0;
-    const rows = list.map((g) => { n += g.n; s += g.n * g.i.width * g.i.height; return [g.i.kind === 'door' ? doorLabel(g.i) : 'Fenêtre', `${Math.round(g.i.width)} × ${Math.round(g.i.height)}`, g.i.kind === 'window' ? cmTxt(g.i.elevation || 0) : '—', String(g.n), f2(g.n * g.i.width * g.i.height / 1e4), [...g.levels].join(', ')]; });
+    const rows = list.map((g) => { n += g.n; s += g.n * g.i.width * g.i.height; return [g.i.kind === 'door' ? doorLabel(g.i) : windowLabel(g.i), `${Math.round(g.i.width)} × ${Math.round(g.i.height)}`, g.i.kind === 'window' ? cmTxt(g.i.elevation || 0) : '—', String(g.n), f2(g.n * g.i.width * g.i.height / 1e4), [...g.levels].join(', ')]; });
     out.push({ title: 'Portes et fenêtres', cols: ['Type', 'Largeur × hauteur (cm)', 'Allège (cm)', 'Quantité', 'Surface (m²)', 'Niveaux'], rows, total: rows.length ? ['Total', '', '', String(n), f2(s / 1e4), ''] : null });
   }
 
@@ -129,6 +131,18 @@ export function quantities(project) {
       rows.push([levelLabel(p), ...c.map(String)]);
     }
     out.push({ title: 'Électricité', cols: ['Niveau', 'Prises', 'Interrupteurs', 'Points lumineux', 'Spots', 'Circuits'], rows, total: rows.length > 1 ? ['Total', ...tot.map(String)] : null });
+  }
+
+  // luminaires et ampoules, par type (v1.59) : de quoi faire la liste des achats
+  {
+    const groups = new Map();
+    for (const p of plans) for (const i of p.items) {
+      if (i.kind !== 'lamp') continue;
+      const k = [lampName(i), socketOf(i), wattsOf(i), kelvinOf(i)].join('|');
+      const g = groups.get(k) || { i, n: 0, len: 0 }; g.n++; if (isLinear(i)) g.len += +i.width || 0; groups.set(k, g);
+    }
+    const rows = [...groups.values()].map((g) => [lampName(g.i), socketOf(g.i), `${wattsOf(g.i)} W`, `${kelvinOf(g.i)} K`, String(g.n), g.len ? (g.len / 100).toFixed(2).replace('.', ',') + ' m' : '']);
+    if (rows.length) out.push({ title: 'Luminaires et ampoules', cols: ['Type', 'Culot', 'Puissance (LED)', 'Teinte', 'Quantité', 'Longueur'], rows, total: null });
   }
 
   // terrain (v1.26) : parcelle, emprise, CES, reculs, dénivelé
