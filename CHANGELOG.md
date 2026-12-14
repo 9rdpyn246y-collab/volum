@@ -1,5 +1,14 @@
 # Journal des versions
 
+## v1.57 — 2026-12-14
+- Mode « Éditer » dans la vue 3D (site et Mac) : nouveau bouton ✥ à droite de la 3D.
+  - Clique sur un objet pour le choisir : il s'entoure d'un cadre bleu et ses réglages s'ouvrent à droite (sur le Mac aussi, en 3D).
+  - Fais-le glisser pour le déplacer : les meubles glissent au sol et se collent au mur quand ils arrivent tout près ; les lampes et les spots glissent au plafond ; les portes, fenêtres, prises et interrupteurs glissent le long du mur, ou passent sur un autre mur. Garde ⌥ (Alt) enfoncé pour changer la hauteur d'une prise, d'un interrupteur ou d'une fenêtre.
+  - Pendant que tu glisses, une bulle donne la place exacte (distance aux deux bouts du mur, hauteur).
+  - Les murs entre toi et la pièce deviennent transparents : on voit et on attrape ce qu'il y a dedans, la vue peut toujours tourner.
+  - Tourner (R), Dupliquer, Passer de l'autre côté du mur, Supprimer (⌫) ; ⌘Z annule un déplacement. Tout se retrouve aussitôt sur le plan 2D.
+  - Glisser dans le vide fait toujours tourner la vue. Échap ou le bouton ✥ pour sortir du mode Éditer.
+
 ## v1.56 — 2026-12-13
 - Correctif Mac : l'app plantait juste après la connexion à un compte créé avant la v1.55 (l'entreprise Volum n'existait pas encore dans le cloud). Elle se connecte maintenant normalement, et le cloud crée l'entreprise Volum s'il le faut.
 - « Modifier l'entreprise » : les mots « null » ont disparu, et on peut choisir le logo depuis ce formulaire.

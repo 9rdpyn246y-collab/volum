@@ -160,7 +160,7 @@ export class Scene3D {
     this.controls.enableDamping = !calm?.matches;
     calm?.addEventListener?.('change', () => { this.controls.enableDamping = !calm.matches; });
     this.controls.maxPolarAngle = Math.PI * 0.495;
-    this.controls.addEventListener('change', () => this.render());
+    this.controls.addEventListener('change', () => { if (this.cutaway) this.applyCutaway(); this.render(); });
 
     this.hemi = new THREE.HemisphereLight('#ffffff', '#b9a98f', 1.3);
     this.scene.add(this.hemi);
@@ -244,6 +244,8 @@ export class Scene3D {
     }
     this.root = main; this.plan = keep.plan; this.b = keep.b; this.lampLights = keep.lamps; this.lampParts = keep.parts;
     this.applyLamps();
+    this.applyCutaway();
+    this.setSelection(this.selection);   // v1.57 : le cadre de l'objet choisi suit la scène refaite
     this.render();
   }
 
@@ -407,7 +409,7 @@ export class Scene3D {
     tag = null;
     for (const i of plan.items) {
       if (ITEM_KINDS[i.kind].opening) continue;
-      tag = i.kind === 'lightSwitch' ? { wall: i.wallID, sw: i.id } : ITEM_KINDS[i.kind].onWall ? { wall: i.wallID } : { item: i.id };
+      tag = i.kind === 'lightSwitch' ? { wall: i.wallID, sw: i.id, at: i.id } : ITEM_KINDS[i.kind].onWall ? { wall: i.wallID, at: i.id } : { item: i.id };
       if (i.kind === 'lamp' && i.style === 'spot') {
         // spot encastré : petit disque lumineux au ras du plafond, lumière vers le bas
         const x = m(i.pos.x), z = m(i.pos.y), top = m(plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : 250);
@@ -533,15 +535,18 @@ export class Scene3D {
     const r = this.renderer.domElement.getBoundingClientRect();
     const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
     const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, this.camera);
+    const hole = this.openingUnder(ray);   // v1.57 : une fenêtre se vise aussi par son trou (on voit à travers)
     for (const hit of ray.intersectObjects(this.root.children, true)) {
+      if (hit.object.userData.ghost) continue;   // mur « transparent » en mode Éditer : on vise à travers
+      if (hole && hole.dist < hit.distance) return { kind: 'item', id: hole.id };
       let o = hit.object; while (o && !o.userData.pick) o = o.parent;
       if (!o) continue;
       const t = o.userData.pick, p = { x: hit.point.x * 100, y: hit.point.z * 100 }, y = hit.point.y * 100;
       if (t.floor) return { kind: 'floor', p };
       if (t.ceiling) return { kind: 'ceiling', p };
-      if (t.item) return { kind: 'item', id: t.item };
+      if (t.item) return { kind: 'item', id: t.item, y };
       if (t.sw) return { kind: 'item', id: t.sw };
-      if (t.furn) return { kind: 'furn', id: t.furn };
+      if (t.furn) return { kind: 'furn', id: t.furn, y };
       const w = plan.walls.find((x) => x.id === t.wall); if (!w) continue;
       const tt = proj(w, p).t;
       for (const i of plan.items.filter((x) => x.wallID === w.id)) {
@@ -552,7 +557,124 @@ export class Scene3D {
       const side = (c.x * 100 - q.x) * n.x + (c.z * 100 - q.y) * n.y >= 0 ? 1 : -1;
       return { kind: 'wall', id: w.id, t: tt, y, side, p };
     }
+    return hole ? { kind: 'item', id: hole.id } : null;
+  }
+  /** La porte ou la fenêtre la plus proche dont le rayon traverse l'ouverture : { id, dist } (m) ou null. */
+  openingUnder(ray) {
+    const plan = this.plan; let best = null;
+    for (const i of plan.items) {
+      if (!ITEM_KINDS[i.kind]?.opening) continue;
+      const w = plan.walls.find((x) => x.id === i.wallID); if (!w) continue;
+      const n = wallNormal(w), d = wallDir(w);
+      const pl = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(n.x, 0, n.y), new THREE.Vector3(m(w.a.x), 0, m(w.a.y)));
+      const q = ray.ray.intersectPlane(pl, new THREE.Vector3()); if (!q) continue;
+      const t = (q.x * 100 - w.a.x) * d.x + (q.z * 100 - w.a.y) * d.y, y = q.y * 100;
+      if (Math.abs(t - i.t) > i.width / 2 || y < i.elevation || y > i.elevation + i.height) continue;
+      const dist = ray.ray.origin.distanceTo(q);
+      if (!best || dist < best.dist) best = { id: i.id, dist };
+    }
+    return best;
+  }
+
+  // ---------- mode « Éditer » (v1.57) : attraper et déplacer les objets ----------
+  /** Rayon sous le pointeur. */
+  ray(clientX, clientY) {
+    const r = this.renderer.domElement.getBoundingClientRect();
+    const ndc = new THREE.Vector2(((clientX - r.left) / r.width) * 2 - 1, -((clientY - r.top) / r.height) * 2 + 1);
+    const ray = new THREE.Raycaster(); ray.setFromCamera(ndc, this.camera); return ray;
+  }
+  /** Point du plan (cm) sous le pointeur, sur un plan horizontal à `h` cm du sol (null si on vise le ciel). */
+  floorAt(clientX, clientY, h = 0) {
+    const q = this.ray(clientX, clientY).ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 1, 0), -m(h)), new THREE.Vector3());
+    return q ? { x: q.x * 100, y: q.z * 100 } : null;
+  }
+  /** Le mur sous le pointeur, sans tenir compte de ce qui y est posé : { wall, t, y, side } (cm). */
+  wallUnder(clientX, clientY) {
+    const plan = this.plan; if (!plan) return null;
+    for (const hit of this.ray(clientX, clientY).intersectObjects(this.root.children, true)) {
+      if (hit.object.userData.ghost) continue;
+      let o = hit.object; while (o && !o.userData.pick) o = o.parent;
+      if (!o) continue;
+      const t = o.userData.pick;
+      if (t.floor || t.ceiling) return null;
+      if (!t.wall) continue;
+      const w = plan.walls.find((x) => x.id === t.wall); if (!w) continue;
+      const p = { x: hit.point.x * 100, y: hit.point.z * 100 }, n = wallNormal(w), tt = proj(w, p).t, q = wallPoint(w, tt), c = this.camera.position;
+      const side = (c.x * 100 - q.x) * n.x + (c.z * 100 - q.y) * n.y >= 0 ? 1 : -1;
+      return { wall: w.id, t: tt, y: hit.point.y * 100, side, dist: hit.distance };
+    }
     return null;
+  }
+  /** Le long d'un mur donné (plan vertical du mur), même si on vise le trou d'une porte : { wall, t, y }. */
+  alongWall(clientX, clientY, w) {
+    const n = wallNormal(w);
+    const pl = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(n.x, 0, n.y), new THREE.Vector3(m(w.a.x), 0, m(w.a.y)));
+    const r = this.ray(clientX, clientY).ray, q = r.intersectPlane(pl, new THREE.Vector3()); if (!q) return null;
+    const d = wallDir(w), raw = (q.x * 100 - w.a.x) * d.x + (q.z * 100 - w.a.y) * d.y, y = q.y * 100;
+    // inside : le pointeur est bien sur ce mur (pas à côté, ni au-dessus)
+    return { wall: w.id, t: Math.min(Math.max(raw, 0), wallLength(w)), y, inside: raw >= 0 && raw <= wallLength(w) && y >= 0 && y <= w.height, dist: r.origin.distanceTo(q) };
+  }
+  /** Mode Éditer : les murs entre la caméra et la pièce deviennent transparents (on voit et on attrape ce qu'il y a dedans). */
+  setCutaway(on) { this.cutaway = !!on; this.applyCutaway(); this.render(); }
+  applyCutaway() {
+    const plan = this.plan; if (!plan || !this.root) return;
+    const b = this.b || { min: { x: 0, y: 0 }, max: { x: 0, y: 0 } }, c = { x: (b.min.x + b.max.x) / 2, y: (b.min.y + b.max.y) / 2 };
+    const cam = { x: this.camera.position.x * 100, y: this.camera.position.z * 100 };
+    const front = new Set();
+    if (this.cutaway && !this.walking) {
+      for (const w of plan.walls) {
+        const n = wallNormal(w), sc = (cam.x - w.a.x) * n.x + (cam.y - w.a.y) * n.y, sm = (c.x - w.a.x) * n.x + (c.y - w.a.y) * n.y;
+        if (Math.sign(sc) !== Math.sign(sm) && Math.abs(sc) > w.thickness) front.add(w.id);
+      }
+    }
+    for (const o of this.root.children) {
+      const t = o.userData.pick; if (!t || !t.wall || t.at) continue;   // les prises restent visibles
+      const ghost = front.has(t.wall);
+      o.traverse((x) => {
+        if (!x.isMesh || !!x.userData.ghost === ghost) return;
+        if (ghost) {
+          x.userData.solid = x.material;
+          x.material = (Array.isArray(x.material) ? x.material : [x.material]).map((mm) => { const k = mm.clone(); k.transparent = true; k.opacity = 0.12; k.depthWrite = false; return k; });
+          if (x.material.length === 1) x.material = x.material[0];
+          x.userData.shadow = x.castShadow; x.castShadow = false;
+        } else if (x.userData.solid) { const g = x.material; (Array.isArray(g) ? g : [g]).forEach((mm) => mm.dispose()); x.material = x.userData.solid; delete x.userData.solid; x.castShadow = !!x.userData.shadow; }
+        x.userData.ghost = ghost;
+      });
+    }
+  }
+  /** Entoure l'objet choisi d'un cadre bleu (sel = { kind: 'item'|'furniture', id } ou null). */
+  setSelection(sel) {
+    this.selection = sel || null;
+    if (this.selBox) { this.selBox.geometry.dispose(); this.selBox.parent?.remove(this.selBox); this.selBox = null; }
+    const plan = this.plan; if (!plan || !sel || this.walking) { this.render(); return; }
+    let box = null;   // [cx, cy, cz, w, h, d, rotY] en m
+    if (sel.kind === 'furniture') {
+      const f = plan.furniture.find((x) => x.id === sel.id);
+      if (f) box = [m(f.pos.x), m(baseOf(f, plan) + f.height / 2), m(f.pos.y), m(f.width) + 0.04, m(f.height) + 0.04, m(f.depth) + 0.04, -(f.rotation || 0) * Math.PI / 180];
+    } else if (sel.kind === 'item') {
+      const i = plan.items.find((x) => x.id === sel.id);
+      if (i?.kind === 'lamp') {
+        const top = plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : 250, spot = i.style === 'spot';
+        const y = spot ? top - 2 : Math.min(i.elevation, top - 5), s = Math.max(i.width, 10) + 6;
+        box = [m(i.pos.x), m(y), m(i.pos.y), m(s), m(spot ? 6 : i.height + 6), m(s), 0];
+      } else if (i) {
+        const w = plan.walls.find((x) => x.id === i.wallID);
+        if (w) {
+          const p = wallPoint(w, i.t), d = wallDir(w), op = ITEM_KINDS[i.kind].opening, n = wallNormal(w);
+          const off = op ? 0 : (w.thickness / 2 + 1) * i.side;
+          const ww = op ? i.width + 4 : 14, hh = op ? i.height + 4 : 14, dd = op ? w.thickness + 6 : 4;
+          box = [m(p.x + n.x * off), m(op ? i.elevation + i.height / 2 : i.elevation), m(p.y + n.y * off), m(ww), m(hh), m(dd), -Math.atan2(d.y, d.x)];
+        }
+      }
+    }
+    if (box) {
+      const [cx, cy, cz, bw, bh, bd, rot] = box;
+      const g = new THREE.EdgesGeometry(new THREE.BoxGeometry(bw, bh, bd));
+      const ln = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color: '#0A84FF', depthTest: false, transparent: true, opacity: 0.95 }));
+      ln.position.set(cx, cy, cz); ln.rotation.y = rot; ln.renderOrder = 10;
+      this.selBox = ln; this.scene.add(ln);
+    }
+    this.render();
   }
 
   // ---------- visite à hauteur d'yeux ----------

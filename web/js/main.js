@@ -22,6 +22,7 @@ import * as Struct from './structure.js';
 import * as Doors from './doors.js';
 import * as Ter from './terrain.js';
 import * as Pre from './precise.js';
+import * as Move3D from './move3d.js';
 import { checkNorms, completeNorms, usageOf, setUsage, spotGrid, roomCenter, USAGES, isSpot, makeSpot, pointIn as pointInPoly } from './norms.js';
 
 const $ = (s, el = document) => el.querySelector(s);
@@ -545,6 +546,7 @@ const ICON3D = {
   brush: '<path d="M18.4 2.6a2 2 0 0 1 2.9 2.9L12 14.8 9.2 12z"/><path d="M9 12.5c-2.3 0-4 1.7-4 4 0 1.6-1 2.9-2.5 3.5 1 .6 2.4 1 3.9 1 3 0 5.1-2.2 5.1-5"/>',
   light: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.8 10.6c.6.5 1 1.3 1 2.1V16h5.6v-.3c0-.8.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
   close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  move: '<path d="M12 3v18M3 12h18"/><path d="M9 6l3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/>',
 };
 const icon3d = (k) => svg(ICON3D[k]);
 let hintTimer = null, note3d = null;
@@ -565,8 +567,11 @@ function build3DBar() {
   // lumières (v1.34) : allumer / éteindre chaque lampe ; un clic sur un interrupteur en 3D allume ses lampes
   const lightPop = h('div', { id: 'light-pop', class: 'float-pop', style: 'display:none;top:132px;width:250px;max-height:70vh;overflow:auto' });
   const lightBtn = h('button', { id: 'btn-light', class: 'fab', title: 'Lumières : allumer ou éteindre les lampes (ou clique sur un interrupteur dans la 3D)', onclick: (e) => { e.stopPropagation(); fillLightPop(); lightPop.style.display = lightPop.style.display === 'block' ? 'none' : 'block'; } }, icon3d('light'));
-  const bar = h('div', { id: 'bar3d', style: 'position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:8px;z-index:5' }, person, sun, brushBtn, lightBtn, exit, sunPop, brushPop, lightPop, hint);
-  $('#view3d').append(bar);
+  // mode Éditer (v1.57) : attraper les objets et les déplacer directement dans la 3D
+  const editBtn = h('button', { id: 'btn-edit3d', class: 'fab', 'aria-pressed': 'false', title: 'Éditer : attrape un meuble, une lampe, une prise, une porte… et déplace-le', onclick: (e) => { e.stopPropagation(); setEdit3D(!edit3D); } }, icon3d('move'));
+  const bar = h('div', { id: 'bar3d', style: 'position:absolute;right:14px;top:14px;display:flex;flex-direction:column;gap:8px;z-index:5' }, person, editBtn, sun, brushBtn, lightBtn, exit, sunPop, brushPop, lightPop, hint);
+  $('#view3d').append(bar, h('div', { id: 'sel3d', class: 'float-pop', hidden: true }));
+  bindEdit3D();
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#sun-pop,#btn-sun')) sunPop.style.display = 'none'; });
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#brush-pop,#btn-brush')) brushPop.style.display = 'none'; });
   document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#light-pop,#btn-light')) lightPop.style.display = 'none'; });
@@ -592,6 +597,7 @@ function build3DBar() {
   cv.addEventListener('pointerdown', (e) => { brushDown = { x: e.clientX, y: e.clientY }; });
   cv.addEventListener('click', (e) => {
     if (!brushDown || Math.hypot(e.clientX - brushDown.x, e.clientY - brushDown.y) > 5) return;   // un glisser = tourner la vue
+    if (edit3D) { if (!grabbedAt) editor.select(null); grabbedAt = false; return; }   // v1.57 : clic dans le vide = rien de choisi
     if (brush) paintAt(e.clientX, e.clientY); else switchAt(e.clientX, e.clientY);
   });
   cv.addEventListener('contextmenu', (e) => { e.preventDefault(); menu3D(e.clientX, e.clientY); });
@@ -622,6 +628,7 @@ function fillBrushPop() {
 }
 function setBrush(b) {
   brush = b;
+  if (b && edit3D) setEdit3D(false);
   $('#brush-pop').style.display = 'none';
   const btn = $('#btn-brush'); if (btn) { btn.classList.toggle('on', !!b); btn.setAttribute('aria-pressed', String(!!b)); }
   scene3d.renderer.domElement.style.cursor = b ? 'crosshair' : '';
@@ -639,6 +646,133 @@ function paintAt(x, y) {
     else if (hit.kind === 'furn') { const f = p.furniture.find((o) => o.id === hit.id); if (f) f.color = b.id; }
   });
 }
+// ---------- mode « Éditer » dans la 3D (v1.57) : attraper un objet et le déplacer ----------
+// Meubles : glissés au sol (ils se collent au mur tout proche). Lampes et spots : glissés au plafond.
+// Portes, fenêtres, prises, interrupteurs : glissés le long du mur, ou sur un autre mur ; ⌥ (Alt) pour changer la hauteur.
+let edit3D = false, grab3D = null, grabbedAt = false, rebuildRaf = 0;
+function setEdit3D(on) {
+  edit3D = !!on;
+  if (edit3D && brush) setBrush(null);
+  if (edit3D && scene3d?.walking) { scene3d.stopWalk(); updateWalkBar(); }
+  const b = $('#btn-edit3d'); if (b) { b.classList.toggle('on', edit3D); b.setAttribute('aria-pressed', String(edit3D)); }
+  const touch = matchMedia('(pointer: coarse)').matches;
+  if (edit3D) flash3D(touch ? 'Éditer : touche un objet pour le choisir, fais-le glisser pour le déplacer. Glisse dans le vide pour tourner la vue.'
+    : 'Éditer : clique sur un objet pour le choisir, fais-le glisser pour le déplacer (⌥ pour la hauteur d\'une prise, d\'une fenêtre…). R tourne un meuble, Suppr l\'enlève.', true);
+  else { const el = $('#walk-hint'); if (el) el.hidden = true; }
+  scene3d?.setCutaway(edit3D);
+  refreshSel3D();
+}
+/** Nom lisible de l'objet choisi. */
+function selName(sel) {
+  const p = editor.plan; if (!p || !sel) return '';
+  if (sel.kind === 'furniture') return p.furniture.find((f) => f.id === sel.id)?.name || 'Meuble';
+  const it = p.items.find((i) => i.id === sel.id); if (!it) return '';
+  return isSpot(it) ? 'Spot encastré' : ITEM_KINDS[it.kind].label;
+}
+/** Cadre bleu autour de l'objet choisi + petite barre d'actions en bas de la 3D. */
+function refreshSel3D() {
+  if (!scene3d) return;
+  const s = editor.sel, ok = edit3D && s && (s.kind === 'item' || s.kind === 'furniture') && editor.selected();
+  scene3d.setSelection(ok ? s : null);
+  const bar = $('#sel3d'); if (!bar) return;
+  bar.hidden = !ok; bar.innerHTML = '';
+  if (!ok) return;
+  const obj = editor.selected(), ch = (fn) => editor.change(fn);
+  const btn = (label, tip, fn) => h('button', { class: 'btn small', title: tip, onclick: (e) => { e.stopPropagation(); fn(); } }, label);
+  bar.append(h('b', { class: 'small' }, selName(s)));
+  if (s.kind === 'furniture') {
+    bar.append(btn('Tourner', 'Tourner de 90° (R)', () => rotateSel()), btn('Dupliquer', 'Faire une copie à côté', () => duplicateSel()));
+  } else if (ITEM_KINDS[obj.kind].onWall && obj.kind !== 'window') {
+    bar.append(btn(obj.kind === 'door' ? 'Ouvrir de l\'autre côté' : 'Autre côté du mur', 'Passer de l\'autre côté du mur', () => ch(() => { obj.side = -obj.side; })));
+  }
+  bar.append(btn('Supprimer', 'Enlever du plan (Suppr)', () => deleteSelection()));
+}
+function bindEdit3D() {
+  const cv = scene3d.renderer.domElement, host = $('#view3d');
+  // en capture : on passe avant la caméra (OrbitControls) quand on attrape un objet
+  host.addEventListener('pointerdown', (e) => {
+    grabbedAt = false;
+    if (!edit3D || scene3d.walking || e.button !== 0 || e.target !== cv || !editor.plan) return;
+    scene3d.plan = editor.plan;
+    const g = Move3D.grabbable(scene3d.pick(e.clientX, e.clientY)); if (!g) return;
+    e.stopPropagation(); e.preventDefault();
+    grabbedAt = true;
+    const plan = editor.plan;
+    editor.select({ kind: g.kind, id: g.id });
+    const obj = editor.selected(); if (!obj) return;
+    let d = { sel: g, moved: false, start: { x: e.clientX, y: e.clientY }, id: e.pointerId };
+    if (g.kind === 'furniture') {
+      d.h = Math.max(0, Math.min(g.y ?? 0, 300));   // on glisse le meuble à la hauteur où on l'a attrapé : il reste sous le pointeur
+      const p = scene3d.floorAt(e.clientX, e.clientY, d.h);
+      d.off = p ? { x: obj.pos.x - p.x, y: obj.pos.y - p.y } : { x: 0, y: 0 };
+    } else if (obj.kind === 'lamp') {
+      d.h = isSpot(obj) ? (plan.walls.length ? Math.max(...plan.walls.map((w) => w.height)) : 250) : obj.elevation;
+      const p = scene3d.floorAt(e.clientX, e.clientY, d.h);
+      d.off = p ? { x: obj.pos.x - p.x, y: obj.pos.y - p.y } : { x: 0, y: 0 };
+    } else {
+      const w = plan.walls.find((x) => x.id === obj.wallID), a = w && scene3d.alongWall(e.clientX, e.clientY, w);
+      d.dT = a ? obj.t - a.t : 0; d.grabY = a ? a.y - obj.elevation : 0;
+    }
+    grab3D = d;
+    scene3d.controls.enabled = false;
+    try { cv.setPointerCapture(e.pointerId); } catch { /* ancien navigateur */ }
+  }, true);
+  cv.addEventListener('pointermove', (e) => {
+    const d = grab3D;
+    if (!d) { if (edit3D && !scene3d.walking && e.pointerType === 'mouse' && e.buttons === 0) hoverEdit3D(e.clientX, e.clientY); return; }
+    if (!d.moved && Math.hypot(e.clientX - d.start.x, e.clientY - d.start.y) < 4) return;
+    if (!d.moved) { d.moved = true; editor.snapshot(); cv.style.cursor = 'grabbing'; }
+    moveGrab(d, e.clientX, e.clientY, e.altKey);
+  });
+  const end = () => {
+    const d = grab3D; if (!d) return;
+    grab3D = null; scene3d.controls.enabled = true; cv.style.cursor = edit3D ? 'grab' : '';
+    if (d.moved) { editor.changed(); grabbedAt = true; flash3D($('#walk-hint')?.textContent || ''); }
+  };
+  cv.addEventListener('pointerup', end); cv.addEventListener('pointercancel', end);
+}
+let hoverRaf = 0;
+function hoverEdit3D(x, y) {
+  cancelAnimationFrame(hoverRaf);
+  hoverRaf = requestAnimationFrame(() => {
+    if (!edit3D || grab3D || !editor.plan) return;
+    scene3d.plan = editor.plan;
+    scene3d.renderer.domElement.style.cursor = Move3D.grabbable(scene3d.pick(x, y)) ? 'grab' : '';
+  });
+}
+/** Déplace l'objet attrapé sous le pointeur (le plan 2D et la 3D suivent). */
+function moveGrab(d, x, y, alt) {
+  const plan = editor.plan; if (!plan) return;
+  const list = d.sel.kind === 'furniture' ? plan.furniture : plan.items, obj = list.find((o) => o.id === d.sel.id); if (!obj) return;
+  let info = '';
+  if (d.sel.kind === 'furniture') {
+    const p = scene3d.floorAt(x, y, d.h); if (!p) return;
+    const stuck = Move3D.placeFurniture(plan, obj, { x: p.x + d.off.x, y: p.y + d.off.y });
+    info = obj.name + (stuck ? ' · collé au mur' : '');
+  } else if (obj.kind === 'lamp') {
+    const p = scene3d.floorAt(x, y, d.h); if (!p) return;
+    Move3D.placeLamp(obj, { x: p.x + d.off.x, y: p.y + d.off.y });
+    info = isSpot(obj) ? 'Spot encastré' : 'Lampe';
+  } else {
+    const cur = plan.walls.find((w) => w.id === obj.wallID);
+    const a = cur && scene3d.alongWall(x, y, cur), u = scene3d.wallUnder(x, y);
+    let hit = null;
+    // un autre mur devant celui-ci (ou le pointeur a quitté ce mur) : l'élément passe dessus
+    if (u && u.wall !== obj.wallID && (!a || !a.inside || u.dist < a.dist - 0.05)) hit = u;
+    else if (a) hit = { wall: cur.id, t: a.t + d.dT, y: a.y, side: u && u.wall === cur.id ? u.side : obj.side };
+    if (!hit) return;
+    if (hit !== u) hit = { ...hit };
+    else { d.dT = 0; d.grabY = ITEM_KINDS[obj.kind].opening ? obj.height / 2 : 0; }
+    Move3D.placeOnWall(plan, obj, hit, { height: alt, grabY: d.grabY });
+    const w = plan.walls.find((q) => q.id === obj.wallID);
+    const half = ITEM_KINDS[obj.kind].opening ? obj.width / 2 : 0;
+    info = `${ITEM_KINDS[obj.kind].label} · à ${Math.round(obj.t - half)} cm du bout du mur${w ? ` (${Math.round(wallLength(w) - obj.t - half)} cm de l'autre)` : ''} · hauteur ${Math.round(obj.elevation)} cm`;
+  }
+  flash3D(info, true);
+  plan2d.draw();
+  if (!rebuildRaf) rebuildRaf = requestAnimationFrame(() => { rebuildRaf = 0; if (editor.plan) scene3d.build(editor.plan, editor.project); });
+}
+
 // ---------- lumières (v1.34) ----------
 /** Les lampes du plan : { id, name } (« Lampe 2 · Chambre », « Spot 1 · Cuisine »). */
 function lampList(plan) {
@@ -705,7 +839,7 @@ function updateWalkBar() {
 function toggleWalk() {
   if (!scene3d || !editor.plan) return;
   if (scene3d.walking) scene3d.stopWalk();
-  else { if (view === 'plan') setView('3d'); scene3d.plan = editor.plan; scene3d.startWalk(); }
+  else { if (edit3D) setEdit3D(false); if (view === 'plan') setView('3d'); scene3d.plan = editor.plan; scene3d.startWalk(); }
   updateWalkBar();
 }
 /** Le personnage lâché : la visite commence à cet endroit, en regardant dans le sens de la caméra. */
@@ -726,6 +860,7 @@ function dropPerson(x, y) {
     const best = rooms.map((r) => roomCenter(r)).sort((a, b) => dist(a, p) - dist(b, p))[0];
     p = { ...best };
   }
+  if (edit3D) setEdit3D(false);
   const c = scene3d.camera.position, d = { x: p.x - c.x * 100, y: p.y - c.z * 100 };
   scene3d.startWalk(p, Math.hypot(d.x, d.y) > 1 ? Math.atan2(-d.x, -d.y) : null);
   updateWalkBar();
@@ -2055,6 +2190,7 @@ addEventListener('keydown', (e) => {
   if (plan2d.key(e)) { e.preventDefault(); return; }
   if (e.key === ' ') { plan2d.spaceDown = true; return; }
   if (e.key === 'Escape' && brush) { setBrush(null); return; }
+  if (e.key === 'Escape' && edit3D && !editor.sel) { setEdit3D(false); return; }
   if (e.key === 'Escape') { closeFurniture(); editor.setTool('select'); editor.select(null); return; }
   if (e.key === 'Delete' || e.key === 'Backspace') { e.preventDefault(); deleteSelection(); return; }
   if (e.key === 'r' || e.key === 'R') { if (editor.sel?.kind === 'furniture') { rotateSel(); return; } }
@@ -2161,6 +2297,7 @@ async function start() {
     if (['open', 'plan', 'select', 'change'].includes(what)) { renderInspector(); refreshToolbar(); }
     if (what === 'change') { refreshTitles(); rebuild3D(); }
     if (what === 'live') rebuild3D();
+    if (['open', 'plan', 'select', 'change'].includes(what)) refreshSel3D();
     if (['open', 'saved'].includes(what)) refreshSave();
   });
 

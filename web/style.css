@@ -280,6 +280,11 @@ body:not(.view-3d-only) #btn-sun, body:not(.view-3d-only) #sun-pop { display: no
 .fab.on { background: var(--accent-soft); color: var(--accent-text); border-color: var(--accent-light); }
 .fab svg { width: 19px; height: 19px; }
 .float-pop { position: absolute; right: 46px; background: var(--surface); border: 1px solid var(--line); border-radius: 10px; box-shadow: 0 8px 24px var(--shadow); padding: 8px 12px; color: var(--text); }
+/* v1.57 : barre de l'objet choisi en mode Éditer (en bas de la 3D, au centre) */
+#sel3d { right: auto; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 5; display: flex; gap: 8px; align-items: center;
+  border-radius: 999px; padding: 6px 8px 6px 14px; white-space: nowrap; max-width: calc(100% - 24px); overflow-x: auto; }
+#sel3d[hidden] { display: none; }
+#sel3d .btn { border-radius: 999px; }
 .warn-text { color: var(--warn-text); }
 .danger-text { color: var(--danger); }
 /* verre (couche flottante uniquement, jamais sur le plan) */
