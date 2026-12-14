@@ -554,7 +554,14 @@ final class Inspector: NSView {
 
         case .item(let id)?:
             guard let it = plan.items.first(where: { $0.id == id }) else { break }
-            stack.addArrangedSubview(title(it.kind == .lamp ? Lights.name(it) : it.kind == .door ? Doors.label(it) : it.kind == .window ? Windows.label(it) : it.kind == .outlet || it.kind == .lightSwitch ? Fittings.name(it) : it.kind.label))
+            let heading: String
+            switch it.kind {
+            case .lamp: heading = Lights.name(it)
+            case .door: heading = Doors.label(it)
+            case .window: heading = Windows.label(it)
+            case .outlet, .lightSwitch: heading = Fittings.name(it)
+            }
+            stack.addArrangedSubview(title(heading))
             func apply(_ change: (inout Item) -> Void) {
                 self.editor.edit { p in
                     guard let k = p.items.firstIndex(where: { $0.id == id }) else { return }

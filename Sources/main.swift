@@ -1725,6 +1725,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             ed.selection = nil
             print("SMOKE types de lampes : \(Lights.types.count) types")
         }
+        step("types de fenêtres, prises, meubles") {   // v1.57
+            guard var p = ed.plan, let w = p.walls.first(where: { $0.length > 260 }) else { print("SMOKE types : pas de mur assez long, passé"); return }
+            var ids: [UUID] = []
+            for t in Windows.types {
+                var it = Item.make(.window); it.wallID = w.id; Windows.setType(&it, t.id, remember: false); it.t = min(max(w.length / 2, it.width / 2), w.length - it.width / 2)
+                guard !Windows.symbol(w, it).isEmpty, !Windows.parts(w, it, 0, it.width, it.elevation, it.elevation + it.height).isEmpty else { print("SMOKE ÉCHEC types : fenêtre \(t.name)"); exit(51) }
+                p.items.append(it); ids.append(it.id); _ = Scene3D.build(p); p.items.removeAll { $0.id == it.id }
+            }
+            for sym in ElecSymbols.all where sym.itemKind == .outlet || sym.itemKind == .lightSwitch {
+                var it = Item.make(sym.itemKind == .outlet ? .outlet : .lightSwitch); it.wallID = w.id; it.t = 30; it.symbol = sym.id
+                guard !Fittings.parts(it).isEmpty else { print("SMOKE ÉCHEC types : \(sym.name)"); exit(51) }
+                p.items.append(it)
+            }
+            _ = Scene3D.build(p)
+            for m in Catalog.models { var f = Furniture(from: Catalog.models[0], at: Pt(x: 50, y: 50)); Catalog.setModel(&f, m.id); guard f.model == m.id else { exit(51) } }
+            print("SMOKE types : \(Windows.types.count) fenêtres, \(ElecSymbols.all.count) symboles, \(Catalog.models.count) meubles")
+        }
         step("personnalisation (couleurs)") {
             guard var p = ed.plan else { print("SMOKE ÉCHEC couleurs : pas de plan"); exit(43) }
             if Rooms.find(in: p).isEmpty {   // une pièce fermée de 4 × 3 m pour le test

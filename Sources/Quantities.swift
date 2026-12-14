@@ -276,7 +276,8 @@ enum Quantities {
     /// Test anti-plantage : tableaux, CSV et HTML du projet.
     static func selfTest(_ project: Project) -> String? {
         let t = tables(project)
-        guard t.count == 8 else { return "\(t.count) tableaux au lieu de 8" }
+        let want = 8 + (project.plans.contains { $0.items.contains { $0.kind == .lamp } } ? 1 : 0)   // + luminaires (v1.57)
+        guard t.count == want else { return "\(t.count) tableaux au lieu de \(want)" }
         let c = csv(t, title: "Test")
         guard c.hasPrefix("\u{FEFF}Métrés"), c.contains("Pièces et surfaces"), html(t).contains("<table>") || t.allSatisfy({ $0.rows.isEmpty }) else { return "CSV / HTML" }
         print("SMOKE métrés : " + t.map { "\($0.title) \($0.rows.count)" }.joined(separator: ", ") + " · CSV \(c.count) caractères")
