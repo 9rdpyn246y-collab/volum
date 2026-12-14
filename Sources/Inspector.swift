@@ -581,7 +581,7 @@ final class Inspector: NSView {
                         apply { x in Doors.setType(&x, v) }
                     }))
                 }
-                if it.kind == .window {   // type de fenêtre (v1.58)
+                if it.kind == .window {   // type de fenêtre (v1.59)
                     stack.addArrangedSubview(popupRow("Type", ChoicePopup(Windows.types.map { (id: $0.id, name: $0.name, color: NSColor?.none) }, selected: Windows.type(it).id) { v in
                         apply { x in Windows.setType(&x, v) }
                     }))
@@ -619,7 +619,7 @@ final class Inspector: NSView {
                 }
                 if it.kind == .window {
                     stack.addArrangedSubview(row("Hauteur du sol", it.elevation) { v in apply { $0.elevation = max(v, 0) } })
-                    // côté d'ouverture et gonds (v1.58)
+                    // côté d'ouverture et gonds (v1.59)
                     if let w = plan.wall(it.wallID) {
                         if Windows.hasSide(it) {
                             let sideName: (Double) -> String = { Inspector.wallSideName(plan, w, $0).replacingOccurrences(of: "Côté", with: "côté") }
@@ -636,7 +636,7 @@ final class Inspector: NSView {
                     }
                 }
             case .outlet, .lightSwitch:
-                // type de prise / d'interrupteur = son symbole électrique (v1.58) : il change aussi l'aspect en 3D
+                // type de prise / d'interrupteur = son symbole électrique (v1.59) : il change aussi l'aspect en 3D
                 let kinds: [(id: String, name: String, color: NSColor?)] = ElecSymbols.all.filter { $0.itemKind == it.kind && $0.id != "telerupteur" }.map { ($0.id, $0.name, nil) }
                 stack.addArrangedSubview(popupRow("Type", ChoicePopup(kinds, selected: ElecSymbols.of(it)?.id ?? "") { v in apply { $0.symbol = v } }))
                 stack.addArrangedSubview(row("Hauteur du sol", it.elevation) { v in apply { $0.elevation = max(v, 0) } })
@@ -651,7 +651,7 @@ final class Inspector: NSView {
                     self.editor.edit { p in for k in p.items.indices where p.items[k].kind == .outlet || p.items[k].kind == .lightSwitch { p.items[k].color = it.color } }
                 })
             case .lamp:
-                // type de lampe et ampoule (v1.58, voir Lights)
+                // type de lampe et ampoule (v1.59, voir Lights)
                 let t = Lights.type(it), ceiling = self.editor.plan?.wallHeight ?? 250
                 stack.addArrangedSubview(note(t.place == .wall ? "Pose-la près d'un mur : elle s'y accroche." : t.linear ? "Fais-la glisser ; règle sa longueur et son sens." : "Fais-la glisser au plafond."))
                 stack.addArrangedSubview(popupRow("Type", ChoicePopup(Lights.types.map { (id: $0.id, name: $0.name, color: NSColor?.none) }, selected: t.id) { v in
@@ -700,7 +700,7 @@ final class Inspector: NSView {
                     let ceiling = self.editor.plan?.wallHeight ?? 250
                     apply { x in
                         if x.kind == .lamp {
-                            // un symbole d'un autre type de lampe change le type (v1.58) ; sinon le symbole est gardé (ex. point d'attente DCL)
+                            // un symbole d'un autre type de lampe change le type (v1.59) ; sinon le symbole est gardé (ex. point d'attente DCL)
                             if let t = Lights.typeFor(symbol: v), Lights.type(x).sym != v { Lights.setType(&x, t.id, top: ceiling, remember: false) }
                             x.symbol = Lights.type(x).sym == v ? nil : v
                         } else { x.symbol = v }
@@ -788,7 +788,7 @@ final class Inspector: NSView {
             func apply(_ change: (inout Furniture) -> Void) {
                 self.editor.edit { p in if let k = p.furniture.firstIndex(where: { $0.id == id }) { change(&p.furniture[k]) } }
             }
-            // type de meuble (v1.58) : un autre modèle de la même catégorie, à la même place
+            // type de meuble (v1.59) : un autre modèle de la même catégorie, à la même place
             let vars = Catalog.variants(f.model)
             if vars.count > 1 {
                 stack.addArrangedSubview(popupRow("Type", ChoicePopup(vars.map { (id: $0.id, name: $0.name, color: NSColor?.none) }, selected: f.model) { v in

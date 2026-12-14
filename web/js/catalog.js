@@ -17,7 +17,7 @@ export const MODELS = [
 
   M('canape-3', 'Canapé 3 places', 'Salon', 'sofa', 210, 90, 85, 'gris'),
   M('canape-2', 'Canapé 2 places', 'Salon', 'sofa', 160, 90, 85, 'gris'),
-  M('canape-4', 'Canapé 4 places', 'Salon', 'sofa', 260, 95, 85, 'beige'),   // v1.58
+  M('canape-4', 'Canapé 4 places', 'Salon', 'sofa', 260, 95, 85, 'beige'),   // v1.59
   M('fauteuil', 'Fauteuil', 'Salon', 'armchair', 80, 80, 85, 'bleu'),
   M('table-basse', 'Table basse', 'Salon', 'table', 110, 60, 40, 'chene'),
   M('meuble-tv', 'Meuble TV', 'Salon', 'cabinet', 160, 40, 50, 'anthracite'),
@@ -32,15 +32,15 @@ export const MODELS = [
   M('table-160', 'Table 160 × 90', 'Cuisine', 'table', 160, 90, 75, 'chene'),
   M('frigo', 'Réfrigérateur', 'Cuisine', 'fridge', 60, 65, 180, 'blanc'),
   M('plan-travail', 'Meuble bas + plan de travail', 'Cuisine', 'cabinet', 120, 60, 90, 'blanc'),
-  M('ilot', 'Îlot central', 'Cuisine', 'cabinet', 180, 90, 90, 'blanc'),   // v1.58
+  M('ilot', 'Îlot central', 'Cuisine', 'cabinet', 180, 90, 90, 'blanc'),   // v1.59
   M('colonne-four', 'Colonne four', 'Cuisine', 'cabinet', 60, 60, 215, 'blanc'),
   M('frigo-us', 'Réfrigérateur américain', 'Cuisine', 'fridge', 90, 70, 180, 'gris'),
 
   M('douche', 'Douche 90 × 90', 'Salle de bain', 'shower', 90, 90, 200, 'blanc'),
-  M('douche-italienne', 'Douche à l\'italienne 140 × 90', 'Salle de bain', 'shower', 140, 90, 200, 'blanc'),   // v1.58
+  M('douche-italienne', 'Douche à l\'italienne 140 × 90', 'Salle de bain', 'shower', 140, 90, 200, 'blanc'),   // v1.59
   M('baignoire', 'Baignoire', 'Salle de bain', 'bathtub', 170, 75, 55, 'blanc'),
   M('lavabo', 'Meuble lavabo', 'Salle de bain', 'sink', 60, 45, 85, 'blanc'),
-  M('double-vasque', 'Meuble double vasque', 'Salle de bain', 'sink', 120, 50, 85, 'chene'),   // v1.58
+  M('double-vasque', 'Meuble double vasque', 'Salle de bain', 'sink', 120, 50, 85, 'chene'),   // v1.59
   M('wc', 'WC', 'Salle de bain', 'toilet', 38, 65, 80, 'blanc'),
 
   M('escalier-droit', 'Escalier droit', 'Bâtiment', 'stairs', 90, 360, 270, 'chene'),
@@ -126,7 +126,7 @@ export function floor(id) {
 }
 /** Objets perso (« Mes objets »), remplis par library.js. */
 export const CUSTOM = [];
-/** Les autres modèles de la même catégorie (v1.58) : pour changer de type de meuble sans le reposer. */
+/** Les autres modèles de la même catégorie (v1.59) : pour changer de type de meuble sans le reposer. */
 export const variants = (id) => { const m = model(id); return m ? [...MODELS, ...CUSTOM].filter((x) => x.category === m.category) : []; };
 /** Change le modèle d'un meuble posé : nom, forme et tailles du nouveau modèle ; la couleur suit si c'était celle du modèle d'avant. */
 export function setModel(f, id) {

@@ -48,7 +48,7 @@ enum Quantities {
         out += wallTables(plans)
         out.append(structureTable(plans))
         out.append(electricTable(plans))
-        if let lt = lampTable(plans) { out.append(lt) }   // v1.58
+        if let lt = lampTable(plans) { out.append(lt) }   // v1.59
         out.append(terrainTable(plans))
         out.append(furnitureTable(plans))
         return out
@@ -184,7 +184,7 @@ enum Quantities {
                      rows: rows, total: rows.count > 1 ? ["Total"] + tot.map(String.init) : nil, note: nil)
     }
 
-    /// Luminaires et ampoules, par type (v1.58) : de quoi faire la liste des achats.
+    /// Luminaires et ampoules, par type (v1.59) : de quoi faire la liste des achats.
     private static func lampTable(_ plans: [Plan]) -> Table? {
         var order: [String] = [], groups: [String: (i: Item, n: Int, len: Double)] = [:]
         for p in plans { for i in p.items where i.kind == .lamp {
@@ -276,7 +276,7 @@ enum Quantities {
     /// Test anti-plantage : tableaux, CSV et HTML du projet.
     static func selfTest(_ project: Project) -> String? {
         let t = tables(project)
-        let want = 8 + (project.plans.contains { $0.items.contains { $0.kind == .lamp } } ? 1 : 0)   // + luminaires (v1.58)
+        let want = 8 + (project.plans.contains { $0.items.contains { $0.kind == .lamp } } ? 1 : 0)   // + luminaires (v1.59)
         guard t.count == want else { return "\(t.count) tableaux au lieu de \(want)" }
         let c = csv(t, title: "Test")
         guard c.hasPrefix("\u{FEFF}Métrés"), c.contains("Pièces et surfaces"), html(t).contains("<table>") || t.allSatisfy({ $0.rows.isEmpty }) else { return "CSV / HTML" }

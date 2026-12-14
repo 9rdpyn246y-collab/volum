@@ -79,7 +79,7 @@ export const BOARD = {
   contacteur: [['l', 0, -20, 0, -7], ['r', -9, -7, 18, 14], ['t', 0, 0.5, 6, 'HC'], ['l', 0, 7, 0, 20]],
 };
 
-/** Types de lampes (v1.58) : symbole, ampoule par défaut et prix indicatif HT du luminaire (devis). Le reste (taille, 3D) est dans
+/** Types de lampes (v1.59) : symbole, ampoule par défaut et prix indicatif HT du luminaire (devis). Le reste (taille, 3D) est dans
  *  web/js/lights.js ; même liste dans Sources/Lights.swift. Ici pour que le schéma et le devis (aussi chargés sur Mac) les aient. */
 export const LAMP_STYLES = {
   '': { sym: 'point', name: 'Suspension', socket: 'E27', watts: 8, price: 35, supply: 'Suspension avec abat-jour' },
@@ -96,7 +96,7 @@ export const symbol = (id) => SYMBOLS.find((s) => s.id === id) || null;
 /** Le symbole d'un élément du plan (prise, lampe, interrupteur), avec ceux d'avant la v1.30. */
 export function symbolOf(i) {
   if (i.symbol && symbol(i.symbol)) return symbol(i.symbol);
-  if (i.kind === 'lamp') return symbol(lampStyle(i).sym) || symbol('point');   // le symbole du type de lampe (v1.58)
+  if (i.kind === 'lamp') return symbol(lampStyle(i).sym) || symbol('point');   // le symbole du type de lampe (v1.59)
   if (i.kind === 'lightSwitch') return symbol('interrupteur');
   if (i.kind === 'outlet') return symbol('prise');
   return null;

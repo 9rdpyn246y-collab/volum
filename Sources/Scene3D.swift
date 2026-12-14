@@ -144,7 +144,7 @@ enum Scene3D {
                         box(q.t - q.dt / 2, q.t + q.dt / 2, q.y - q.dy / 2, q.y + q.dy / 2, mt, depth: q.dz, z: -q.off)
                     }
                 } else {
-                    // menuiserie, vitres et poignées selon le type de fenêtre (v1.58)
+                    // menuiserie, vitres et poignées selon le type de fenêtre (v1.59)
                     for q in Windows.parts(w, o, s, e, max(o.elevation, 0), top) {
                         let mt = q.mat == "glass" ? glassMat : q.mat == "metal" ? metalMat : frameMat
                         box(q.t - q.dt / 2, q.t + q.dt / 2, q.y - q.dy / 2, q.y + q.dy / 2, mt, depth: q.dz, z: -q.off)
@@ -156,7 +156,7 @@ enum Scene3D {
 
             // prises et interrupteurs collés au mur
             for i in plan.items where i.wallID == w.id && !i.kind.isOpening {
-                // prise ou interrupteur selon son type (v1.58, voir Fittings) : prise double, USB, étanche, variateur, détecteur…
+                // prise ou interrupteur selon son type (v1.59, voir Fittings) : prise double, USB, étanche, variateur, détecteur…
                 let sd: Double = i.side == -1 ? -1 : 1
                 let plateMat = i.color.flatMap { Materials.hex($0) }.map { material($0, roughness: 0.3) } ?? plasticMat
                 let keyMat = i.color.flatMap { Materials.hex($0) }.map { c -> SCNMaterial in
@@ -186,7 +186,7 @@ enum Scene3D {
             }
         }
 
-        // lampes (v1.58, voir Lights) : suspension, ampoule, plafonnier, spot, applique, réglette, ruban LED, hublot,
+        // lampes (v1.59, voir Lights) : suspension, ampoule, plafonnier, spot, applique, réglette, ruban LED, hublot,
         // avec la teinte et la puissance de l'ampoule ; une vraie lumière pour chacune
         var spotShadows = 0
         for i in plan.items where i.kind == .lamp {

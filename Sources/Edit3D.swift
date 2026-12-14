@@ -303,7 +303,7 @@ extension MainController {
         let rooms = Rooms.find(in: plan)
         var n: [String: Int] = [:]
         return plan.items.filter { $0.kind == .lamp }.map { i in
-            let kind = Lights.shortName(i)   // « Applique murale 2 », « Spot encastré 1 » (v1.58)
+            let kind = Lights.shortName(i)   // « Applique murale 2 », « Spot encastré 1 » (v1.59)
             n[kind, default: 0] += 1
             let r = rooms.first { Norms.pointIn(i.pos, $0.axis) }
             let room = r.map { " · " + Norms.usage(of: $0, in: plan, roomCount: rooms.count).0.short } ?? ""

@@ -394,7 +394,7 @@ export class Scene3D {
             box(m(q.dt), m(q.dy), m(q.dz), doorMats[q.mat], x, y, z, rot, R, q.mat === 'door' || q.mat === 'garage');
           }
         } else {
-          // menuiserie, vitres et poignées selon le type de fenêtre (v1.58)
+          // menuiserie, vitres et poignées selon le type de fenêtre (v1.59)
           for (const q of windowParts(w, o.i, o.t0, o.t1, y0, y1)) {
             const [x, y, z] = at(q.t, q.y, q.off);
             box(m(q.dt), m(q.dy), m(q.dz), q.mat === 'glass' ? glassMat : q.mat === 'metal' ? doorMats.metal : frameMat, x, y, z, rot, R, q.mat !== 'glass');
@@ -412,7 +412,7 @@ export class Scene3D {
       if (ITEM_KINDS[i.kind].opening) continue;
       tag = i.kind === 'lightSwitch' ? { wall: i.wallID, sw: i.id, at: i.id } : ITEM_KINDS[i.kind].onWall ? { wall: i.wallID, at: i.id } : { item: i.id };
       if (i.kind === 'lamp') {
-        // types de lampes (v1.58, web/js/lights.js) : suspension, ampoule, plafonnier, spot, applique, réglette, ruban LED, hublot
+        // types de lampes (v1.59, web/js/lights.js) : suspension, ampoule, plafonnier, spot, applique, réglette, ruban LED, hublot
         const { parts, lights: ls } = Lights.lampParts(plan, i), tint = Lights.tintHex(i);
         const P3 = (q) => [m(q.x), m(q.z), m(q.y)];
         for (const q of parts) {
@@ -451,7 +451,7 @@ export class Scene3D {
       }
       const w = plan.walls.find((x) => x.id === i.wallID); if (!w) continue;
       const p = wallPoint(w, i.t), n = wallNormal(w), dir = wallDir(w);
-      // prise ou interrupteur selon son type (v1.58, web/js/fittings.js) : prise double, USB, étanche, variateur, détecteur…
+      // prise ou interrupteur selon son type (v1.59, web/js/fittings.js) : prise double, USB, étanche, variateur, détecteur…
       const sd = i.side || 1, rot = -Math.atan2(dir.y, dir.x), face = (u, o) => [m(p.x + dir.x * u + n.x * sd * (w.thickness / 2 + o)), m(p.y + dir.y * u + n.y * sd * (w.thickness / 2 + o))];
       const metal = i.color && /^#(B9BCC0|C0C2C5|B89B5E)$/i.test(i.color);
       const fmat = { plate: i.color ? mat(i.color, { rough: 0.3, metal: metal ? 0.6 : 0 }) : plastic, key: mat(i.color ? shadeHex(i.color) : '#EDEDED', { rough: 0.3 }),

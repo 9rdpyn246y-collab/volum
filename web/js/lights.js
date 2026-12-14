@@ -1,4 +1,4 @@
-// Types de lampes et d'ampoules (v1.58) : même code que Sources/Lights.swift sur Mac.
+// Types de lampes et d'ampoules (v1.59) : même code que Sources/Lights.swift sur Mac.
 // Une lampe garde son type dans `style` (absent = suspension, comme les fichiers d'avant la v1.58 ; "spot" = spot encastré),
 // et son ampoule dans `socket` (culot), `watts` (puissance LED) et `kelvin` (teinte) : absents = ceux du type.
 // `angle` (degrés) = sens d'une réglette ou d'un ruban LED sur le plan (absent = 0, vers la droite).

@@ -1,4 +1,4 @@
-// Prises et interrupteurs en 3D selon leur type (v1.58) : même code que Sources/Fittings.swift sur Mac.
+// Prises et interrupteurs en 3D selon leur type (v1.59) : même code que Sources/Fittings.swift sur Mac.
 // Le type est le symbole électrique choisi (`symbol`, voir symbols.js) : prise double, USB, étanche, variateur, va-et-vient…
 // Chaque morceau est dans le repère de l'appareil : u le long du mur (cm, depuis le centre), v en hauteur (cm, depuis le centre),
 // out = distance du milieu du morceau à la face du mur (cm) ; w, h, d = largeur, hauteur, épaisseur (cm).

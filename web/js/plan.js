@@ -324,7 +324,7 @@ export class PlanCanvas {
       editor.change((plan) => {
         const i = makeItem(tool);
         if (tool === 'door') applyLastStyle(i);   // le dernier type de porte choisi (v1.46)
-        if (tool === 'window') applyLastWindow(i);   // et de fenêtre (v1.58)
+        if (tool === 'window') applyLastWindow(i);   // et de fenêtre (v1.59)
         i.wallID = w.id;
         i.t = Math.min(Math.max(pr.t, i.width / 2), wallLength(w) - i.width / 2);
         const n = wallNormal(w);
@@ -341,7 +341,7 @@ export class PlanCanvas {
         const i = makeItem('lamp'); i.pos = this.snap(p);
         const ps = editor.placingSymbol, top = plan.walls.length ? Math.max(...plan.walls.map((x) => x.height)) : 250;
         if (ps && ps.kind === 'lamp') {
-          // symbole de la bibliothèque : le type de lampe qui va avec (v1.58)
+          // symbole de la bibliothèque : le type de lampe qui va avec (v1.59)
           const t = Lights.typeForSymbol(ps.id); if (t) Lights.setLampType(i, t.id, top, false);
           if (!t) i.symbol = ps.id;
         } else Lights.applyLastLamp(i, top);   // le dernier type de lampe choisi
@@ -973,7 +973,7 @@ export class PlanCanvas {
     // symboles électriques normalisés (NF EN 60617), v1.30
     const sym = symbolOf(i); if (!sym) return;
     if (i.kind === 'lamp') {
-      // type de lampe (v1.58) : réglette et ruban à leur longueur, applique et hublot tournés vers leur mur
+      // type de lampe (v1.59) : réglette et ruban à leur longueur, applique et hublot tournés vers leur mur
       const sh = Lights.planShape(plan, i);
       if (sh?.line) {
         const [a, b] = sh.line.map((q) => this.toView(q));

@@ -119,8 +119,8 @@ final class ClaudeSession {
         d["elements"] = plan.items.map { i -> [String: Any] in
             var e: [String: Any] = ["id": short(i.id), "type": i.kind.label, "largeur": r(i.width), "hauteur": r(i.height), "hauteur_du_sol": r(i.elevation)]
             if i.kind == .door, let st = i.style { e["modele_porte"] = st }
-            if i.kind == .lamp, let st = i.style { e["modele_lampe"] = st }   // v1.58
-            if i.kind == .window, let st = i.style { e["modele_fenetre"] = st }   // v1.58
+            if i.kind == .lamp, let st = i.style { e["modele_lampe"] = st }   // v1.59
+            if i.kind == .window, let st = i.style { e["modele_fenetre"] = st }   // v1.59
             if let w = i.wallID { e["wall_id"] = short(w); e["t"] = r(i.t) } else { e["x"] = r(i.pos.x); e["y"] = r(i.pos.y) }
             return e
         }
@@ -340,13 +340,13 @@ final class ClaudeSession {
                 let kinds: [String: ItemKind] = ["porte": .door, "fenetre": .window, "prise": .outlet, "interrupteur": .lightSwitch, "lampe": .lamp, "spot": .lamp]
                 guard let t = inp["type"] as? String, let kind = kinds[t] else { ok = false; msg = "Type inconnu."; return }
                 var it = Item.make(kind)
-                if kind == .lamp {   // type de lampe (v1.58)
+                if kind == .lamp {   // type de lampe (v1.59)
                     let ml = t == "spot" ? "spot" : (inp["modele_lampe"] as? String ?? "")
                     let known = Lights.types.contains(where: { $0.id == ml })
                     Lights.setType(&it, known ? ml : "", top: plan.wallHeight, remember: false)
                 }
                 if kind == .door, let mp = inp["modele_porte"] as? String { Doors.setType(&it, mp, remember: false) }   // v1.50
-                if kind == .window, let mf = inp["modele_fenetre"] as? String { Windows.setType(&it, mf == "battante" ? "" : mf, remember: false) }   // v1.58
+                if kind == .window, let mf = inp["modele_fenetre"] as? String { Windows.setType(&it, mf == "battante" ? "" : mf, remember: false) }   // v1.59
                 if let v = dbl(inp["largeur"]), v > 0 { it.width = v }
                 if let v = dbl(inp["hauteur"]), v > 0 { it.height = v }
                 if let v = dbl(inp["hauteur_du_sol"]) { it.elevation = v }

@@ -172,7 +172,7 @@ export function bom(plan) {
       add('sym-' + s.id, 'Appareillage', spec ? `${s.name} : ${c.amps >= 32 ? 'sortie de câble 32 A' : 'prise spécialisée'}` : s.name + (mode === 'apparent' ? ' (saillie)' : ''), n, 'u', SYM_PRICE[s.id] ?? (spec ? (c.amps >= 32 ? 8 : 6) : 8));
     }
   }
-  // luminaires et ampoules posés sur le plan, selon leur type (v1.58)
+  // luminaires et ampoules posés sur le plan, selon leur type (v1.59)
   for (const i of plan.items || []) {
     if (i.kind !== 'lamp') continue;
     const st = lampStyle(i), sock = i.socket || st.socket, w = +i.watts > 0 ? +i.watts : st.watts, k = [2700, 3000, 4000, 6500].includes(+i.kelvin) ? +i.kelvin : 2700;

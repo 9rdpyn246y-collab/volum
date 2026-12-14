@@ -1,7 +1,7 @@
 import Foundation
 
-/// Types de fenêtres (v1.58) : même code que web/js/windows.js sur le site.
-/// Une fenêtre garde son type dans `style` (nil = battante 2 vantaux, comme les fichiers d'avant la v1.58),
+/// Types de fenêtres (v1.59) : même code que web/js/windows.js sur le site.
+/// Une fenêtre garde son type dans `style` (nil = battante 2 vantaux, comme les fichiers d'avant la v1.59),
 /// `side` = côté où elle s'ouvre (l'intérieur), `hand` = côté des gonds d'une fenêtre à 1 vantail (comme une porte, voir Doors).
 enum Windows {
     struct WindowType {

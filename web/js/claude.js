@@ -183,9 +183,9 @@ export function runAction(plan, name, a) {
       const kind = kinds[a.type]; if (!kind) return [false, 'Type inconnu.'];
       const it = makeItem(kind);
       const ceiling = Math.max(...plan.walls.map((w) => w.height), (PLAN_TYPES[plan.type] || PLAN_TYPES.piece).height);
-      if (kind === 'lamp') { const ml = a.type === 'spot' ? 'spot' : String(a.modele_lampe || ''); setLampType(it, LAMP_TYPES.some((t) => t.id === ml) ? ml : '', ceiling, false); }   // v1.58
+      if (kind === 'lamp') { const ml = a.type === 'spot' ? 'spot' : String(a.modele_lampe || ''); setLampType(it, LAMP_TYPES.some((t) => t.id === ml) ? ml : '', ceiling, false); }   // v1.59
       if (kind === 'door' && a.modele_porte) setDoorType(it, String(a.modele_porte), false);   // v1.46
-      if (kind === 'window' && a.modele_fenetre) setWindowType(it, a.modele_fenetre === 'battante' ? '' : String(a.modele_fenetre), false);   // v1.58
+      if (kind === 'window' && a.modele_fenetre) setWindowType(it, a.modele_fenetre === 'battante' ? '' : String(a.modele_fenetre), false);   // v1.59
       if (num(a.largeur) > 0) it.width = num(a.largeur);
       if (num(a.hauteur) > 0) it.height = num(a.hauteur);
       if (num(a.hauteur_du_sol) !== null) it.elevation = num(a.hauteur_du_sol);

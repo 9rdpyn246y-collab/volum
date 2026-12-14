@@ -1,6 +1,6 @@
 import Foundation
 
-/// Prises et interrupteurs en 3D selon leur type (v1.58) : même code que web/js/fittings.js sur le site.
+/// Prises et interrupteurs en 3D selon leur type (v1.59) : même code que web/js/fittings.js sur le site.
 /// Le type est le symbole électrique choisi (`symbol`, voir ElecSymbols) : prise double, USB, étanche, variateur, va-et-vient…
 /// Chaque morceau : u le long du mur (cm, depuis le centre), v en hauteur (cm, depuis le centre), out = distance du milieu du morceau
 /// à la face du mur (cm) ; w, h, d = largeur, hauteur, épaisseur (cm). cyl = cylindre tourné vers la pièce (w = diamètre).
