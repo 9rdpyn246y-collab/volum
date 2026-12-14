@@ -1,5 +1,10 @@
 # Journal des versions
 
+## v1.58 — 2026-12-14
+- Un projet sans plan ne disparaît plus (Mac). Avant, si tu commençais un nouveau projet depuis l'accueil et fermais la fenêtre « Nouveau plan » sans rien créer, le projet était supprimé.
+  - Maintenant il reste dans tes projets, marqué « Ouvert ». Le prochain plan que tu crées depuis l'accueil va dedans (pas de projet en double) et lui donne son nom.
+  - Sur le site, un projet vide restait déjà, même en fermant la page.
+
 ## v1.57 — 2026-12-14
 - Mode « Éditer » dans la vue 3D (site et Mac) : nouveau bouton ✥ à droite de la 3D.
   - Clique sur un objet pour le choisir : il s'entoure d'un cadre bleu et ses réglages s'ouvrent à droite (sur le Mac aussi, en 3D).

@@ -999,21 +999,18 @@ final class MainController: NSObject, NSToolbarDelegate {
     }
 
     /// Depuis l'accueil, un nouveau plan démarre un nouveau projet (sauf si le projet ouvert est vide).
-    /// Si on annule, le projet vide est retiré et on revient au projet d'avant.
+    /// v1.58 : si on ferme la fenêtre sans créer de plan, le projet vide RESTE (avant, il était supprimé).
+    /// Il reste ouvert : le prochain « nouveau plan » de l'accueil ira dedans, sans créer un autre projet.
     func homeNewPlan(type: PlanType) {
-        let previous = Store.currentDir
-        var created: URL?
+        var created = false
         if !editor.project.plans.isEmpty {
-            created = Store.createProject(named: "Nouveau projet")
-            editor.openProject(created!)
+            editor.openProject(Store.createProject(named: "Nouveau projet"))
+            created = true
         }
         newPlanDialog(type: type)
-        guard let c = created else { return }
         if editor.project.plans.isEmpty {
-            editor.openProject(previous)
-            try? FileManager.default.removeItem(at: c)
             home.reload()
-        } else if let name = editor.plan?.name {
+        } else if created || Store.projectName.hasPrefix("Nouveau projet"), editor.project.plans.count == 1, let name = editor.plan?.name {
             _ = editor.renameProject(to: name)
         }
     }
