@@ -21,6 +21,8 @@ import * as Lib from './library.js';
 import * as Struct from './structure.js';
 import * as Doors from './doors.js';
 import * as Lights from './lights.js';
+import * as Win from './windows.js';
+import { fittingName } from './fittings.js';
 import * as Ter from './terrain.js';
 import * as Pre from './precise.js';
 import { checkNorms, completeNorms, usageOf, setUsage, spotGrid, roomCenter, USAGES, isSpot, makeSpot, pointIn as pointInPoly } from './norms.js';
@@ -762,7 +764,7 @@ function menu3D(x, y) {
     const w = plan.walls.find((q) => q.id === pk.id);
     for (const k of ['door', 'window', 'outlet', 'lightSwitch']) {
       E.push(['Ajouter ici : ' + ITEM_KINDS[k].label.toLowerCase(), () => ch((p) => {
-        const it = makeItemFor(k); if (k === 'door') Doors.applyLastStyle(it); const half = ITEM_KINDS[k].opening ? it.width / 2 : 4;
+        const it = makeItemFor(k); if (k === 'door') Doors.applyLastStyle(it); if (k === 'window') Win.applyLastWindow(it); const half = ITEM_KINDS[k].opening ? it.width / 2 : 4;
         if (wallLength(w) <= 2 * half) return;
         it.wallID = w.id; it.side = pk.side; it.t = Math.min(Math.max(Math.round(pk.t / 5) * 5, half), wallLength(w) - half);
         p.items.push(it); editor.sel = { kind: 'item', id: it.id };
@@ -1132,12 +1134,13 @@ function renderInspector() {
       h('button', { class: 'btn', onclick: () => offsetWall(w) }, 'Décaler…'), del));
   } else if (editor.sel.kind === 'item') {
     const i = sel, k = ITEM_KINDS[i.kind];
-    el.append(h('h3', {}, i.kind === 'lamp' ? Lights.lampName(i) : i.kind === 'door' ? Doors.doorLabel(i) : k.label));
+    el.append(h('h3', {}, i.kind === 'lamp' ? Lights.lampName(i) : i.kind === 'door' ? Doors.doorLabel(i) : i.kind === 'window' ? Win.windowLabel(i) : i.kind === 'outlet' || i.kind === 'lightSwitch' ? fittingName(i) : k.label));
     const w = editor.plan.walls.find((x) => x.id === i.wallID);
     if (i.kind === 'door' || i.kind === 'window') {
       el.append(h('div', { class: 'sub' }, 'Fais-la glisser le long du mur.'));
       // type de porte, sens d'ouverture et de coulissement (v1.46)
       if (i.kind === 'door') el.append(selectField('Type', Doors.doorType(i).id, Doors.DOOR_TYPES.map((d) => [d.id, d.name]), (v) => ch(() => Doors.setDoorType(i, v))));
+      if (i.kind === 'window') el.append(selectField('Type', Win.windowType(i).id, Win.WINDOW_TYPES.map((d) => [d.id, d.name]), (v) => ch(() => Win.setWindowType(i, v))));   // v1.58
       el.append(numField('Largeur', i.width, 'cm', (v) => ch(() => { i.width = Math.max(v, 20); }), { min: 20 }));
       el.append(numField('Hauteur', i.height, 'cm', (v) => ch(() => { i.height = Math.max(v, 20); }), { min: 20 }));
       if (i.kind === 'door' && w) {
@@ -1162,6 +1165,14 @@ function renderInspector() {
         }
       }
       if (i.kind === 'window') el.append(numField('Allège (du sol)', i.elevation, 'cm', (v) => ch(() => { i.elevation = Math.max(v, 0); })));
+      if (i.kind === 'window' && w) {
+        // côté d'ouverture et gonds (v1.58)
+        if (Win.hasSide(i)) el.append(selectField('S\'ouvre vers', String(i.side === -1 ? -1 : 1), [1, -1].map((s) => [String(s), wallSideName(editor.plan, w, s).replace('Côté', 'côté')]), (v) => ch(() => { i.side = +v; })));
+        if (Win.hasHand(i)) {
+          el.append(selectField('Gonds', Doors.handOf(w, i), [['gauche', 'À gauche'], ['droite', 'À droite']], (v) => ch(() => Doors.setHand(w, i, v))));
+          el.append(h('p', { class: 'muted small' }, 'Vu depuis le côté où elle s\'ouvre.'));
+        }
+      }
     } else if (i.kind === 'lamp') {
       // type de lampe et ampoule (v1.57, web/js/lights.js)
       const t = Lights.lampType(i), top = () => (editor.plan.walls.length ? Math.max(...editor.plan.walls.map((x) => x.height)) : 250);
@@ -1182,6 +1193,8 @@ function renderInspector() {
         'La même ampoule pour toutes les lampes de ce type'));
     } else {
       el.append(h('div', { class: 'sub' }, 'Fais-la glisser le long du mur, ou de l\'autre côté.'));
+      // type de prise / d'interrupteur = son symbole électrique (v1.58) : il change aussi l'aspect en 3D
+      el.append(selectField('Type', Sym.symbolOf(i)?.id || '', Sym.SYMBOLS.filter((s) => s.kind === i.kind && !s.board).map((s) => [s.id, s.name]), (v) => ch(() => { i.symbol = v; })));
       el.append(numField('Hauteur du sol', i.elevation, 'cm', (v) => ch(() => { i.elevation = Math.max(v, 0); })));
     }
     if (i.kind === 'outlet' || i.kind === 'lightSwitch') {
@@ -1194,7 +1207,7 @@ function renderInspector() {
     if (Elec.isElectric(i)) {
       const plan = editor.plan;
       el.append(h('div', { class: 'group-title' }, 'Plan électrique'));
-      el.append(selectField('Symbole', Sym.symbolOf(i)?.id || '', Sym.SYMBOLS.filter((s) => s.kind === i.kind).map((s) => [s.id, s.name]), (v) => ch((p) => {
+      if (i.kind === 'lamp') el.append(selectField('Symbole', Sym.symbolOf(i)?.id || '', Sym.SYMBOLS.filter((s) => s.kind === i.kind).map((s) => [s.id, s.name]), (v) => ch((p) => {
         if (i.kind === 'lamp') {
           // un symbole d'un autre type de lampe change le type (v1.57) ; sinon le symbole est gardé (ex. point d'attente DCL)
           const t = Lights.typeForSymbol(v), top = p.walls.length ? Math.max(...p.walls.map((x) => x.height)) : 250;
@@ -1231,6 +1244,9 @@ function renderInspector() {
   } else {
     const f = sel;
     el.append(h('h3', {}, f.name), h('div', { class: 'sub' }, 'Fais-le glisser. R pour pivoter de 90°.'));
+    // type de meuble (v1.58) : un autre modèle de la même catégorie, à la même place
+    const vars = Cat.variants(f.model);
+    if (vars.length > 1) el.append(selectField('Type', f.model, vars.map((m) => [m.id, m.name]), (v) => ch(() => Cat.setModel(f, v))));
     el.append(numField('Largeur', f.width, 'cm', (v) => ch(() => { f.width = Math.max(v, 1); }), { min: 1 }));
     el.append(numField('Profondeur', f.depth, 'cm', (v) => ch(() => { f.depth = Math.max(v, 1); }), { min: 1 }));
     el.append(numField('Hauteur', f.height, 'cm', (v) => ch(() => { f.height = Math.max(v, 1); }), { min: 1 }));

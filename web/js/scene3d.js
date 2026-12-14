@@ -9,6 +9,8 @@ import { slabOf, baseOf } from './structure.js';
 import * as Ter from './terrain.js';
 import { doorParts } from './doors.js';
 import * as Lights from './lights.js';
+import { windowParts } from './windows.js';
+import { fittingParts } from './fittings.js';
 
 const m = (cm) => cm / 100;
 const WALK_EYE = 160, WALK_RADIUS = 22;
@@ -390,13 +392,11 @@ export class Scene3D {
             box(m(q.dt), m(q.dy), m(q.dz), doorMats[q.mat], x, y, z, rot, R, q.mat === 'door' || q.mat === 'garage');
           }
         } else {
-          const [x, y, z] = at((o.t0 + o.t1) / 2, (y0 + y1) / 2);
-          box(ow, oh, 0.012, glassMat, x, y, z, rot, R, false);
-          // cadre
-          const fw = 0.05;
-          for (const [t, hh] of [[o.t0 + 2.5, y0], [o.t1 - 2.5, y0]]) { const [a1, , a3] = at(t, 0); box(fw, oh, m(T) * 0.6, frameMat, a1, m(y0) + oh / 2, a3, rot); }
-          for (const hy of [y0 + 2.5, y1 - 2.5]) { const [a1, a2, a3] = at((o.t0 + o.t1) / 2, hy); box(ow, fw, m(T) * 0.6, frameMat, a1, a2, a3, rot); }
-          const [mx, , mz] = at((o.t0 + o.t1) / 2, 0); box(0.035, oh, m(T) * 0.5, frameMat, mx, m(y0) + oh / 2, mz, rot);
+          // menuiserie, vitres et poignées selon le type de fenêtre (v1.58)
+          for (const q of windowParts(w, o.i, o.t0, o.t1, y0, y1)) {
+            const [x, y, z] = at(q.t, q.y, q.off);
+            box(m(q.dt), m(q.dy), m(q.dz), q.mat === 'glass' ? glassMat : q.mat === 'metal' ? doorMats.metal : frameMat, x, y, z, rot, R, q.mat !== 'glass');
+          }
         }
         cur = o.t1;
       }
@@ -449,16 +449,19 @@ export class Scene3D {
       }
       const w = plan.walls.find((x) => x.id === i.wallID); if (!w) continue;
       const p = wallPoint(w, i.t), n = wallNormal(w), dir = wallDir(w);
-      const off = (w.thickness / 2 + 0.6) * i.side;
-      const s = i.kind === 'outlet' ? 0.08 : 0.085;
-      box(s, s, 0.012, i.color ? mat(i.color, { rough: 0.3, metal: /^#(B9BCC0|C0C2C5|B89B5E)$/i.test(i.color) ? 0.6 : 0 }) : plastic, m(p.x + n.x * off), m(i.elevation), m(p.y + n.y * off), -Math.atan2(dir.y, dir.x), R, false);
-      const off2 = (w.thickness / 2 + 1.3) * i.side;
-      if (i.kind === 'outlet') {
-        const hole = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.004, 20), mat('#E3E3E3'));
-        hole.rotation.z = Math.PI / 2; hole.rotation.y = -Math.atan2(dir.y, dir.x) + Math.PI / 2;
-        hole.position.set(m(p.x + n.x * off2), m(i.elevation), m(p.y + n.y * off2)); R.add(hole);
-      } else {
-        box(0.03, 0.045, 0.01, mat(i.color ? shadeHex(i.color) : '#EDEDED', { rough: 0.3 }), m(p.x + n.x * off2), m(i.elevation), m(p.y + n.y * off2), -Math.atan2(dir.y, dir.x), R, false);
+      // prise ou interrupteur selon son type (v1.58, web/js/fittings.js) : prise double, USB, étanche, variateur, détecteur…
+      const sd = i.side || 1, rot = -Math.atan2(dir.y, dir.x), face = (u, o) => [m(p.x + dir.x * u + n.x * sd * (w.thickness / 2 + o)), m(p.y + dir.y * u + n.y * sd * (w.thickness / 2 + o))];
+      const metal = i.color && /^#(B9BCC0|C0C2C5|B89B5E)$/i.test(i.color);
+      const fmat = { plate: i.color ? mat(i.color, { rough: 0.3, metal: metal ? 0.6 : 0 }) : plastic, key: mat(i.color ? shadeHex(i.color) : '#EDEDED', { rough: 0.3 }),
+        insert: mat('#E3E3E3'), dark: mat('#2B2F38'), grey: mat('#B9BCC0', { rough: 0.5 }), metal: mat('#C9CCD1', { rough: 0.25, metal: 0.6 }), led: mat('#FFB347', { emissive: '#FF9A1F' }) };
+      for (const q of fittingParts(i)) {
+        const [x, z] = face(q.u, q.out), y = m(i.elevation + q.v);
+        if (q.shape === 'box') box(m(q.w), m(q.h), m(q.d), fmat[q.mat], x, y, z, rot, R, false);
+        else {
+          const c = new THREE.Mesh(new THREE.CylinderGeometry(m(q.w) / 2, m(q.w) / 2, m(q.d), 24), fmat[q.mat]);
+          c.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), new THREE.Vector3(n.x, 0, n.y));
+          c.position.set(x, y, z); if (tag) c.userData.pick = tag; R.add(c);
+        }
       }
     }
 

@@ -144,13 +144,11 @@ enum Scene3D {
                         box(q.t - q.dt / 2, q.t + q.dt / 2, q.y - q.dy / 2, q.y + q.dy / 2, mt, depth: q.dz, z: -q.off)
                     }
                 } else {
-                    box(s, e, o.elevation, top, glassMat, depth: 2)
-                    // cadre
-                    box(s, e, o.elevation, o.elevation + 4, frameMat, depth: 6)
-                    box(s, e, top - 4, top, frameMat, depth: 6)
-                    box(s, s + 4, o.elevation, top, frameMat, depth: 6)
-                    box(e - 4, e, o.elevation, top, frameMat, depth: 6)
-                    box((s + e) / 2 - 2, (s + e) / 2 + 2, o.elevation, top, frameMat, depth: 6)
+                    // menuiserie, vitres et poignées selon le type de fenêtre (v1.58)
+                    for q in Windows.parts(w, o, s, e, max(o.elevation, 0), top) {
+                        let mt = q.mat == "glass" ? glassMat : q.mat == "metal" ? metalMat : frameMat
+                        box(q.t - q.dt / 2, q.t + q.dt / 2, q.y - q.dy / 2, q.y + q.dy / 2, mt, depth: q.dz, z: -q.off)
+                    }
                 }
                 x = e
             }
@@ -158,30 +156,31 @@ enum Scene3D {
 
             // prises et interrupteurs collés au mur
             for i in plan.items where i.wallID == w.id && !i.kind.isOpening {
-                let z = -i.side * (T / 2 + 0.6)   // la normale « gauche » du plan correspond à −z dans le repère du mur
-                let plate = SCNBox(width: m(i.width), height: m(i.height), length: 0.012, chamferRadius: 0.004)
-                plate.firstMaterial = i.color.flatMap { Materials.hex($0) }.map { material($0, roughness: 0.3) } ?? plasticMat
-                let n = SCNNode(geometry: plate)
-                n.position = SCNVector3(m(i.t), m(i.elevation), m(z))
-                node.addChildNode(n)
-                if i.kind == .outlet {
-                    for dx in [-1.2, 1.2] {
-                        let hole = SCNCylinder(radius: 0.003, height: 0.004)
-                        hole.firstMaterial = material(NSColor(white: 0.2, alpha: 1))
-                        let h = SCNNode(geometry: hole)
-                        h.eulerAngles.x = .pi / 2
-                        h.position = SCNVector3(m(i.t + dx), m(i.elevation), m(z - i.side * 0.6))
-                        node.addChildNode(h)
+                // prise ou interrupteur selon son type (v1.58, voir Fittings) : prise double, USB, étanche, variateur, détecteur…
+                let sd: Double = i.side == -1 ? -1 : 1
+                let plateMat = i.color.flatMap { Materials.hex($0) }.map { material($0, roughness: 0.3) } ?? plasticMat
+                let keyMat = i.color.flatMap { Materials.hex($0) }.map { c -> SCNMaterial in
+                    let l = c.usingColorSpace(.deviceRGB).map { ($0.redComponent + $0.greenComponent + $0.blueComponent) / 3 } ?? 0.5
+                    return material(l > 0.8 ? c.blended(withFraction: 0.08, of: .black) ?? c : c.blended(withFraction: 0.12, of: .white) ?? c, roughness: 0.3)
+                } ?? frameMat
+                for q in Fittings.parts(i) {
+                    let mt: SCNMaterial
+                    switch q.mat {
+                    case "plate": mt = plateMat
+                    case "key": mt = keyMat
+                    case "insert": mt = material(NSColor(white: 0.89, alpha: 1))
+                    case "dark": mt = material(NSColor(calibratedRed: 0.17, green: 0.18, blue: 0.22, alpha: 1))
+                    case "grey": mt = material(NSColor(calibratedRed: 0.73, green: 0.74, blue: 0.75, alpha: 1), roughness: 0.5)
+                    case "metal": mt = metalMat
+                    default: mt = material(NSColor(calibratedRed: 1, green: 0.7, blue: 0.28, alpha: 1)); mt.emission.contents = NSColor(calibratedRed: 1, green: 0.6, blue: 0.12, alpha: 1)
                     }
-                } else {
-                    let key = SCNBox(width: m(i.width * 0.6), height: m(i.height * 0.6), length: 0.006, chamferRadius: 0.002)
-                    key.firstMaterial = i.color.flatMap { Materials.hex($0) }.map { c -> SCNMaterial in
-                        let l = c.usingColorSpace(.deviceRGB).map { ($0.redComponent + $0.greenComponent + $0.blueComponent) / 3 } ?? 0.5
-                        return material(l > 0.8 ? c.blended(withFraction: 0.08, of: .black) ?? c : c.blended(withFraction: 0.12, of: .white) ?? c, roughness: 0.3)
-                    } ?? frameMat
-                    let k = SCNNode(geometry: key)
-                    k.position = SCNVector3(m(i.t), m(i.elevation), m(z - i.side * 0.8))
-                    node.addChildNode(k)
+                    let z = -sd * (T / 2 + q.out)   // la normale « gauche » du plan correspond à −z dans le repère du mur
+                    let g: SCNGeometry = q.cyl ? SCNCylinder(radius: m(q.w / 2), height: m(q.d)) : SCNBox(width: m(q.w), height: m(q.h), length: m(q.d), chamferRadius: 0)
+                    g.firstMaterial = mt
+                    let n = SCNNode(geometry: g)
+                    if q.cyl { n.eulerAngles.x = .pi / 2 }
+                    n.position = SCNVector3(m(i.t + q.u), m(i.elevation + q.v), m(z))
+                    node.addChildNode(n)
                 }
             }
         }

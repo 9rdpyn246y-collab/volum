@@ -12,6 +12,7 @@ import { elecMatch } from './electric.js';
 import { symbolOf, drawOps } from './symbols.js';
 import { doorSymbol, applyLastStyle } from './doors.js';
 import * as Lights from './lights.js';
+import { windowSymbol, applyLastWindow } from './windows.js';
 import * as Bld from './building.js';
 import { planForVersion } from './model.js';
 import { isStructure, layerColor, layerTotal } from './structure.js';
@@ -323,6 +324,7 @@ export class PlanCanvas {
       editor.change((plan) => {
         const i = makeItem(tool);
         if (tool === 'door') applyLastStyle(i);   // le dernier type de porte choisi (v1.46)
+        if (tool === 'window') applyLastWindow(i);   // et de fenêtre (v1.58)
         i.wallID = w.id;
         i.t = Math.min(Math.max(pr.t, i.width / 2), wallLength(w) - i.width / 2);
         const n = wallNormal(w);
@@ -903,9 +905,14 @@ export class PlanCanvas {
       g.strokeStyle = sel ? PAL.accent : PAL.ink;
       const n = mul(wallNormal(w), w.thickness / 2), V = (p) => this.toView(p);
       if (i.kind === 'window') {
-        g.lineWidth = 1.5;
-        for (const k of [-0.6, 0.6]) { const a = V(add(wallPoint(w, t0), mul(n, k))), b = V(add(wallPoint(w, t1), mul(n, k))); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
-        for (const t of [t0, t1]) { const a = V(add(wallPoint(w, t), n)), b = V(sub(wallPoint(w, t), n)); g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(b.x, b.y); g.stroke(); }
+        // fenêtre : symbole selon son type (battante, oscillo, soufflet, coulissante, fixe, porte-fenêtre, baie), v1.58
+        for (const part of windowSymbol(w, i)) {
+          const st = part.style;
+          g.lineWidth = st === 'frame' ? 1.5 : 1;
+          g.setLineDash(st === 'arc' ? [4, 3] : st === 'hidden' ? [3, 3] : []);
+          g.beginPath(); part.pts.forEach((q, k) => { const p = V(q); k ? g.lineTo(p.x, p.y) : g.moveTo(p.x, p.y); }); g.stroke();
+        }
+        g.setLineDash([]);
       } else {
         // porte : symbole selon son type (battant, double, coulissante, galandage, pliante, garage), v1.46
         for (const part of doorSymbol(w, i)) {

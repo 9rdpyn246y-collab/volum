@@ -36,6 +36,7 @@ enum Pick3D {
         guard let w = plan.wall(id) else { return nil }
         var it = Item.make(kind)
         if kind == .door { Doors.applyLast(&it) }
+        if kind == .window { Windows.applyLast(&it) }
         it.wallID = id
         let half = kind.isOpening ? it.width / 2 : 4
         guard w.length > 2 * half else { return nil }
@@ -123,7 +124,8 @@ extension MainController {
                     let h = plan.wallHeight
                     self?.editor.edit { p in
                         guard let k = p.items.firstIndex(where: { $0.id == id }) else { return }
-                        Lights.setType(&p.items[k], p.items[k].isSpot ? "" : "spot", top: h, remember: false)
+                        let to = p.items[k].isSpot ? "" : "spot"
+                        Lights.setType(&p.items[k], to, top: h, remember: false)
                     }
                 }
             }

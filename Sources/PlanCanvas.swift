@@ -1012,15 +1012,16 @@ final class PlanCanvas: NSView {
             color.setStroke()
             let n = w.normal * (w.thickness / 2)
             if i.kind == .window {
-                // fenêtre : deux traits fins dans l'épaisseur du mur
-                for k in [-0.3, 0.3] {
-                    let p = NSBezierPath()
-                    p.move(to: toView(w.point(at: t0) + n * k * 2)); p.line(to: toView(w.point(at: t1) + n * k * 2))
-                    p.lineWidth = 1.5; p.stroke()
+                // fenêtre : symbole selon son type (battante, oscillo, soufflet, coulissante, fixe, porte-fenêtre, baie), v1.58
+                _ = n
+                for part in Windows.symbol(w, i) {
+                    let path = NSBezierPath()
+                    for (k, q) in part.pts.enumerated() { if k == 0 { path.move(to: toView(q)) } else { path.line(to: toView(q)) } }
+                    path.lineWidth = part.style == .frame ? 1.5 : 1
+                    if part.style == .arc { path.setLineDash([4, 3], count: 2, phase: 0) }
+                    if part.style == .hidden { path.setLineDash([3, 3], count: 2, phase: 0) }
+                    color.setStroke(); path.stroke()
                 }
-                let edge = NSBezierPath(); edge.lineWidth = 1.5
-                for t in [t0, t1] { edge.move(to: toView(w.point(at: t) + n)); edge.line(to: toView(w.point(at: t) - n)) }
-                edge.stroke()
             } else {
                 // porte : symbole selon son type (battant, double, coulissante, galandage, pliante, garage), v1.50
                 for part in Doors.symbol(w, i) {
@@ -1370,6 +1371,7 @@ final class PlanCanvas: NSView {
             guard let kind = editor.tool.itemKind else { return }
             var item = Item.make(kind)
             if kind == .door { Doors.applyLast(&item) }   // le dernier type de porte choisi (v1.50)
+            if kind == .window { Windows.applyLast(&item) }   // et de fenêtre (v1.58)
             if kind.onWall {
                 guard let w = plan.walls.min(by: { $0.project(p).dist < $1.project(p).dist }),
                       w.project(p).dist < w.thickness / 2 + cm(30) else { NSSound.beep(); return }
@@ -1666,6 +1668,7 @@ final class PlanCanvas: NSView {
         guard let plan = editor.plan else { return }
         var item = Item.make(kind)
         if kind == .door { Doors.applyLast(&item) }
+        if kind == .window { Windows.applyLast(&item) }
         let p = contextPoint
         if kind.onWall {
             guard let w = plan.walls.min(by: { $0.project(p).dist < $1.project(p).dist }) else { return }

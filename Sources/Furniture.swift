@@ -35,6 +35,7 @@ enum Catalog {
 
         FurnitureModel(id: "canape-3", name: "Canapé 3 places", category: "Salon", shape: .sofa, width: 210, depth: 90, height: 85, color: "gris"),
         FurnitureModel(id: "canape-2", name: "Canapé 2 places", category: "Salon", shape: .sofa, width: 160, depth: 90, height: 85, color: "gris"),
+        FurnitureModel(id: "canape-4", name: "Canapé 4 places", category: "Salon", shape: .sofa, width: 260, depth: 95, height: 85, color: "beige"),   // v1.58
         FurnitureModel(id: "fauteuil", name: "Fauteuil", category: "Salon", shape: .armchair, width: 80, depth: 80, height: 85, color: "bleu"),
         FurnitureModel(id: "table-basse", name: "Table basse", category: "Salon", shape: .table, width: 110, depth: 60, height: 40, color: "chene"),
         FurnitureModel(id: "meuble-tv", name: "Meuble TV", category: "Salon", shape: .cabinet, width: 160, depth: 40, height: 50, color: "anthracite"),
@@ -49,10 +50,15 @@ enum Catalog {
         FurnitureModel(id: "table-160", name: "Table 160 × 90", category: "Cuisine", shape: .table, width: 160, depth: 90, height: 75, color: "chene"),
         FurnitureModel(id: "frigo", name: "Réfrigérateur", category: "Cuisine", shape: .fridge, width: 60, depth: 65, height: 180, color: "blanc"),
         FurnitureModel(id: "plan-travail", name: "Meuble bas + plan de travail", category: "Cuisine", shape: .cabinet, width: 120, depth: 60, height: 90, color: "blanc"),
+        FurnitureModel(id: "ilot", name: "Îlot central", category: "Cuisine", shape: .cabinet, width: 180, depth: 90, height: 90, color: "blanc"),   // v1.58
+        FurnitureModel(id: "colonne-four", name: "Colonne four", category: "Cuisine", shape: .cabinet, width: 60, depth: 60, height: 215, color: "blanc"),
+        FurnitureModel(id: "frigo-us", name: "Réfrigérateur américain", category: "Cuisine", shape: .fridge, width: 90, depth: 70, height: 180, color: "gris"),
 
         FurnitureModel(id: "douche", name: "Douche 90 × 90", category: "Salle de bain", shape: .shower, width: 90, depth: 90, height: 200, color: "blanc"),
+        FurnitureModel(id: "douche-italienne", name: "Douche à l'italienne 140 × 90", category: "Salle de bain", shape: .shower, width: 140, depth: 90, height: 200, color: "blanc"),   // v1.58
         FurnitureModel(id: "baignoire", name: "Baignoire", category: "Salle de bain", shape: .bathtub, width: 170, depth: 75, height: 55, color: "blanc"),
         FurnitureModel(id: "lavabo", name: "Meuble lavabo", category: "Salle de bain", shape: .sink, width: 60, depth: 45, height: 85, color: "blanc"),
+        FurnitureModel(id: "double-vasque", name: "Meuble double vasque", category: "Salle de bain", shape: .sink, width: 120, depth: 50, height: 85, color: "chene"),   // v1.58
         FurnitureModel(id: "wc", name: "WC", category: "Salle de bain", shape: .toilet, width: 38, depth: 65, height: 80, color: "blanc"),
 
         FurnitureModel(id: "escalier-droit", name: "Escalier droit", category: "Bâtiment", shape: .stairs, width: 90, depth: 360, height: 270, color: "chene"),
@@ -69,6 +75,17 @@ enum Catalog {
     ]
 
     static func model(_ id: String) -> FurnitureModel? { models.first { $0.id == id } ?? Library.model(id) }
+    /// Les autres modèles de la même catégorie (v1.58) : pour changer de type de meuble sans le reposer.
+    static func variants(_ id: String) -> [FurnitureModel] {
+        guard let m = model(id) else { return [] }
+        return models.filter { $0.category == m.category }
+    }
+    /// Change le modèle d'un meuble posé : nom, forme et tailles du nouveau ; la couleur suit si c'était celle du modèle d'avant.
+    static func setModel(_ f: inout Furniture, _ id: String) {
+        guard let m = model(id) else { return }
+        if model(f.model).map({ f.color == $0.color }) ?? true { f.color = m.color }
+        f.model = m.id; f.name = m.name; f.shape = m.shape; f.width = m.width; f.depth = m.depth; f.height = m.height
+    }
 }
 
 struct Furniture: Codable, Equatable {

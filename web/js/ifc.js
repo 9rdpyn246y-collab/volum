@@ -4,6 +4,7 @@
 // Import : les étages, les murs (axe ou volume rectangulaire), leur épaisseur et hauteur, les portes et les fenêtres.
 import { ifcOperation, styleFromIfc } from './doors.js';
 import { lampName } from './lights.js';
+import { windowLabel, ifcPartitioning } from './windows.js';
 import { uid, P, dist, wallLength, wallDir, wallProject, findRooms, centroid, makePlan, makeItem, furnCorners } from './model.js';
 import { USAGES, usageOf } from './norms.js';
 import { levelName, elevation } from './building.js';
@@ -114,7 +115,7 @@ export function projectToIFC(project, name = 'Volum') {
         const fShape = add(`IFCPRODUCTDEFINITIONSHAPE($,$,(${box(m(wd) / 2, 0, m(wd), i.kind === 'door' ? 0.05 : 0.07, m(i.height))}))`);
         const el = i.kind === 'door'
           ? add(`IFCDOOR('${ifcGuid(i.id)}',$,'Porte',$,$,${fp},${fShape},$,${num(m(i.height))},${num(m(wd))},.DOOR.,.${ifcOperation(w, i)}.,$)`)
-          : add(`IFCWINDOW('${ifcGuid(i.id)}',$,'Fenêtre',$,$,${fp},${fShape},$,${num(m(i.height))},${num(m(wd))},.WINDOW.,.SINGLE_PANEL.,$)`);
+          : add(`IFCWINDOW('${ifcGuid(i.id)}',$,${str(windowLabel(i))},$,$,${fp},${fShape},$,${num(m(i.height))},${num(m(wd))},.WINDOW.,.${ifcPartitioning(i)}.,$)`);
         add(`IFCRELFILLSELEMENT('${ifcGuid()}',$,$,$,${opening},${el})`);
         inside.push(el);
       }

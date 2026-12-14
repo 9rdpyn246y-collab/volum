@@ -92,7 +92,7 @@ enum Quantities {
             let area = Double(g.n) * g.item.width * g.item.height
             n += g.n; s += area
             let win = g.item.kind == .window
-            rows.append([win ? "Fenêtre" : Doors.label(g.item), "\(Int(g.item.width.rounded())) × \(Int(g.item.height.rounded()))",
+            rows.append([win ? Windows.label(g.item) : Doors.label(g.item), "\(Int(g.item.width.rounded())) × \(Int(g.item.height.rounded()))",
                          win ? cm(g.item.elevation) : "—", String(g.n), f2(area / 10000), g.levels.joined(separator: ", ")])
         }
         return Table(title: "Portes et fenêtres", cols: ["Type", "Largeur × hauteur (cm)", "Allège (cm)", "Quantité", "Surface (m²)", "Niveaux"],

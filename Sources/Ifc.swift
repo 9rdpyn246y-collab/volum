@@ -133,7 +133,7 @@ enum Ifc {
                     if i.kind == .door {
                         el = w.add("IFCDOOR('\(guid(i.id))',$,'Porte',$,$,\(fp),\(fShape),$,\(num(m(i.height))),\(num(m(wd))),.DOOR.,.\(Doors.ifcOperation(wall, i)).,$)")
                     } else {
-                        el = w.add("IFCWINDOW('\(guid(i.id))',$,\(str("Fenêtre")),$,$,\(fp),\(fShape),$,\(num(m(i.height))),\(num(m(wd))),.WINDOW.,.SINGLE_PANEL.,$)")
+                        el = w.add("IFCWINDOW('\(guid(i.id))',$,\(str(Windows.label(i))),$,$,\(fp),\(fShape),$,\(num(m(i.height))),\(num(m(wd))),.WINDOW.,.\(Windows.ifcPartitioning(i)).,$)")
                     }
                     w.add("IFCRELFILLSELEMENT('\(guid())',$,$,$,\(opening),\(el))")
                     inside.append(el)
