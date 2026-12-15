@@ -1,8 +1,9 @@
 // Demander à Claude sans clé API (comme l'app Mac) : Volum prépare la question avec tout le plan, la copie et ouvre claude.ai.
 // Claude termine sa réponse par un bloc ```volum (liste d'actions JSON) ; « Appliquer la réponse » relit ce bloc et modifie le plan.
-import { setDoorType } from './doors.js';
+import { setDoorType, DOOR_TYPES } from './doors.js';
 import { setLampType, LAMP_TYPES } from './lights.js';
-import { setWindowType } from './windows.js';
+import { setWindowType, WINDOW_TYPES } from './windows.js';
+import { SYMBOLS } from './symbols.js';
 import * as Cat from './catalog.js';
 import { uid, P, wallLength, findRooms, makeItem, makeWall, PLAN_TYPES, ITEM_KINDS } from './model.js';
 
@@ -61,7 +62,7 @@ const ACTIONS = () => `- ajouter_meuble : ajoute un meuble du catalogue. Paramè
 - modifier_meuble : déplace, tourne, redimensionne ou recolore un meuble. Paramètres : id, x?, y?, rotation?, largeur?, profondeur?, hauteur?, couleur?, nom?.
 - supprimer : supprime un meuble, un mur ou un élément. Paramètres : id.
 - ajouter_mur : ajoute un mur de (x1, y1) à (x2, y2). Paramètres : x1, y1, x2, y2, epaisseur?, hauteur?, estime? (true par défaut : longueur estimée, à vérifier ; false si l'utilisateur a donné la mesure).
-- ajouter_element : porte, fenêtre, prise ou interrupteur sur un mur (wall_id, t), ou lampe / spot au plafond (x, y). Suis la norme NF C 15-100 (prises à 30 cm du sol, interrupteurs à 110 cm près des portes). Paramètres : type (porte|fenetre|prise|interrupteur|lampe|spot), wall_id?, t?, x?, y?, largeur?, hauteur?, hauteur_du_sol?, modele_porte? (battant|double|va-et-vient|coulissante|coulissante-double|galandage|galandage-double|pliante|garage ; battant par défaut), modele_fenetre? (battante|battant1|oscillo|soufflet|coulissante|fixe|porte-fenetre|baie ; battante = 2 vantaux, par défaut), modele_lampe? pour une lampe (suspension|ampoule|plafonnier|spot|applique|reglette|ruban|hublot ; suspension par défaut ; applique et hublot : x, y près d'un mur).
+- ajouter_element : porte, fenêtre, prise ou interrupteur sur un mur (wall_id, t), ou lampe / spot au plafond (x, y). Suis la norme NF C 15-100 (prises à 30 cm du sol, interrupteurs à 110 cm près des portes). Paramètres : type (porte|fenetre|prise|interrupteur|lampe|spot), wall_id?, t?, x?, y?, largeur?, hauteur?, hauteur_du_sol?, modele_porte? (${DOOR_TYPES.map((t) => t.id).join('|')} ; battant par défaut), modele_fenetre? (battante|${WINDOW_TYPES.filter((t) => t.id).map((t) => t.id).join('|')} ; battante = 2 vantaux, par défaut), modele_lampe? pour une lampe (suspension|${LAMP_TYPES.filter((t) => t.id).map((t) => t.id).join('|')} ; suspension par défaut ; applique, liseuse, balisage et hublot : x, y près d'un mur ; lampadaire et borne : posés au sol), modele_prise? pour une prise ou un interrupteur (${SYMBOLS.filter((s) => (s.kind === 'outlet' || s.kind === 'lightSwitch') && !s.board).map((s) => s.id).join('|')}).
 - changer_matieres : matière du sol et/ou couleur des murs. Paramètres : sol? (${Cat.FLOORS.map((f) => f.id).join('|')}), murs? (${Cat.WALL_COLORS.map((c) => c.id).join('|')}).
 - couleurs_reelles : vraies couleurs vues sur des photos. Paramètres : murs? (#RRGGBB), sol_type?, sol_couleur? (#RRGGBB), meubles? ([{id, couleur: #RRGGBB}]), remarques?.`;
 
@@ -185,6 +186,7 @@ export function runAction(plan, name, a) {
       const ceiling = Math.max(...plan.walls.map((w) => w.height), (PLAN_TYPES[plan.type] || PLAN_TYPES.piece).height);
       if (kind === 'lamp') { const ml = a.type === 'spot' ? 'spot' : String(a.modele_lampe || ''); setLampType(it, LAMP_TYPES.some((t) => t.id === ml) ? ml : '', ceiling, false); }   // v1.59
       if (kind === 'door' && a.modele_porte) setDoorType(it, String(a.modele_porte), false);   // v1.46
+      if ((kind === 'outlet' || kind === 'lightSwitch') && SYMBOLS.some((x) => x.id === a.modele_prise && x.kind === kind && !x.board)) it.symbol = a.modele_prise;   // v1.60
       if (kind === 'window' && a.modele_fenetre) setWindowType(it, a.modele_fenetre === 'battante' ? '' : String(a.modele_fenetre), false);   // v1.59
       if (num(a.largeur) > 0) it.width = num(a.largeur);
       if (num(a.hauteur) > 0) it.height = num(a.hauteur);

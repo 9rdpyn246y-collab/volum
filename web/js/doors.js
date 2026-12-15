@@ -15,7 +15,18 @@ export const DOOR_TYPES = [
   { id: 'galandage-double', name: 'Galandage double', w: 160, h: 204, pocket: true, two: true },
   { id: 'pliante', name: 'Pliante (accordéon)', w: 80, h: 204, fold: true },
   { id: 'garage', name: 'Porte de garage', w: 240, h: 200, garage: true },
+  // v1.60
+  { id: 'entree', name: 'Porte d\'entrée', w: 90, h: 215, swing: true, front: true },
+  { id: 'vitree', name: 'Porte vitrée', w: 83, h: 204, swing: true, glass: true },
+  { id: 'atelier', name: 'Porte atelier (verrière)', w: 83, h: 204, swing: true, glass: true, grid: true },
+  { id: 'double-vitree', name: 'Double porte vitrée', w: 140, h: 204, swing: true, leaf: true, glass: true },
 ];
+// familles (v1.60) : pour ranger le menu « Type »
+const DOOR_FAMILY = { battant: 'Battantes', double: 'Battantes', 'va-et-vient': 'Battantes', entree: 'Battantes',
+  vitree: 'Vitrées', 'double-vitree': 'Vitrées', atelier: 'Vitrées',
+  coulissante: 'Coulissantes', 'coulissante-double': 'Coulissantes', galandage: 'Coulissantes', 'galandage-double': 'Coulissantes',
+  pliante: 'Autres', garage: 'Autres' };
+export const doorFamily = (t) => DOOR_FAMILY[t.id] || 'Autres';
 export const doorType = (i) => DOOR_TYPES.find((d) => d.id === i.style) || DOOR_TYPES[0];
 export const doorName = (i) => doorType(i).name;
 /** « Porte coulissante en applique », « Porte de garage »… (métrés, nomenclature). */
@@ -88,7 +99,7 @@ export function doorSymbol(w, i) {
   };
   const tS = h === 1 ? t0 : t1, tE = h === 1 ? t1 : t0;
   switch (ty.id) {
-    case 'double': { const a = Math.min(mainLeaf(i), W - 5); swing(tS, h, a, s, s * T / 2); swing(tE, -h, W - a, s, s * T / 2); break; }
+    case 'double': case 'double-vitree': { const a = Math.min(mainLeaf(i), W - 5); swing(tS, h, a, s, s * T / 2); swing(tE, -h, W - a, s, s * T / 2); break; }
     case 'va-et-vient': swing(tS, h, W, 1, 0); swing(tS, h, W, -1, 0); break;
     case 'coulissante': case 'coulissante-double': {
       const o0 = s * (T / 2 + 1), o1 = s * (T / 2 + 5), rail = s * (T / 2 + 7);
@@ -152,11 +163,23 @@ export function doorParts(w, i, t0, t1, y0, y1) {
   const box = (ta, tb, ya, yb, off, dz, mat = 'door') => { if (tb - ta > 0.2 && yb - ya > 0.2) out.push({ t: (ta + tb) / 2, y: (ya + yb) / 2, off, dt: tb - ta, dy: yb - ya, dz, mat }); };
   const knob = (t, off) => box(t - 6, t + 6, y0 + 99, y0 + 101.5, off, 3, 'metal');
   const tS = h === 1 ? t0 : t1, tE = h === 1 ? t1 : t0, m = (t0 + t1) / 2;
+  // vantail vitré (v1.60) : cadre + vitre (+ petits bois façon atelier)
+  const glassLeaf = (a, b) => {
+    const k = ty.grid ? 4 : 10, fm = ty.grid ? 'groove' : 'door';
+    box(a, b, y0, y0 + (ty.grid ? 4 : 22), 0, 4, fm); box(a, b, y1 - 0.5 - k, y1 - 0.5, 0, 4, fm);
+    box(a, a + k, y0, y1 - 0.5, 0, 4, fm); box(b - k, b, y0, y1 - 0.5, 0, 4, fm);
+    box(a + k, b - k, y0 + (ty.grid ? 4 : 22), y1 - 0.5 - k, 0, 1.5, 'glass');
+    if (ty.grid) {
+      for (let r = 1; r < 4; r++) { const y = y0 + 4 + r * (Hh - 8.5) / 4; box(a + k, b - k, y - 1, y + 1, 0, 3, 'groove'); }
+      const tm = (a + b) / 2; box(tm - 1, tm + 1, y0 + 4, y1 - 0.5 - k, 0, 3, 'groove');
+    }
+  };
   switch (ty.id) {
-    case 'double': {
+    case 'double': case 'double-vitree': {
       const a = Math.min(mainLeaf(i), W - 5), tm = tS + h * a;
-      box(Math.min(tS, tm) + 1, Math.max(tS, tm) - 0.3, y0, y1 - 0.5, 0, 4);
-      box(Math.min(tE, tm) + 0.3, Math.max(tE, tm) - 1, y0, y1 - 0.5, 0, 4);
+      const leaf = (p, q) => (ty.glass ? glassLeaf(p, q) : box(p, q, y0, y1 - 0.5, 0, 4));
+      leaf(Math.min(tS, tm) + 1, Math.max(tS, tm) - 0.3);
+      leaf(Math.min(tE, tm) + 0.3, Math.max(tE, tm) - 1);
       for (const o of [-3.5, 3.5]) knob(tm - h * 8, o);
       break;
     }
@@ -186,8 +209,10 @@ export function doorParts(w, i, t0, t1, y0, y1) {
       for (let k = 1; k < n; k++) box(t0 + 1, t1 - 1, y0 + k * Hh / n - 0.8, y0 + k * Hh / n + 0.8, 0, 4.8, 'groove');
       break;
     }
-    default: // simple battant, va-et-vient
-      box(t0 + 1, t1 - 1, y0, y1 - 0.5, 0, 4);
+    default: // simple battant, va-et-vient, porte d'entrée, porte vitrée (v1.60)
+      if (ty.glass) glassLeaf(t0 + 1, t1 - 1);
+      else box(t0 + 1, t1 - 1, y0, y1 - 0.5, 0, ty.front ? 6 : 4);
+      if (ty.front) for (const k of [0.3, 0.5, 0.7]) box(t0 + 12, t1 - 12, y0 + Hh * k - 0.6, y0 + Hh * k + 0.6, 0, 6.6, 'groove');
       if (!ty.both) for (const o of [-3.5, 3.5]) knob(tE - h * 8, o);
       else for (const o of [-2.5, 2.5]) box(tE - h * 22 - 10, tE - h * 22 + 10, y0 + 95, y0 + 130, o, 0.6, 'metal');   // plaques de poussée
   }
@@ -198,7 +223,7 @@ export function doorParts(w, i, t0, t1, y0, y1) {
 export function ifcOperation(w, i) {
   const t = doorType(i), lr = handOf(w, i) === 'gauche' ? 'LEFT' : 'RIGHT';
   switch (t.id) {
-    case 'double': return 'DOUBLE_DOOR_SINGLE_SWING';
+    case 'double': case 'double-vitree': return 'DOUBLE_DOOR_SINGLE_SWING';
     case 'va-et-vient': return 'DOUBLE_SWING_' + lr;
     case 'coulissante': case 'galandage': return 'SLIDING_TO_' + lr;
     case 'coulissante-double': case 'galandage-double': return 'DOUBLE_DOOR_SLIDING';

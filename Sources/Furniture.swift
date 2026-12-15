@@ -17,63 +17,182 @@ struct FurnitureModel {
     let depth: Double   // le long de y (cm)
     let height: Double
     let color: String   // nom de couleur (Materials.colors)
+    var family = ""     // famille dans la catégorie (v1.60) : Lits, Canapés, Froid…
 }
 
 enum Catalog {
-    static let categories = ["Chambre", "Salon", "Bureau", "Cuisine", "Salle de bain", "Bâtiment", "Extérieur"]
+    // catalogue:début — écrit par scripts/gen-catalog.mjs depuis web/js/catalog.js : ne pas modifier à la main.
+    static let categories = ["Chambre", "Enfant", "Salon", "Salle à manger", "Bureau", "Cuisine", "Électroménager", "Salle de bain", "Buanderie", "Entrée et rangement", "Bâtiment", "Extérieur"]
 
     static let models: [FurnitureModel] = [
-        FurnitureModel(id: "lit-90", name: "Lit simple 90 × 190", category: "Chambre", shape: .bed, width: 90, depth: 190, height: 50, color: "blanc"),
-        FurnitureModel(id: "lit-140", name: "Lit double 140 × 190", category: "Chambre", shape: .bed, width: 140, depth: 190, height: 50, color: "blanc"),
-        FurnitureModel(id: "lit-160", name: "Lit 160 × 200", category: "Chambre", shape: .bed, width: 160, depth: 200, height: 50, color: "blanc"),
-        FurnitureModel(id: "lit-180", name: "Lit 180 × 200", category: "Chambre", shape: .bed, width: 180, depth: 200, height: 50, color: "blanc"),
-        FurnitureModel(id: "chevet", name: "Table de chevet", category: "Chambre", shape: .nightstand, width: 45, depth: 40, height: 55, color: "chene"),
-        FurnitureModel(id: "armoire-2", name: "Armoire 2 portes", category: "Chambre", shape: .cabinet, width: 100, depth: 60, height: 200, color: "blanc"),
-        FurnitureModel(id: "armoire-3", name: "Armoire 3 portes", category: "Chambre", shape: .cabinet, width: 150, depth: 60, height: 200, color: "blanc"),
-        FurnitureModel(id: "commode", name: "Commode", category: "Chambre", shape: .cabinet, width: 80, depth: 45, height: 85, color: "chene"),
-        FurnitureModel(id: "etagere", name: "Étagère", category: "Chambre", shape: .shelf, width: 80, depth: 30, height: 180, color: "chene"),
+        // Chambre
+        FurnitureModel(id: "lit-90", name: "Lit simple 90 × 190", category: "Chambre", shape: .bed, width: 90, depth: 190, height: 50, color: "blanc", family: "Lits"),
+        FurnitureModel(id: "lit-140", name: "Lit double 140 × 190", category: "Chambre", shape: .bed, width: 140, depth: 190, height: 50, color: "blanc", family: "Lits"),
+        FurnitureModel(id: "lit-160", name: "Lit 160 × 200", category: "Chambre", shape: .bed, width: 160, depth: 200, height: 50, color: "blanc", family: "Lits"),
+        FurnitureModel(id: "lit-180", name: "Lit 180 × 200", category: "Chambre", shape: .bed, width: 180, depth: 200, height: 50, color: "blanc", family: "Lits"),
+        FurnitureModel(id: "lit-200", name: "Lit 200 × 200", category: "Chambre", shape: .bed, width: 200, depth: 200, height: 50, color: "blanc", family: "Lits"),
+        FurnitureModel(id: "lit-coffre", name: "Lit coffre 160 × 200", category: "Chambre", shape: .bed, width: 160, depth: 200, height: 60, color: "chene", family: "Lits"),
+        FurnitureModel(id: "chevet", name: "Table de chevet", category: "Chambre", shape: .nightstand, width: 45, depth: 40, height: 55, color: "chene", family: "Chevets et commodes"),
+        FurnitureModel(id: "chevet-etroit", name: "Chevet étroit", category: "Chambre", shape: .nightstand, width: 30, depth: 35, height: 55, color: "blanc", family: "Chevets et commodes"),
+        FurnitureModel(id: "commode", name: "Commode", category: "Chambre", shape: .cabinet, width: 80, depth: 45, height: 85, color: "chene", family: "Chevets et commodes"),
+        FurnitureModel(id: "commode-large", name: "Commode 6 tiroirs", category: "Chambre", shape: .cabinet, width: 140, depth: 50, height: 85, color: "blanc", family: "Chevets et commodes"),
+        FurnitureModel(id: "armoire-2", name: "Armoire 2 portes", category: "Chambre", shape: .cabinet, width: 100, depth: 60, height: 200, color: "blanc", family: "Armoires et dressings"),
+        FurnitureModel(id: "armoire-3", name: "Armoire 3 portes", category: "Chambre", shape: .cabinet, width: 150, depth: 60, height: 200, color: "blanc", family: "Armoires et dressings"),
+        FurnitureModel(id: "armoire-4", name: "Armoire 4 portes", category: "Chambre", shape: .cabinet, width: 200, depth: 60, height: 230, color: "blanc", family: "Armoires et dressings"),
+        FurnitureModel(id: "dressing", name: "Dressing ouvert", category: "Chambre", shape: .shelf, width: 200, depth: 55, height: 230, color: "chene", family: "Armoires et dressings"),
+        FurnitureModel(id: "etagere", name: "Étagère", category: "Chambre", shape: .shelf, width: 80, depth: 30, height: 180, color: "chene", family: "Armoires et dressings"),
+        FurnitureModel(id: "coiffeuse", name: "Coiffeuse", category: "Chambre", shape: .desk, width: 100, depth: 45, height: 75, color: "blanc", family: "Autres"),
+        FurnitureModel(id: "banc-lit", name: "Banc de bout de lit", category: "Chambre", shape: .table, width: 120, depth: 40, height: 45, color: "beige", family: "Autres"),
+        FurnitureModel(id: "tapis-chambre", name: "Tapis 160 × 230", category: "Chambre", shape: .rug, width: 160, depth: 230, height: 1, color: "beige", family: "Autres"),
 
-        FurnitureModel(id: "canape-3", name: "Canapé 3 places", category: "Salon", shape: .sofa, width: 210, depth: 90, height: 85, color: "gris"),
-        FurnitureModel(id: "canape-2", name: "Canapé 2 places", category: "Salon", shape: .sofa, width: 160, depth: 90, height: 85, color: "gris"),
-        FurnitureModel(id: "canape-4", name: "Canapé 4 places", category: "Salon", shape: .sofa, width: 260, depth: 95, height: 85, color: "beige"),   // v1.59
-        FurnitureModel(id: "fauteuil", name: "Fauteuil", category: "Salon", shape: .armchair, width: 80, depth: 80, height: 85, color: "bleu"),
-        FurnitureModel(id: "table-basse", name: "Table basse", category: "Salon", shape: .table, width: 110, depth: 60, height: 40, color: "chene"),
-        FurnitureModel(id: "meuble-tv", name: "Meuble TV", category: "Salon", shape: .cabinet, width: 160, depth: 40, height: 50, color: "anthracite"),
-        FurnitureModel(id: "tapis", name: "Tapis 200 × 140", category: "Salon", shape: .rug, width: 200, depth: 140, height: 1, color: "beige"),
+        // Enfant
+        FurnitureModel(id: "lit-bebe", name: "Lit bébé 60 × 120", category: "Enfant", shape: .bed, width: 66, depth: 126, height: 60, color: "blanc", family: "Lits"),
+        FurnitureModel(id: "lit-enfant", name: "Lit enfant 90 × 190", category: "Enfant", shape: .bed, width: 90, depth: 190, height: 40, color: "blanc", family: "Lits"),
+        FurnitureModel(id: "lit-evolutif", name: "Lit évolutif 70 × 140", category: "Enfant", shape: .bed, width: 76, depth: 146, height: 45, color: "chene", family: "Lits"),
+        FurnitureModel(id: "table-langer", name: "Table à langer", category: "Enfant", shape: .cabinet, width: 80, depth: 55, height: 95, color: "blanc", family: "Rangements"),
+        FurnitureModel(id: "coffre-jouets", name: "Coffre à jouets", category: "Enfant", shape: .cabinet, width: 80, depth: 40, height: 45, color: "bleu", family: "Rangements"),
+        FurnitureModel(id: "etagere-enfant", name: "Étagère basse", category: "Enfant", shape: .shelf, width: 60, depth: 30, height: 100, color: "blanc", family: "Rangements"),
+        FurnitureModel(id: "bureau-enfant", name: "Bureau enfant", category: "Enfant", shape: .desk, width: 100, depth: 55, height: 65, color: "blanc", family: "Bureau"),
+        FurnitureModel(id: "chaise-enfant", name: "Chaise enfant", category: "Enfant", shape: .chair, width: 35, depth: 35, height: 60, color: "vert", family: "Bureau"),
 
-        FurnitureModel(id: "bureau-120", name: "Bureau 120 × 60", category: "Bureau", shape: .desk, width: 120, depth: 60, height: 75, color: "chene"),
-        FurnitureModel(id: "bureau-140", name: "Bureau 140 × 70", category: "Bureau", shape: .desk, width: 140, depth: 70, height: 75, color: "blanc"),
-        FurnitureModel(id: "chaise", name: "Chaise", category: "Bureau", shape: .chair, width: 45, depth: 50, height: 90, color: "anthracite"),
-        FurnitureModel(id: "chaise-bureau", name: "Chaise de bureau", category: "Bureau", shape: .armchair, width: 60, depth: 60, height: 110, color: "anthracite"),
-        FurnitureModel(id: "bibliotheque", name: "Bibliothèque", category: "Bureau", shape: .shelf, width: 100, depth: 35, height: 200, color: "blanc"),
+        // Salon
+        FurnitureModel(id: "canape-2", name: "Canapé 2 places", category: "Salon", shape: .sofa, width: 160, depth: 90, height: 85, color: "gris", family: "Canapés"),
+        FurnitureModel(id: "canape-3", name: "Canapé 3 places", category: "Salon", shape: .sofa, width: 210, depth: 90, height: 85, color: "gris", family: "Canapés"),
+        FurnitureModel(id: "canape-4", name: "Canapé 4 places", category: "Salon", shape: .sofa, width: 260, depth: 95, height: 85, color: "beige", family: "Canapés"),
+        FurnitureModel(id: "canape-angle", name: "Canapé d'angle 250 × 180", category: "Salon", shape: .sofa, width: 250, depth: 180, height: 85, color: "gris", family: "Canapés"),
+        FurnitureModel(id: "canape-lit", name: "Canapé convertible", category: "Salon", shape: .sofa, width: 200, depth: 95, height: 85, color: "anthracite", family: "Canapés"),
+        FurnitureModel(id: "meridienne", name: "Méridienne", category: "Salon", shape: .sofa, width: 180, depth: 80, height: 80, color: "beige", family: "Canapés"),
+        FurnitureModel(id: "fauteuil", name: "Fauteuil", category: "Salon", shape: .armchair, width: 80, depth: 80, height: 85, color: "bleu", family: "Fauteuils et poufs"),
+        FurnitureModel(id: "fauteuil-relax", name: "Fauteuil relax", category: "Salon", shape: .armchair, width: 85, depth: 95, height: 105, color: "anthracite", family: "Fauteuils et poufs"),
+        FurnitureModel(id: "pouf", name: "Pouf", category: "Salon", shape: .cabinet, width: 50, depth: 50, height: 42, color: "beige", family: "Fauteuils et poufs"),
+        FurnitureModel(id: "table-basse", name: "Table basse", category: "Salon", shape: .table, width: 110, depth: 60, height: 40, color: "chene", family: "Tables"),
+        FurnitureModel(id: "table-basse-carree", name: "Table basse carrée 80 × 80", category: "Salon", shape: .table, width: 80, depth: 80, height: 40, color: "noyer", family: "Tables"),
+        FurnitureModel(id: "bout-canape", name: "Bout de canapé", category: "Salon", shape: .table, width: 45, depth: 45, height: 55, color: "noir", family: "Tables"),
+        FurnitureModel(id: "meuble-tv", name: "Meuble TV", category: "Salon", shape: .cabinet, width: 160, depth: 40, height: 50, color: "anthracite", family: "Meubles et rangements"),
+        FurnitureModel(id: "buffet-bas", name: "Buffet bas", category: "Salon", shape: .cabinet, width: 180, depth: 45, height: 80, color: "chene", family: "Meubles et rangements"),
+        FurnitureModel(id: "vitrine", name: "Vitrine", category: "Salon", shape: .cabinet, width: 90, depth: 40, height: 190, color: "noyer", family: "Meubles et rangements"),
+        FurnitureModel(id: "bibliotheque-murale", name: "Bibliothèque murale", category: "Salon", shape: .shelf, width: 200, depth: 35, height: 220, color: "blanc", family: "Meubles et rangements"),
+        FurnitureModel(id: "tapis", name: "Tapis 200 × 140", category: "Salon", shape: .rug, width: 200, depth: 140, height: 1, color: "beige", family: "Tapis"),
+        FurnitureModel(id: "tapis-grand", name: "Tapis 300 × 200", category: "Salon", shape: .rug, width: 300, depth: 200, height: 1, color: "gris", family: "Tapis"),
 
-        FurnitureModel(id: "table-160", name: "Table 160 × 90", category: "Cuisine", shape: .table, width: 160, depth: 90, height: 75, color: "chene"),
-        FurnitureModel(id: "frigo", name: "Réfrigérateur", category: "Cuisine", shape: .fridge, width: 60, depth: 65, height: 180, color: "blanc"),
-        FurnitureModel(id: "plan-travail", name: "Meuble bas + plan de travail", category: "Cuisine", shape: .cabinet, width: 120, depth: 60, height: 90, color: "blanc"),
-        FurnitureModel(id: "ilot", name: "Îlot central", category: "Cuisine", shape: .cabinet, width: 180, depth: 90, height: 90, color: "blanc"),   // v1.59
-        FurnitureModel(id: "colonne-four", name: "Colonne four", category: "Cuisine", shape: .cabinet, width: 60, depth: 60, height: 215, color: "blanc"),
-        FurnitureModel(id: "frigo-us", name: "Réfrigérateur américain", category: "Cuisine", shape: .fridge, width: 90, depth: 70, height: 180, color: "gris"),
+        // Salle à manger
+        FurnitureModel(id: "table-4", name: "Table 4 personnes 120 × 80", category: "Salle à manger", shape: .table, width: 120, depth: 80, height: 75, color: "chene", family: "Tables"),
+        FurnitureModel(id: "table-6", name: "Table 6 personnes 180 × 90", category: "Salle à manger", shape: .table, width: 180, depth: 90, height: 75, color: "chene", family: "Tables"),
+        FurnitureModel(id: "table-8", name: "Table 8 personnes 240 × 100", category: "Salle à manger", shape: .table, width: 240, depth: 100, height: 75, color: "noyer", family: "Tables"),
+        FurnitureModel(id: "table-carree", name: "Table carrée 90 × 90", category: "Salle à manger", shape: .table, width: 90, depth: 90, height: 75, color: "blanc", family: "Tables"),
+        FurnitureModel(id: "table-haute", name: "Table haute 140 × 60", category: "Salle à manger", shape: .table, width: 140, depth: 60, height: 105, color: "anthracite", family: "Tables"),
+        FurnitureModel(id: "chaise-salle", name: "Chaise de salle à manger", category: "Salle à manger", shape: .chair, width: 45, depth: 52, height: 90, color: "chene", family: "Chaises et bancs"),
+        FurnitureModel(id: "tabouret-bar", name: "Tabouret de bar", category: "Salle à manger", shape: .chair, width: 40, depth: 40, height: 75, color: "noir", family: "Chaises et bancs"),
+        FurnitureModel(id: "banc", name: "Banc 160", category: "Salle à manger", shape: .table, width: 160, depth: 35, height: 45, color: "chene", family: "Chaises et bancs"),
+        FurnitureModel(id: "buffet", name: "Buffet 4 portes", category: "Salle à manger", shape: .cabinet, width: 200, depth: 45, height: 85, color: "blanc", family: "Rangements"),
+        FurnitureModel(id: "vaisselier", name: "Vaisselier", category: "Salle à manger", shape: .cabinet, width: 120, depth: 45, height: 200, color: "chene", family: "Rangements"),
 
-        FurnitureModel(id: "douche", name: "Douche 90 × 90", category: "Salle de bain", shape: .shower, width: 90, depth: 90, height: 200, color: "blanc"),
-        FurnitureModel(id: "douche-italienne", name: "Douche à l'italienne 140 × 90", category: "Salle de bain", shape: .shower, width: 140, depth: 90, height: 200, color: "blanc"),   // v1.59
-        FurnitureModel(id: "baignoire", name: "Baignoire", category: "Salle de bain", shape: .bathtub, width: 170, depth: 75, height: 55, color: "blanc"),
-        FurnitureModel(id: "lavabo", name: "Meuble lavabo", category: "Salle de bain", shape: .sink, width: 60, depth: 45, height: 85, color: "blanc"),
-        FurnitureModel(id: "double-vasque", name: "Meuble double vasque", category: "Salle de bain", shape: .sink, width: 120, depth: 50, height: 85, color: "chene"),   // v1.59
-        FurnitureModel(id: "wc", name: "WC", category: "Salle de bain", shape: .toilet, width: 38, depth: 65, height: 80, color: "blanc"),
+        // Bureau
+        FurnitureModel(id: "bureau-120", name: "Bureau 120 × 60", category: "Bureau", shape: .desk, width: 120, depth: 60, height: 75, color: "chene", family: "Bureaux"),
+        FurnitureModel(id: "bureau-140", name: "Bureau 140 × 70", category: "Bureau", shape: .desk, width: 140, depth: 70, height: 75, color: "blanc", family: "Bureaux"),
+        FurnitureModel(id: "bureau-angle", name: "Bureau d'angle 160 × 120", category: "Bureau", shape: .desk, width: 160, depth: 120, height: 75, color: "blanc", family: "Bureaux"),
+        FurnitureModel(id: "bureau-debout", name: "Bureau assis-debout 160 × 80", category: "Bureau", shape: .desk, width: 160, depth: 80, height: 75, color: "anthracite", family: "Bureaux"),
+        FurnitureModel(id: "secretaire", name: "Secrétaire", category: "Bureau", shape: .cabinet, width: 90, depth: 45, height: 120, color: "noyer", family: "Bureaux"),
+        FurnitureModel(id: "chaise", name: "Chaise", category: "Bureau", shape: .chair, width: 45, depth: 50, height: 90, color: "anthracite", family: "Sièges"),
+        FurnitureModel(id: "chaise-bureau", name: "Chaise de bureau", category: "Bureau", shape: .armchair, width: 60, depth: 60, height: 110, color: "anthracite", family: "Sièges"),
+        FurnitureModel(id: "fauteuil-direction", name: "Fauteuil de direction", category: "Bureau", shape: .armchair, width: 70, depth: 70, height: 120, color: "noir", family: "Sièges"),
+        FurnitureModel(id: "bibliotheque", name: "Bibliothèque", category: "Bureau", shape: .shelf, width: 100, depth: 35, height: 200, color: "blanc", family: "Rangements"),
+        FurnitureModel(id: "caisson", name: "Caisson 3 tiroirs", category: "Bureau", shape: .cabinet, width: 42, depth: 55, height: 60, color: "blanc", family: "Rangements"),
+        FurnitureModel(id: "armoire-bureau", name: "Armoire de bureau", category: "Bureau", shape: .cabinet, width: 120, depth: 45, height: 200, color: "gris", family: "Rangements"),
 
-        FurnitureModel(id: "escalier-droit", name: "Escalier droit", category: "Bâtiment", shape: .stairs, width: 90, depth: 360, height: 270, color: "chene"),
-        FurnitureModel(id: "escalier-large", name: "Escalier large", category: "Bâtiment", shape: .stairs, width: 120, depth: 380, height: 270, color: "blanc"),
-        FurnitureModel(id: "escalier-beton", name: "Escalier béton (sous-sol)", category: "Bâtiment", shape: .stairs, width: 90, depth: 360, height: 250, color: "gris"),
-        FurnitureModel(id: "poteau-beton", name: "Poteau béton 20 × 20", category: "Bâtiment", shape: .column, width: 20, depth: 20, height: 250, color: "gris"),
-        FurnitureModel(id: "poteau-bois", name: "Poteau bois 15 × 15", category: "Bâtiment", shape: .column, width: 15, depth: 15, height: 250, color: "chene"),
-        FurnitureModel(id: "poutre-beton", name: "Poutre béton 20 × 30", category: "Bâtiment", shape: .beam, width: 400, depth: 20, height: 30, color: "gris"),
-        FurnitureModel(id: "poutre-bois", name: "Poutre bois 12 × 22", category: "Bâtiment", shape: .beam, width: 400, depth: 12, height: 22, color: "chene"),
-        FurnitureModel(id: "ipn", name: "Poutre acier IPN 200", category: "Bâtiment", shape: .beam, width: 400, depth: 9, height: 20, color: "anthracite"),
-        FurnitureModel(id: "arbre", name: "Arbre", category: "Extérieur", shape: .tree, width: 300, depth: 300, height: 450, color: "vert"),
-        FurnitureModel(id: "table-jardin", name: "Table de jardin", category: "Extérieur", shape: .table, width: 180, depth: 90, height: 75, color: "anthracite"),
-        FurnitureModel(id: "transat", name: "Transat", category: "Extérieur", shape: .bed, width: 65, depth: 190, height: 35, color: "beige"),
+        // Cuisine
+        FurnitureModel(id: "plan-travail", name: "Meuble bas + plan de travail", category: "Cuisine", shape: .cabinet, width: 120, depth: 60, height: 90, color: "blanc", family: "Meubles bas"),
+        FurnitureModel(id: "meuble-bas-60", name: "Meuble bas 60", category: "Cuisine", shape: .cabinet, width: 60, depth: 60, height: 90, color: "blanc", family: "Meubles bas"),
+        FurnitureModel(id: "meuble-evier", name: "Meuble évier 120", category: "Cuisine", shape: .sink, width: 120, depth: 60, height: 90, color: "blanc", family: "Meubles bas"),
+        FurnitureModel(id: "ilot", name: "Îlot central", category: "Cuisine", shape: .cabinet, width: 180, depth: 90, height: 90, color: "blanc", family: "Îlots"),
+        FurnitureModel(id: "ilot-repas", name: "Îlot repas 220 × 100", category: "Cuisine", shape: .cabinet, width: 220, depth: 100, height: 90, color: "chene", family: "Îlots"),
+        FurnitureModel(id: "colonne-four", name: "Colonne four", category: "Cuisine", shape: .cabinet, width: 60, depth: 60, height: 215, color: "blanc", family: "Colonnes"),
+        FurnitureModel(id: "colonne-frigo", name: "Colonne frigo encastré", category: "Cuisine", shape: .cabinet, width: 60, depth: 60, height: 215, color: "blanc", family: "Colonnes"),
+        FurnitureModel(id: "colonne-rangement", name: "Colonne de rangement", category: "Cuisine", shape: .cabinet, width: 60, depth: 60, height: 215, color: "gris", family: "Colonnes"),
+        FurnitureModel(id: "table-160", name: "Table 160 × 90", category: "Cuisine", shape: .table, width: 160, depth: 90, height: 75, color: "chene", family: "Tables"),
+        FurnitureModel(id: "table-bistrot", name: "Table bistrot 70 × 70", category: "Cuisine", shape: .table, width: 70, depth: 70, height: 75, color: "noir", family: "Tables"),
+
+        // Électroménager
+        FurnitureModel(id: "frigo", name: "Réfrigérateur", category: "Électroménager", shape: .fridge, width: 60, depth: 65, height: 180, color: "blanc", family: "Froid"),
+        FurnitureModel(id: "frigo-us", name: "Réfrigérateur américain", category: "Électroménager", shape: .fridge, width: 90, depth: 70, height: 180, color: "gris", family: "Froid"),
+        FurnitureModel(id: "frigo-top", name: "Réfrigérateur table top", category: "Électroménager", shape: .fridge, width: 55, depth: 58, height: 85, color: "blanc", family: "Froid"),
+        FurnitureModel(id: "congelateur", name: "Congélateur armoire", category: "Électroménager", shape: .fridge, width: 60, depth: 65, height: 185, color: "blanc", family: "Froid"),
+        FurnitureModel(id: "cave-vin", name: "Cave à vin", category: "Électroménager", shape: .fridge, width: 60, depth: 60, height: 140, color: "noir", family: "Froid"),
+        FurnitureModel(id: "cuisiniere", name: "Cuisinière 60", category: "Électroménager", shape: .cabinet, width: 60, depth: 60, height: 85, color: "blanc", family: "Cuisson"),
+        FurnitureModel(id: "piano-cuisson", name: "Piano de cuisson 90", category: "Électroménager", shape: .cabinet, width: 90, depth: 60, height: 90, color: "anthracite", family: "Cuisson"),
+        FurnitureModel(id: "lave-vaisselle", name: "Lave-vaisselle 60", category: "Électroménager", shape: .cabinet, width: 60, depth: 60, height: 85, color: "blanc", family: "Lavage"),
+        FurnitureModel(id: "lave-vaisselle-45", name: "Lave-vaisselle 45", category: "Électroménager", shape: .cabinet, width: 45, depth: 60, height: 85, color: "blanc", family: "Lavage"),
+
+        // Salle de bain
+        FurnitureModel(id: "douche", name: "Douche 90 × 90", category: "Salle de bain", shape: .shower, width: 90, depth: 90, height: 200, color: "blanc", family: "Douches"),
+        FurnitureModel(id: "douche-80", name: "Douche 80 × 80", category: "Salle de bain", shape: .shower, width: 80, depth: 80, height: 200, color: "blanc", family: "Douches"),
+        FurnitureModel(id: "douche-rect", name: "Douche 120 × 80", category: "Salle de bain", shape: .shower, width: 120, depth: 80, height: 200, color: "blanc", family: "Douches"),
+        FurnitureModel(id: "douche-italienne", name: "Douche à l'italienne 140 × 90", category: "Salle de bain", shape: .shower, width: 140, depth: 90, height: 200, color: "blanc", family: "Douches"),
+        FurnitureModel(id: "baignoire", name: "Baignoire", category: "Salle de bain", shape: .bathtub, width: 170, depth: 75, height: 55, color: "blanc", family: "Baignoires"),
+        FurnitureModel(id: "baignoire-180", name: "Baignoire 180 × 80", category: "Salle de bain", shape: .bathtub, width: 180, depth: 80, height: 55, color: "blanc", family: "Baignoires"),
+        FurnitureModel(id: "baignoire-ilot", name: "Baignoire îlot", category: "Salle de bain", shape: .bathtub, width: 170, depth: 80, height: 60, color: "blanc", family: "Baignoires"),
+        FurnitureModel(id: "lavabo", name: "Meuble lavabo", category: "Salle de bain", shape: .sink, width: 60, depth: 45, height: 85, color: "blanc", family: "Lavabos"),
+        FurnitureModel(id: "vasque-80", name: "Meuble vasque 80", category: "Salle de bain", shape: .sink, width: 80, depth: 46, height: 85, color: "blanc", family: "Lavabos"),
+        FurnitureModel(id: "double-vasque", name: "Meuble double vasque", category: "Salle de bain", shape: .sink, width: 120, depth: 50, height: 85, color: "chene", family: "Lavabos"),
+        FurnitureModel(id: "lave-mains", name: "Lave-mains", category: "Salle de bain", shape: .sink, width: 40, depth: 25, height: 85, color: "blanc", family: "Lavabos"),
+        FurnitureModel(id: "wc", name: "WC", category: "Salle de bain", shape: .toilet, width: 38, depth: 65, height: 80, color: "blanc", family: "WC"),
+        FurnitureModel(id: "wc-suspendu", name: "WC suspendu", category: "Salle de bain", shape: .toilet, width: 36, depth: 54, height: 40, color: "blanc", family: "WC"),
+        FurnitureModel(id: "bidet", name: "Bidet", category: "Salle de bain", shape: .toilet, width: 36, depth: 56, height: 40, color: "blanc", family: "WC"),
+        FurnitureModel(id: "colonne-sdb", name: "Colonne de salle de bain", category: "Salle de bain", shape: .cabinet, width: 35, depth: 30, height: 170, color: "blanc", family: "Rangements"),
+
+        // Buanderie
+        FurnitureModel(id: "lave-linge", name: "Lave-linge", category: "Buanderie", shape: .cabinet, width: 60, depth: 60, height: 85, color: "blanc", family: "Linge"),
+        FurnitureModel(id: "seche-linge", name: "Sèche-linge", category: "Buanderie", shape: .cabinet, width: 60, depth: 60, height: 85, color: "blanc", family: "Linge"),
+        FurnitureModel(id: "colonne-lavage", name: "Lave-linge + sèche-linge en colonne", category: "Buanderie", shape: .cabinet, width: 60, depth: 60, height: 170, color: "blanc", family: "Linge"),
+        FurnitureModel(id: "bac-laver", name: "Bac à laver", category: "Buanderie", shape: .sink, width: 60, depth: 50, height: 85, color: "blanc", family: "Linge"),
+        FurnitureModel(id: "meuble-buanderie", name: "Meuble de buanderie", category: "Buanderie", shape: .cabinet, width: 120, depth: 60, height: 90, color: "gris", family: "Rangements"),
+        FurnitureModel(id: "etagere-buanderie", name: "Étagère métal", category: "Buanderie", shape: .shelf, width: 90, depth: 40, height: 180, color: "anthracite", family: "Rangements"),
+        FurnitureModel(id: "chauffe-eau", name: "Chauffe-eau 200 L", category: "Buanderie", shape: .column, width: 60, depth: 60, height: 150, color: "blanc", family: "Technique"),
+        FurnitureModel(id: "chaudiere", name: "Chaudière au sol", category: "Buanderie", shape: .cabinet, width: 60, depth: 60, height: 90, color: "blanc", family: "Technique"),
+
+        // Entrée et rangement
+        FurnitureModel(id: "meuble-chaussures", name: "Meuble à chaussures", category: "Entrée et rangement", shape: .cabinet, width: 80, depth: 30, height: 100, color: "blanc", family: "Entrée"),
+        FurnitureModel(id: "banc-entree", name: "Banc d'entrée", category: "Entrée et rangement", shape: .table, width: 100, depth: 35, height: 45, color: "chene", family: "Entrée"),
+        FurnitureModel(id: "console", name: "Console", category: "Entrée et rangement", shape: .table, width: 100, depth: 35, height: 80, color: "noyer", family: "Entrée"),
+        FurnitureModel(id: "porte-manteau", name: "Porte-manteau", category: "Entrée et rangement", shape: .column, width: 40, depth: 40, height: 180, color: "noir", family: "Entrée"),
+        FurnitureModel(id: "placard", name: "Placard 2 portes coulissantes", category: "Entrée et rangement", shape: .cabinet, width: 160, depth: 62, height: 250, color: "blanc", family: "Placards"),
+        FurnitureModel(id: "placard-3", name: "Placard 3 portes coulissantes", category: "Entrée et rangement", shape: .cabinet, width: 240, depth: 62, height: 250, color: "blanc", family: "Placards"),
+
+        // Bâtiment
+        FurnitureModel(id: "escalier-droit", name: "Escalier droit", category: "Bâtiment", shape: .stairs, width: 90, depth: 360, height: 270, color: "chene", family: "Escaliers"),
+        FurnitureModel(id: "escalier-large", name: "Escalier large", category: "Bâtiment", shape: .stairs, width: 120, depth: 380, height: 270, color: "blanc", family: "Escaliers"),
+        FurnitureModel(id: "escalier-beton", name: "Escalier béton (sous-sol)", category: "Bâtiment", shape: .stairs, width: 90, depth: 360, height: 250, color: "gris", family: "Escaliers"),
+        FurnitureModel(id: "poteau-beton", name: "Poteau béton 20 × 20", category: "Bâtiment", shape: .column, width: 20, depth: 20, height: 250, color: "gris", family: "Poteaux"),
+        FurnitureModel(id: "poteau-bois", name: "Poteau bois 15 × 15", category: "Bâtiment", shape: .column, width: 15, depth: 15, height: 250, color: "chene", family: "Poteaux"),
+        FurnitureModel(id: "poteau-acier", name: "Poteau acier HEA 160", category: "Bâtiment", shape: .column, width: 16, depth: 15, height: 250, color: "anthracite", family: "Poteaux"),
+        FurnitureModel(id: "poutre-beton", name: "Poutre béton 20 × 30", category: "Bâtiment", shape: .beam, width: 400, depth: 20, height: 30, color: "gris", family: "Poutres"),
+        FurnitureModel(id: "poutre-bois", name: "Poutre bois 12 × 22", category: "Bâtiment", shape: .beam, width: 400, depth: 12, height: 22, color: "chene", family: "Poutres"),
+        FurnitureModel(id: "ipn", name: "Poutre acier IPN 200", category: "Bâtiment", shape: .beam, width: 400, depth: 9, height: 20, color: "anthracite", family: "Poutres"),
+        FurnitureModel(id: "cheminee", name: "Cheminée", category: "Bâtiment", shape: .cabinet, width: 120, depth: 50, height: 110, color: "gris", family: "Chauffage"),
+        FurnitureModel(id: "poele", name: "Poêle à bois", category: "Bâtiment", shape: .cabinet, width: 50, depth: 50, height: 100, color: "noir", family: "Chauffage"),
+
+        // Extérieur
+        FurnitureModel(id: "arbre", name: "Arbre", category: "Extérieur", shape: .tree, width: 300, depth: 300, height: 450, color: "vert", family: "Végétation"),
+        FurnitureModel(id: "arbre-fruitier", name: "Arbre fruitier", category: "Extérieur", shape: .tree, width: 250, depth: 250, height: 350, color: "vert", family: "Végétation"),
+        FurnitureModel(id: "arbuste", name: "Arbuste", category: "Extérieur", shape: .tree, width: 120, depth: 120, height: 150, color: "vert", family: "Végétation"),
+        FurnitureModel(id: "table-jardin", name: "Table de jardin", category: "Extérieur", shape: .table, width: 180, depth: 90, height: 75, color: "anthracite", family: "Mobilier de jardin"),
+        FurnitureModel(id: "chaise-jardin", name: "Chaise de jardin", category: "Extérieur", shape: .chair, width: 50, depth: 55, height: 85, color: "anthracite", family: "Mobilier de jardin"),
+        FurnitureModel(id: "canape-jardin", name: "Canapé de jardin", category: "Extérieur", shape: .sofa, width: 180, depth: 80, height: 75, color: "anthracite", family: "Mobilier de jardin"),
+        FurnitureModel(id: "transat", name: "Transat", category: "Extérieur", shape: .bed, width: 65, depth: 190, height: 35, color: "beige", family: "Mobilier de jardin"),
+        FurnitureModel(id: "barbecue", name: "Barbecue", category: "Extérieur", shape: .cabinet, width: 120, depth: 55, height: 100, color: "noir", family: "Aménagements"),
+        FurnitureModel(id: "spa", name: "Spa 200 × 200", category: "Extérieur", shape: .bathtub, width: 200, depth: 200, height: 90, color: "blanc", family: "Aménagements"),
     ]
+    // catalogue:fin
 
+    /// Titre grisé de famille dans un menu de meubles (v1.60) ; rend la famille, à passer à l'appel suivant.
+    static func familyHeader(_ m: FurnitureModel, after last: String?, in menu: NSMenu) -> String? {
+        guard !m.family.isEmpty, m.family != last else { return last }
+        if !menu.items.isEmpty { menu.addItem(.separator()) }
+        let head = NSMenuItem(title: m.family, action: nil, keyEquivalent: "")
+        head.isEnabled = false
+        menu.addItem(head)
+        return m.family
+    }
     static func model(_ id: String) -> FurnitureModel? { models.first { $0.id == id } ?? Library.model(id) }
     /// Les autres modèles de la même catégorie (v1.59) : pour changer de type de meuble sans le reposer.
     static func variants(_ id: String) -> [FurnitureModel] {

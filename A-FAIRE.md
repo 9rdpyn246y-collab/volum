@@ -32,6 +32,7 @@ Atouts de Volum à garder en avant : scan iPhone avec vraies couleurs, IA qui mo
 - Liste de courses / devis (choix de Marc, 2026-12-08).
 
 ## Fait
+- [x] v1.60 — « Plusieurs familles de chaque élément, le plus complet » (demande de Marc) : 133 meubles en 12 catégories avec une famille (`family`) chacun ; catalogue Mac écrit par `node scripts/gen-catalog.mjs` depuis web/js/catalog.js ; menus « Type » groupés par famille (web groupField / Mac ChoicePopup groups:), recherche dans la liste des meubles du site ; lampes 16 types (place 'floor' = lampadaire, borne) ; portes 13 types (front, glass, grid) ; fenêtres 13 types (transom, sash) ; 14 nouveaux symboles de prises / commandes (symbols.js + fittings.js) ; l'IA peut choisir modele_prise.
 - [x] v1.59 — Un « Type » pour tout, demandé par Marc (« plusieurs types pour tout pour pouvoir vraiment tout personnaliser ») :
   fenêtres (web/js/windows.js ↔ Sources/Windows.swift : battante 1 / 2 vantaux, oscillo-battante, soufflet, coulissante, fixe, porte-fenêtre, baie ; style absent = battante 2 vantaux comme avant ; gonds = même calcul que les portes),
   prises et interrupteurs (le type = le symbole électrique, aspect 3D dans web/js/fittings.js ↔ Sources/Fittings.swift),

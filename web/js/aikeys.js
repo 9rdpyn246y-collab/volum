@@ -1,6 +1,10 @@
 // Clés API (v1.29) : Claude, ChatGPT ou Gemini répondent et modifient le plan directement dans Volum, comme sur l'app Mac
 // (Sources/AIKeys.swift, Sources/ClaudeChat.swift). La clé reste dans ce navigateur, sur cet appareil.
 import * as Cat from './catalog.js';
+import { DOOR_TYPES } from './doors.js';
+import { WINDOW_TYPES } from './windows.js';
+import { LAMP_TYPES } from './lights.js';
+import { SYMBOLS } from './symbols.js';
 import { RULES, planContext, SCAN_GUIDE } from './claude.js';
 
 export const SYSTEM = `Tu es l'assistant de Volum, une app de plans et de 3D. Tu parles français, simplement, et tu tutoies.
@@ -34,7 +38,7 @@ export function tools() {
     { name: 'supprimer', description: 'Supprime un meuble, un mur ou un élément (porte, fenêtre, prise, interrupteur, lampe) par son id.', input_schema: obj({ id: str }, ['id']) },
     { name: 'ajouter_mur', description: 'Ajoute un mur de (x1, y1) à (x2, y2). Par défaut sa longueur est marquée « estimée, à vérifier » ; estime = false si l\'utilisateur a donné la vraie mesure.', input_schema: obj({ x1: num, y1: num, x2: num, y2: num, epaisseur: num, hauteur: num, estime: { type: 'boolean' } }, ['x1', 'y1', 'x2', 'y2']) },
     { name: 'ajouter_element', description: 'Ajoute une porte, une fenêtre, une prise ou un interrupteur sur un mur (wall_id, t), ou une lampe / un spot encastré au plafond (x, y). Suis la norme NF C 15-100 (prises à 30 cm du sol, interrupteurs à 110 cm près des portes, pas de prise à moins de 60 cm de la douche ou de la baignoire).',
-      input_schema: obj({ type: { type: 'string', enum: ['porte', 'fenetre', 'prise', 'interrupteur', 'lampe', 'spot'] }, wall_id: str, t: num, x: num, y: num, largeur: num, hauteur: num, hauteur_du_sol: num, modele_porte: { type: 'string', enum: ['battant', 'double', 'va-et-vient', 'coulissante', 'coulissante-double', 'galandage', 'galandage-double', 'pliante', 'garage'] }, modele_fenetre: { type: 'string', enum: ['battante', 'battant1', 'oscillo', 'soufflet', 'coulissante', 'fixe', 'porte-fenetre', 'baie'] }, modele_lampe: { type: 'string', enum: ['suspension', 'ampoule', 'plafonnier', 'spot', 'applique', 'reglette', 'ruban', 'hublot'] } }, ['type']) },
+      input_schema: obj({ type: { type: 'string', enum: ['porte', 'fenetre', 'prise', 'interrupteur', 'lampe', 'spot'] }, wall_id: str, t: num, x: num, y: num, largeur: num, hauteur: num, hauteur_du_sol: num, modele_porte: { type: 'string', enum: DOOR_TYPES.map((t) => t.id) }, modele_fenetre: { type: 'string', enum: ['battante', ...WINDOW_TYPES.filter((t) => t.id).map((t) => t.id)] }, modele_lampe: { type: 'string', enum: ['suspension', ...LAMP_TYPES.filter((t) => t.id).map((t) => t.id)] }, modele_prise: { type: 'string', enum: SYMBOLS.filter((s) => (s.kind === 'outlet' || s.kind === 'lightSwitch') && !s.board).map((s) => s.id) } }, ['type']) },
     { name: 'changer_matieres', description: 'Change la matière du sol et/ou la couleur des murs du plan.',
       input_schema: obj({ sol: { type: 'string', enum: Cat.FLOORS.map((f) => f.id) }, murs: { type: 'string', enum: Cat.WALL_COLORS.map((c) => c.id) } }, []) },
   ];

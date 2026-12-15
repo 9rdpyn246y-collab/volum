@@ -29,6 +29,18 @@ enum Fittings {
         case "tv": plate(); P(true, 0, 0, 1.6, 1.6, 0.8, "metal", 1.6); P(true, 0, 0, 0.4, 0.4, 0.3, "dark", 2.05)
         case "plaque", "chauffe-eau", "radiateur", "volet", "vmc":
             plate(); P(true, 0, -1.5, 1.8, 1.8, 0.8, "dark", 1.6)   // sortie de câble + presse-étoupe
+        // v1.60
+        case "prise-triple": plate(22, 8); socket(-7); socket(0); socket(7)
+        case "prise-usbc": plate(); socket(); P(false, 0, -3.1, 1.2, 0.5, 0.3, "dark", 1.35)
+        case "prise-sol": P(false, 0, 0, 12, 12, 1, "metal"); P(false, 0, 0, 9, 9, 0.4, "grey", 1.2); socket()
+        case "prise-rasoir": plate(8, 11); P(false, 0, 1, 3.4, 1.4, 0.5, "dark", 1.45); P(false, 0, -3, 4, 1, 0.3, "key", 1.35)
+        case "prise-exterieure": P(false, 0, 0, 9, 9.5, 3, "grey"); P(false, 0, 0.3, 7.4, 7.6, 1, "dark", 3.5); P(false, 0, 4.2, 4, 0.8, 0.6, "grey", 3.3)
+        case "hdmi", "fibre": plate(); P(false, 0, 0, 2.2, 1, 0.4, "dark", 1.4)
+        case "seche-serviettes", "climatisation", "hotte", "pompe-chaleur": plate(); P(true, 0, -1.5, 1.8, 1.8, 0.8, "dark", 1.6)
+        case "interphone": P(false, 0, 0, 10, 18, 2.4, "plate"); P(false, 0, 3, 7, 5, 0.3, "dark", 2.5); P(true, 0, -4, 2.4, 2.4, 0.6, "key", 2.7)
+        case "commande-volet": plate(); P(false, 0, 1.3, 4.8, 2.3, 0.7, "key", 1.55); P(false, 0, -1.3, 4.8, 2.3, 0.7, "key", 1.55)
+        case "thermostat": P(false, 0, 0, 8.5, 8.5, 2, "plate"); P(false, 0, 0.8, 5.5, 3, 0.3, "dark", 2.15); P(false, 0, -2.6, 2, 0.8, 0.3, "key", 2.15)
+        case "interrupteur-carte": plate(); rocker(); P(true, 0, -1.6, 0.6, 0.6, 0.3, "led", 2)
         case "borne-ve": P(false, 0, 0, 22, 32, 12, "grey"); P(false, 0, 6, 14, 8, 0.4, "dark", 12.2); P(true, 0, -7, 6, 6, 2, "dark", 13); P(false, 0, 12, 6, 0.8, 0.3, "led", 12.1)
         case "alarme":
             P(false, 0, 0, 10, 13, 2.2, "plate"); P(false, 0, 2.5, 7, 3.5, 0.3, "dark", 2.3)

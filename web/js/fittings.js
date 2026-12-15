@@ -25,6 +25,19 @@ export function fittingParts(i) {
     case 'plaque': case 'chauffe-eau': case 'radiateur': case 'volet': case 'vmc':
       // sortie de câble (pas de prise) : plaque + presse-étoupe
       plate(); P('cyl', 0, -1.5, 1.8, 1.8, 0.8, 'dark', 1.6); break;
+    // v1.60
+    case 'prise-triple': plate(22, 8); socket(-7); socket(0); socket(7); break;
+    case 'prise-usbc': plate(); socket(); P('box', 0, -3.1, 1.2, 0.5, 0.3, 'dark', 1.35); break;
+    case 'prise-sol': P('box', 0, 0, 12, 12, 1, 'metal'); P('box', 0, 0, 9, 9, 0.4, 'grey', 1.2); socket(); break;
+    case 'prise-rasoir': plate(8, 11); P('box', 0, 1, 3.4, 1.4, 0.5, 'dark', 1.45); P('box', 0, -3, 4, 1, 0.3, 'key', 1.35); break;
+    case 'prise-exterieure': P('box', 0, 0, 9, 9.5, 3, 'grey'); P('box', 0, 0.3, 7.4, 7.6, 1, 'dark', 3.5); P('box', 0, 4.2, 4, 0.8, 0.6, 'grey', 3.3); break;
+    case 'hdmi': case 'fibre': plate(); P('box', 0, 0, 2.2, 1, 0.4, 'dark', 1.4); break;
+    case 'seche-serviettes': case 'climatisation': case 'hotte': case 'pompe-chaleur':
+      plate(); P('cyl', 0, -1.5, 1.8, 1.8, 0.8, 'dark', 1.6); break;
+    case 'interphone': P('box', 0, 0, 10, 18, 2.4, 'plate'); P('box', 0, 3, 7, 5, 0.3, 'dark', 2.5); P('cyl', 0, -4, 2.4, 2.4, 0.6, 'key', 2.7); break;
+    case 'commande-volet': plate(); P('box', 0, 1.3, 4.8, 2.3, 0.7, 'key', 1.55); P('box', 0, -1.3, 4.8, 2.3, 0.7, 'key', 1.55); break;
+    case 'thermostat': P('box', 0, 0, 8.5, 8.5, 2, 'plate'); P('box', 0, 0.8, 5.5, 3, 0.3, 'dark', 2.15); P('box', 0, -2.6, 2, 0.8, 0.3, 'key', 2.15); break;
+    case 'interrupteur-carte': plate(); rocker(); P('cyl', 0, -1.6, 0.6, 0.6, 0.3, 'led', 2); break;
     case 'borne-ve': P('box', 0, 0, 22, 32, 12, 'grey'); P('box', 0, 6, 14, 8, 0.4, 'dark', 12.2); P('cyl', 0, -7, 6, 6, 2, 'dark', 13); P('box', 0, 12, 6, 0.8, 0.3, 'led', 12.1); break;
     case 'alarme': P('box', 0, 0, 10, 13, 2.2, 'plate'); P('box', 0, 2.5, 7, 3.5, 0.3, 'dark', 2.3); for (let r = 0; r < 3; r++) for (let c = -1; c <= 1; c++) P('box', c * 2.2, -1.5 - r * 1.9, 1.5, 1.2, 0.4, 'key', 2.4); break;
     case 'sonnette': case 'poussoir': plate(); P('cyl', 0, 0, 3.4, 3.4, 0.8, 'key', 1.6); break;

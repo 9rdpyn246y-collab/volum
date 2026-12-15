@@ -30,6 +30,12 @@ export const SYMBOLS = [
   { id: 'prise-commandee', name: 'Prise commandée', group: 'Prises', kind: 'outlet', ops: [...SOCKET, ...EARTH_BAR, ['l', -4, 12, 4, 7]] },
   { id: 'prise-etanche', name: 'Prise étanche (IP44)', group: 'Prises', kind: 'outlet', ops: [...SOCKET, ...EARTH_BAR, ['t', 0, -10.5, 5, 'IP44']] },
   { id: 'usb', name: 'Prise USB', group: 'Prises', kind: 'outlet', ops: [...SOCKET, ...EARTH_BAR, ['t', 0, 0.5, 5, 'USB']] },
+  // v1.60 : plus de types de prises
+  { id: 'prise-usbc', name: 'Prise USB-C', group: 'Prises', kind: 'outlet', ops: [...SOCKET, ...EARTH_BAR, ['t', 0, 0.5, 4.5, 'USB-C']] },
+  { id: 'prise-triple', name: 'Prise triple 2P+T', group: 'Prises', kind: 'outlet', ops: [...SOCKET, ...EARTH_BAR, ['t', 10, -9, 7, '3']] },
+  { id: 'prise-sol', name: 'Prise de sol', group: 'Prises', kind: 'outlet', ops: [...SOCKET, ...EARTH_BAR, ['r', -11, -10, 22, 22]] },
+  { id: 'prise-rasoir', name: 'Prise rasoir (salle de bain)', group: 'Prises', kind: 'outlet', ops: [...SOCKET, ['t', 0, -9, 5, 'RAS']] },
+  { id: 'prise-exterieure', name: 'Prise extérieure (IP55)', group: 'Prises', kind: 'outlet', ops: [...SOCKET, ...EARTH_BAR, ['t', 0, -10.5, 5, 'IP55']] },
   // éclairage
   { id: 'point', name: 'Point lumineux (plafond)', group: 'Éclairage', kind: 'lamp', ops: [['c', 0, 0, 9], ...X(0, 0, 9)] },
   { id: 'applique', name: 'Applique murale', group: 'Éclairage', kind: 'lamp', ops: [['c', 0, 0, 7], ...X(0, 0, 7), ['l', -9, 10, 9, 10], ['l', 0, 7, 0, 10]] },
@@ -45,6 +51,9 @@ export const SYMBOLS = [
   { id: 'poussoir', name: 'Bouton poussoir', group: 'Commandes', kind: 'lightSwitch', ops: [['c', 0, 2, 6], ['c', 0, 2, 2.4], ['l', 0, 8, 0, 12]] },
   { id: 'variateur', name: 'Variateur', group: 'Commandes', kind: 'lightSwitch', ops: [...sw(1), ['l', -9, 2, -3, -6], ['l', -3, -6, -6.5, -5], ['l', -3, -6, -3.5, -2.4]] },
   { id: 'detecteur', name: 'Détecteur de mouvement', group: 'Commandes', kind: 'lightSwitch', ops: [['r', -7, -4, 14, 12], ['a', 0, -4, 5, 180, 360], ['a', 0, -4, 9, 200, 340], ['l', 0, 8, 0, 12]] },
+  { id: 'commande-volet', name: 'Commande de volet roulant', group: 'Commandes', kind: 'lightSwitch', ops: [['r', -7, -7, 14, 14], ['l', -3.5, -1, 0, -4.5], ['l', 0, -4.5, 3.5, -1], ['l', -3.5, 1, 0, 4.5], ['l', 0, 4.5, 3.5, 1], ['l', 0, 7, 0, 12]] },   // v1.60
+  { id: 'thermostat', name: 'Thermostat', group: 'Commandes', kind: 'lightSwitch', ops: [['r', -8, -7, 16, 14], ['t', 0, 0.5, 6.5, '°C'], ['l', 0, 7, 0, 12]] },   // v1.60
+  { id: 'interrupteur-carte', name: 'Interrupteur à voyant', group: 'Commandes', kind: 'lightSwitch', ops: [...sw(1), ['C', -6, -3, 1.6]] },   // v1.60
   { id: 'telerupteur', name: 'Télérupteur', group: 'Commandes', kind: 'lightSwitch', board: true, ops: [['r', -9, -6, 18, 12], ['t', 0, 0.5, 7, 'TL'], ['l', 0, 6, 0, 12], ['l', 0, -12, 0, -6]] },
   // circuits spécialisés (un appareil par circuit)
   { id: 'lave-linge', name: 'Lave-linge', group: 'Circuits spécialisés', kind: 'outlet', amps: 20, typeA: true, ops: appliance('LL') },
@@ -60,9 +69,17 @@ export const SYMBOLS = [
   { id: 'borne-ve', name: 'Borne de recharge (voiture)', group: 'Circuits spécialisés', kind: 'outlet', amps: 32, typeA: true, ops: appliance('VE') },
   { id: 'sonnette', name: 'Sonnette', group: 'Circuits spécialisés', kind: 'outlet', amps: 2, ops: [['a', 0, 2, 8, 180, 360], ['l', -8, 2, 8, 2], ['l', 0, 2, 0, 12], ['l', -3, 2, -3, -6]] },
   { id: 'alarme', name: 'Alarme', group: 'Circuits spécialisés', kind: 'outlet', amps: 2, ops: appliance('AL') },
+  // v1.60
+  { id: 'seche-serviettes', name: 'Sèche-serviettes', group: 'Circuits spécialisés', kind: 'outlet', amps: 16, ops: [['r', -8, -10, 16, 20], ['l', -8, -5, 8, -5], ['l', -8, 0, 8, 0], ['l', -8, 5, 8, 5], ['l', 0, 10, 0, 12]] },
+  { id: 'climatisation', name: 'Climatisation', group: 'Circuits spécialisés', kind: 'outlet', amps: 20, ops: appliance('CLIM') },
+  { id: 'hotte', name: 'Hotte', group: 'Circuits spécialisés', kind: 'outlet', amps: 16, ops: appliance('HO') },
+  { id: 'pompe-chaleur', name: 'Pompe à chaleur', group: 'Circuits spécialisés', kind: 'outlet', amps: 32, ops: appliance('PAC') },
+  { id: 'interphone', name: 'Interphone / visiophone', group: 'Circuits spécialisés', kind: 'outlet', amps: 2, ops: appliance('INT') },
   // courants faibles (pas sur le tableau électrique)
   { id: 'rj45', name: 'Prise RJ45 (réseau)', group: 'Communication', kind: 'outlet', weak: true, ops: [['r', -8, -6, 16, 12], ['t', 0, 0.5, 5.5, 'RJ45'], ['l', 0, 6, 0, 12]] },
   { id: 'tv', name: 'Prise TV', group: 'Communication', kind: 'outlet', weak: true, ops: [['r', -8, -6, 16, 12], ['t', 0, 0.5, 6.5, 'TV'], ['l', 0, 6, 0, 12]] },
+  { id: 'hdmi', name: 'Prise HDMI', group: 'Communication', kind: 'outlet', weak: true, ops: [['r', -9, -6, 18, 12], ['t', 0, 0.5, 5, 'HDMI'], ['l', 0, 6, 0, 12]] },   // v1.60
+  { id: 'fibre', name: 'Prise fibre optique', group: 'Communication', kind: 'outlet', weak: true, ops: [['r', -8, -6, 16, 12], ['t', 0, 0.5, 5.5, 'FO'], ['l', 0, 6, 0, 12]] },   // v1.60
 ];
 
 /** Symboles du tableau et de l'arrivée (schéma unifilaire), dessinés sur un trait vertical de y = −20 à y = 20. */
@@ -90,6 +107,15 @@ export const LAMP_STYLES = {
   reglette: { sym: 'reglette', name: 'Réglette LED', socket: 'LED intégrée', watts: 18, price: 30, supply: 'Réglette LED' },
   ruban: { sym: 'ruban', name: 'Ruban LED', socket: 'LED intégrée', watts: 20, price: 12, perMeter: true, supply: 'Ruban LED' },
   hublot: { sym: 'exterieur', name: 'Hublot (extérieur, IP44)', socket: 'E27', watts: 10, price: 30, supply: 'Hublot extérieur IP44' },
+  // v1.60
+  lustre: { sym: 'point', name: 'Lustre', socket: 'E14', watts: 20, price: 120, supply: 'Lustre' },
+  boule: { sym: 'point', name: 'Suspension boule', socket: 'E27', watts: 8, price: 45, supply: 'Suspension boule' },
+  'spot-saillie': { sym: 'spot', name: 'Spot en saillie (orientable)', socket: 'GU10', watts: 5, price: 18, supply: 'Spot en saillie' },
+  rail: { sym: 'reglette', name: 'Rail de spots', socket: 'GU10', watts: 15, price: 60, supply: 'Rail 3 spots' },
+  liseuse: { sym: 'applique', name: 'Liseuse (lecture)', socket: 'LED intégrée', watts: 3, price: 35, supply: 'Liseuse murale' },
+  balisage: { sym: 'applique', name: 'Balisage encastré (mur)', socket: 'LED intégrée', watts: 2, price: 20, supply: 'Balisage LED encastré' },
+  lampadaire: { sym: 'point-attente', name: 'Lampadaire', socket: 'E27', watts: 10, price: 60, supply: 'Lampadaire' },
+  borne: { sym: 'exterieur', name: 'Borne de jardin', socket: 'LED intégrée', watts: 6, price: 50, supply: 'Borne de jardin IP44' },
 };
 export const lampStyle = (i) => LAMP_STYLES[i.style || ''] || LAMP_STYLES[''];
 export const symbol = (id) => SYMBOLS.find((s) => s.id === id) || null;

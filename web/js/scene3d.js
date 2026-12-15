@@ -354,6 +354,7 @@ export class Scene3D {
     const doorMat = mat('#8C6140', { rough: 0.6 });
     const doorMats = { door: doorMat, garage: mat('#E3E5E8', { rough: 0.45 }), groove: mat('#A9AEB5', { rough: 0.5 }), metal: mat('#C9CCD1', { rough: 0.25 }) };
     const glassMat = mat('#9ECCFF', { rough: 0.05, opacity: 0.35 });
+    doorMats.glass = glassMat;   // porte vitrée (v1.60)
     const frameMat = mat('#F7F7F7', { rough: 0.4 });
     const plastic = mat('#FAFAFA', { rough: 0.3 });
     for (const w of plan.walls) {
@@ -391,7 +392,7 @@ export class Scene3D {
           // vantaux, rail, poignées selon le type de porte (v1.46)
           for (const q of doorParts(w, o.i, o.t0, o.t1, y0, y1)) {
             const [x, y, z] = at(q.t, q.y, q.off);
-            box(m(q.dt), m(q.dy), m(q.dz), doorMats[q.mat], x, y, z, rot, R, q.mat === 'door' || q.mat === 'garage');
+            box(m(q.dt), m(q.dy), m(q.dz), doorMats[q.mat] || doorMat, x, y, z, rot, R, q.mat === 'door' || q.mat === 'garage');
           }
         } else {
           // menuiserie, vitres et poignées selon le type de fenêtre (v1.59)

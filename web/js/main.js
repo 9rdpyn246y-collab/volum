@@ -466,22 +466,31 @@ function openFurniture(anchor) {
   if (!pop.hidden) { closeFurniture(); return; }
   pop.innerHTML = '';
   const cats = Cat.CUSTOM.length ? [Lib.CATEGORY, ...Cat.CATEGORIES] : Cat.CATEGORIES;
+  // recherche (v1.60) : le catalogue est grand, on filtre en tapant (« lit », « frigo »…)
+  const norm = (t) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const search = h('input', { type: 'search', class: 'pop-search', placeholder: 'Rechercher un meuble, une prise…', 'aria-label': 'Rechercher',
+    oninput: () => { const q = norm(search.value.trim()); for (const b of pop.querySelectorAll('[data-find]')) b.hidden = !!q && !b.dataset.find.includes(q);
+      for (const g of pop.querySelectorAll('.cat, .fam')) { let n = g.nextElementSibling, any = false; while (n && !n.matches('.cat' + (g.matches('.fam') ? ', .fam' : ''))) { if (n.matches('[data-find]') && !n.hidden) any = true; n = n.nextElementSibling; } g.hidden = !!q && !any; } } });
+  pop.append(search);
   for (const c of cats) {
     pop.append(h('div', { class: 'cat' }, c));
+    let fam = null;
     for (const m of (c === Lib.CATEGORY ? Cat.CUSTOM : Cat.MODELS.filter((x) => x.category === c))) {
-      pop.append(h('button', { onclick: () => { closeFurniture(); editor.placing = m; editor.select(null); editor.setTool('furniture'); editor.placing = m; updateHint(); } },
+      if (m.family && m.family !== fam) { fam = m.family; pop.append(h('div', { class: 'fam' }, fam)); }
+      pop.append(h('button', { 'data-find': norm(`${m.name} ${c} ${m.family || ''}`), onclick: () => { closeFurniture(); editor.placing = m; editor.select(null); editor.setTool('furniture'); editor.placing = m; updateHint(); } },
         m.name, h('span', {}, `${m.width} × ${m.depth} × ${m.height}`)));
     }
   }
   // symboles électriques normalisés (v1.30) : on pose une prise, une lampe ou une commande avec ce symbole
   pop.append(h('div', { class: 'cat' }, 'Symboles électriques'));
   for (const s of Sym.SYMBOLS) {
-    const b = h('button', { class: 'sym', title: s.name, onclick: () => placeSymbol(s) }, s.name, h('span', {}, s.group));
+    const b = h('button', { class: 'sym', title: s.name, 'data-find': norm(`${s.name} ${s.group} symbole electrique`), onclick: () => placeSymbol(s) }, s.name, h('span', {}, s.group));
     b.insertAdjacentHTML('afterbegin', Sym.iconSVG(s.id, 22));
     pop.append(b);
   }
   const r = anchor.getBoundingClientRect();
   pop.hidden = false;
+  setTimeout(() => search.focus(), 0);
   pop.style.top = r.bottom + 8 + 'px';
   pop.style.left = Math.max(8, Math.min(innerWidth - pop.offsetWidth - 8, r.left - 20)) + 'px';
 }
@@ -998,6 +1007,13 @@ function selectField(label, value, options, onchange) {
   const s = h('select', { onchange: (e) => onchange(e.target.value) }, options.map(([v, l]) => h('option', { value: v, selected: v === value }, l)));
   return h('div', { class: 'field' }, h('label', {}, label), s);
 }
+/** Menu rangé par familles (v1.60) : options [valeur, nom, famille] ; les familles gardent l'ordre de leur 1re apparition. */
+function groupField(label, value, options, onchange) {
+  const fams = [...new Set(options.map((o) => o[2] || 'Autres'))];
+  const s = h('select', { onchange: (e) => onchange(e.target.value) }, fams.map((g) => h('optgroup', { label: g },
+    options.filter((o) => (o[2] || 'Autres') === g).map(([v, l]) => h('option', { value: v, selected: v === value }, l)))));
+  return h('div', { class: 'field' }, h('label', {}, label), s);
+}
 
 /** Change la longueur d'un mur : son bout b bouge, les murs accrochés suivent. */
 function setWallLength(w, L) {
@@ -1274,8 +1290,8 @@ function renderInspector() {
     if (i.kind === 'door' || i.kind === 'window') {
       el.append(h('div', { class: 'sub' }, 'Fais-la glisser le long du mur.'));
       // type de porte, sens d'ouverture et de coulissement (v1.46)
-      if (i.kind === 'door') el.append(selectField('Type', Doors.doorType(i).id, Doors.DOOR_TYPES.map((d) => [d.id, d.name]), (v) => ch(() => Doors.setDoorType(i, v))));
-      if (i.kind === 'window') el.append(selectField('Type', Win.windowType(i).id, Win.WINDOW_TYPES.map((d) => [d.id, d.name]), (v) => ch(() => Win.setWindowType(i, v))));   // v1.59
+      if (i.kind === 'door') el.append(groupField('Type', Doors.doorType(i).id, Doors.DOOR_TYPES.map((d) => [d.id, d.name, Doors.doorFamily(d)]), (v) => ch(() => Doors.setDoorType(i, v))));
+      if (i.kind === 'window') el.append(groupField('Type', Win.windowType(i).id, Win.WINDOW_TYPES.map((d) => [d.id, d.name, Win.windowFamily(d)]), (v) => ch(() => Win.setWindowType(i, v))));   // v1.59
       el.append(numField('Largeur', i.width, 'cm', (v) => ch(() => { i.width = Math.max(v, 20); }), { min: 20 }));
       el.append(numField('Hauteur', i.height, 'cm', (v) => ch(() => { i.height = Math.max(v, 20); }), { min: 20 }));
       if (i.kind === 'door' && w) {
@@ -1311,13 +1327,13 @@ function renderInspector() {
     } else if (i.kind === 'lamp') {
       // type de lampe et ampoule (v1.59, web/js/lights.js)
       const t = Lights.lampType(i), top = () => (editor.plan.walls.length ? Math.max(...editor.plan.walls.map((x) => x.height)) : 250);
-      el.append(h('div', { class: 'sub' }, t.place === 'wall' ? 'Pose-la près d\'un mur : elle s\'y accroche.' : t.linear ? 'Fais-la glisser ; règle sa longueur et son sens.' : 'Fais-la glisser au plafond.'));
-      el.append(selectField('Type', t.id, Lights.LAMP_TYPES.map((x) => [x.id, x.name]), (v) => ch(() => Lights.setLampType(i, v, top()))));
+      el.append(h('div', { class: 'sub' }, t.place === 'wall' ? 'Pose-la près d\'un mur : elle s\'y accroche.' : t.place === 'floor' ? 'Posée au sol : fais-la glisser où tu veux.' : t.linear ? 'Fais-la glisser ; règle sa longueur et son sens.' : 'Fais-la glisser au plafond.'));
+      el.append(groupField('Type', t.id, Lights.LAMP_TYPES.map((x) => [x.id, x.name, Lights.lampFamily(x)]), (v) => ch(() => Lights.setLampType(i, v, top()))));
       el.append(numField('Hauteur du sol', i.elevation, 'cm', (v) => ch(() => { i.elevation = Math.max(v, 20); })));
       if (t.linear) {
         el.append(numField('Longueur', i.width, 'cm', (v) => ch(() => { i.width = Math.max(v, 10); }), { min: 10 }));
         el.append(selectField('Sens', String(((+i.angle || 0) % 180 + 180) % 180), [['0', 'Horizontal ↔'], ['90', 'Vertical ↕'], ['45', 'En biais ⤢'], ['135', 'En biais ⤡']], (v) => ch(() => { if (+v) i.angle = +v; else delete i.angle; })));
-      } else el.append(numField(t.id === 'spot' || t.id === 'hublot' || t.id === 'plafonnier' ? 'Diamètre' : 'Largeur', i.width, 'cm', (v) => ch(() => { i.width = Math.max(v, 3); }), { min: 3 }));
+      } else el.append(numField(['spot', 'spot-saillie', 'hublot', 'plafonnier', 'boule', 'lustre', 'lampadaire', 'borne'].includes(t.id) ? 'Diamètre' : 'Largeur', i.width, 'cm', (v) => ch(() => { i.width = Math.max(v, 3); }), { min: 3 }));
       el.append(h('div', { class: 'group-title' }, 'Ampoule'));
       const sockets = Lights.SOCKETS.includes(Lights.socketOf(i)) ? Lights.SOCKETS : [...Lights.SOCKETS, Lights.socketOf(i)];
       el.append(selectField('Culot', Lights.socketOf(i), sockets.map((x) => [x, x]), (v) => ch(() => { if (v === t.socket) delete i.socket; else i.socket = v; })));
@@ -1329,7 +1345,7 @@ function renderInspector() {
     } else {
       el.append(h('div', { class: 'sub' }, 'Fais-la glisser le long du mur, ou de l\'autre côté.'));
       // type de prise / d'interrupteur = son symbole électrique (v1.59) : il change aussi l'aspect en 3D
-      el.append(selectField('Type', Sym.symbolOf(i)?.id || '', Sym.SYMBOLS.filter((s) => s.kind === i.kind && !s.board).map((s) => [s.id, s.name]), (v) => ch(() => { i.symbol = v; })));
+      el.append(groupField('Type', Sym.symbolOf(i)?.id || '', Sym.SYMBOLS.filter((s) => s.kind === i.kind && !s.board).map((s) => [s.id, s.name, s.group]), (v) => ch(() => { i.symbol = v; })));
       el.append(numField('Hauteur du sol', i.elevation, 'cm', (v) => ch(() => { i.elevation = Math.max(v, 0); })));
     }
     if (i.kind === 'outlet' || i.kind === 'lightSwitch') {
@@ -1381,7 +1397,7 @@ function renderInspector() {
     el.append(h('h3', {}, f.name), h('div', { class: 'sub' }, 'Fais-le glisser. R pour pivoter de 90°.'));
     // type de meuble (v1.59) : un autre modèle de la même catégorie, à la même place
     const vars = Cat.variants(f.model);
-    if (vars.length > 1) el.append(selectField('Type', f.model, vars.map((m) => [m.id, m.name]), (v) => ch(() => Cat.setModel(f, v))));
+    if (vars.length > 1) el.append(groupField('Type', f.model, vars.map((m) => [m.id, m.name, m.family]), (v) => ch(() => Cat.setModel(f, v))));
     el.append(numField('Largeur', f.width, 'cm', (v) => ch(() => { f.width = Math.max(v, 1); }), { min: 1 }));
     el.append(numField('Profondeur', f.depth, 'cm', (v) => ch(() => { f.depth = Math.max(v, 1); }), { min: 1 }));
     el.append(numField('Hauteur', f.height, 'cm', (v) => ch(() => { f.height = Math.max(v, 1); }), { min: 1 }));

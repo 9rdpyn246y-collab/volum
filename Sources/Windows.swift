@@ -6,7 +6,7 @@ import Foundation
 enum Windows {
     struct WindowType {
         let id: String, name: String, w: Double, h: Double, e: Double
-        var swing = 0, tilt = false, slide = false, fixed = false, low = false
+        var swing = 0, tilt = false, slide = false, fixed = false, low = false, transom = false, sash = false   // transom, sash : v1.60
     }
     static let types: [WindowType] = [
         WindowType(id: "", name: "Battante 2 vantaux", w: 100, h: 115, e: 95, swing: 2),
@@ -17,7 +17,23 @@ enum Windows {
         WindowType(id: "fixe", name: "Fixe", w: 100, h: 100, e: 100, fixed: true),
         WindowType(id: "porte-fenetre", name: "Porte-fenêtre", w: 120, h: 215, e: 0, swing: 2, low: true),
         WindowType(id: "baie", name: "Baie vitrée coulissante", w: 240, h: 215, e: 0, slide: true, low: true),
+        // v1.60
+        WindowType(id: "oscillo2", name: "Oscillo-battante 2 vantaux", w: 120, h: 135, e: 85, swing: 2, tilt: true),
+        WindowType(id: "imposte", name: "Battante avec imposte", w: 100, h: 160, e: 70, swing: 2, transom: true),
+        WindowType(id: "guillotine", name: "À guillotine", w: 80, h: 140, e: 85, fixed: true, sash: true),
+        WindowType(id: "porte-fenetre1", name: "Porte-fenêtre 1 vantail", w: 80, h: 215, e: 0, swing: 1, low: true),
+        WindowType(id: "baie-galandage", name: "Baie à galandage", w: 200, h: 215, e: 0, slide: true, low: true),
     ]
+    /// Famille (v1.60) : pour ranger le menu « Type » (comme windowFamily du site).
+    static func family(_ id: String) -> String {
+        switch id {
+        case "", "battant1", "oscillo", "oscillo2", "imposte", "soufflet": return "Battantes"
+        case "coulissante", "guillotine": return "Coulissantes"
+        case "fixe": return "Fixes"
+        case "porte-fenetre", "porte-fenetre1", "baie", "baie-galandage": return "Portes-fenêtres et baies"
+        default: return "Autres"
+        }
+    }
     static func type(_ i: Item) -> WindowType { types.first { $0.id == (i.style ?? "") } ?? types[0] }
     /// « Fenêtre battante 2 vantaux », « Porte-fenêtre », « Baie vitrée coulissante »… (métrés, titre du panneau).
     static func label(_ i: Item) -> String {
@@ -111,7 +127,10 @@ enum Windows {
         frame(t0, t1, y0, y1, 0, fd, fw)
         if ty.low { box(t0 + fw, t1 - fw, y0 + fw, y0 + 18, 0, fd - 1) }   // soubassement de la porte-fenêtre
         box(t0 + fw, t1 - fw, ty.low ? y0 + 18 : y0 + fw, y1 - fw, 0, 2, "glass")
-        if ty.swing == 2 { box(m - 3, m + 3, y0, y1, 0, fd); knob(m + 4.5, yk) }
+        let yt = ty.transom ? y1 - min(40, (y1 - y0) / 3) : y1   // imposte (v1.60)
+        if ty.transom { box(t0 + fw, t1 - fw, yt - 3, yt + 3, 0, fd) }
+        if ty.sash { let ym = (y0 + y1) / 2; box(t0 + fw, t1 - fw, ym - 2.5, ym + 2.5, 0, fd + 2); box(m - 5, m + 5, ym - 4, ym - 2.5, 3, 1.5, "metal") }
+        if ty.swing == 2 { box(m - 3, m + 3, y0, yt, 0, fd); knob(m + 4.5, min(yk, yt - 15)) }
         else if ty.swing == 1 { knob(h == 1 ? t1 - fw - 3 : t0 + fw + 3, yk) }
         else if ty.tilt { box(m - 7, m + 7, y1 - fw - 3, y1 - fw - 1, s * (fd / 2 + 1.2), 2.4, "metal") }
         return out

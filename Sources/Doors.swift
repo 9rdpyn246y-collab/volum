@@ -9,6 +9,7 @@ enum Doors {
     struct DoorType {
         let id: String, name: String, w: Double, h: Double
         var swing = false, leaf = false, both = false, slide = false, two = false, pocket = false, fold = false, garage = false
+        var front = false, glass = false, grid = false   // v1.60 : porte d'entrée, porte vitrée, petits bois (atelier)
     }
     static let types: [DoorType] = [
         DoorType(id: "battant", name: "Simple battant", w: 83, h: 204, swing: true),
@@ -20,7 +21,21 @@ enum Doors {
         DoorType(id: "galandage-double", name: "Galandage double", w: 160, h: 204, two: true, pocket: true),
         DoorType(id: "pliante", name: "Pliante (accordéon)", w: 80, h: 204, fold: true),
         DoorType(id: "garage", name: "Porte de garage", w: 240, h: 200, garage: true),
+        // v1.60
+        DoorType(id: "entree", name: "Porte d'entrée", w: 90, h: 215, swing: true, front: true),
+        DoorType(id: "vitree", name: "Porte vitrée", w: 83, h: 204, swing: true, glass: true),
+        DoorType(id: "atelier", name: "Porte atelier (verrière)", w: 83, h: 204, swing: true, glass: true, grid: true),
+        DoorType(id: "double-vitree", name: "Double porte vitrée", w: 140, h: 204, swing: true, leaf: true, glass: true),
     ]
+    /// Famille (v1.60) : pour ranger le menu « Type » (comme doorFamily du site).
+    static func family(_ id: String) -> String {
+        switch id {
+        case "battant", "double", "va-et-vient", "entree": return "Battantes"
+        case "vitree", "double-vitree", "atelier": return "Vitrées"
+        case "coulissante", "coulissante-double", "galandage", "galandage-double": return "Coulissantes"
+        default: return "Autres"
+        }
+    }
     static func type(_ i: Item) -> DoorType { types.first { $0.id == i.style } ?? types[0] }
     /// « Porte coulissante en applique », « Porte de garage »… (métrés, titre du panneau).
     static func label(_ i: Item) -> String {
@@ -91,7 +106,7 @@ enum Doors {
         }
         let tS = h == 1 ? t0 : t1, tE = h == 1 ? t1 : t0, m = (t0 + t1) / 2
         switch ty.id {
-        case "double":
+        case "double", "double-vitree":
             let a = min(mainLeaf(i), W - 5)
             swing(tS, h, a, s, s * T / 2); swing(tE, -h, W - a, s, s * T / 2)
         case "va-et-vient":
@@ -152,11 +167,23 @@ enum Doors {
         }
         func knob(_ t: Double, _ off: Double) { box(t - 6, t + 6, y0 + 99, y0 + 101.5, off, 3, "metal") }
         let tS = h == 1 ? t0 : t1, tE = h == 1 ? t1 : t0, m = (t0 + t1) / 2
+        // vantail vitré (v1.60) : cadre + vitre (+ petits bois façon atelier)
+        func glassLeaf(_ a: Double, _ b: Double) {
+            let k: Double = ty.grid ? 4 : 10, fm = ty.grid ? "groove" : "door", yb: Double = ty.grid ? 4 : 22
+            box(a, b, y0, y0 + yb, 0, 4, fm); box(a, b, y1 - 0.5 - k, y1 - 0.5, 0, 4, fm)
+            box(a, a + k, y0, y1 - 0.5, 0, 4, fm); box(b - k, b, y0, y1 - 0.5, 0, 4, fm)
+            box(a + k, b - k, y0 + yb, y1 - 0.5 - k, 0, 1.5, "glass")
+            if ty.grid {
+                for r in 1..<4 { let y = y0 + 4 + Double(r) * (Hh - 8.5) / 4; box(a + k, b - k, y - 1, y + 1, 0, 3, "groove") }
+                let tm = (a + b) / 2; box(tm - 1, tm + 1, y0 + 4, y1 - 0.5 - k, 0, 3, "groove")
+            }
+        }
+        func leaf(_ p: Double, _ q: Double) { if ty.glass { glassLeaf(p, q) } else { box(p, q, y0, y1 - 0.5, 0, 4) } }
         switch ty.id {
-        case "double":
+        case "double", "double-vitree":
             let a = min(mainLeaf(i), W - 5), tm = tS + h * a
-            box(min(tS, tm) + 1, max(tS, tm) - 0.3, y0, y1 - 0.5, 0, 4)
-            box(min(tE, tm) + 0.3, max(tE, tm) - 1, y0, y1 - 0.5, 0, 4)
+            leaf(min(tS, tm) + 1, max(tS, tm) - 0.3)
+            leaf(min(tE, tm) + 0.3, max(tE, tm) - 1)
             for o in [-3.5, 3.5] { knob(tm - h * 8, o) }
         case "coulissante", "coulissante-double":
             let off = s * (T / 2 + 3)
@@ -182,8 +209,9 @@ enum Doors {
             box(t0 + 1, t1 - 1, y0, y1 - 0.5, 0, 4, "garage")
             let n = max(3, Int((Hh / 50).rounded()))
             for k in 1..<n { let y = y0 + Double(k) * Hh / Double(n); box(t0 + 1, t1 - 1, y - 0.8, y + 0.8, 0, 4.8, "groove") }
-        default:   // simple battant, va-et-vient
-            box(t0 + 1, t1 - 1, y0, y1 - 0.5, 0, 4)
+        default:   // simple battant, va-et-vient, porte d'entrée, porte vitrée (v1.60)
+            if ty.glass { glassLeaf(t0 + 1, t1 - 1) } else { box(t0 + 1, t1 - 1, y0, y1 - 0.5, 0, ty.front ? 6 : 4) }
+            if ty.front { for k in [0.3, 0.5, 0.7] { box(t0 + 12, t1 - 12, y0 + Hh * k - 0.6, y0 + Hh * k + 0.6, 0, 6.6, "groove") } }
             if !ty.both { for o in [-3.5, 3.5] { knob(tE - h * 8, o) } }
             else { for o in [-2.5, 2.5] { box(tE - h * 22 - 10, tE - h * 22 + 10, y0 + 95, y0 + 130, o, 0.6, "metal") } }   // plaques de poussée
         }
@@ -195,7 +223,7 @@ enum Doors {
     static func ifcOperation(_ w: Wall, _ i: Item) -> String {
         let lr = handOf(w, i) == "gauche" ? "LEFT" : "RIGHT"
         switch type(i).id {
-        case "double": return "DOUBLE_DOOR_SINGLE_SWING"
+        case "double", "double-vitree": return "DOUBLE_DOOR_SINGLE_SWING"
         case "va-et-vient": return "DOUBLE_SWING_" + lr
         case "coulissante", "galandage": return "SLIDING_TO_" + lr
         case "coulissante-double", "galandage-double": return "DOUBLE_DOOR_SLIDING"
