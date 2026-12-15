@@ -13,13 +13,13 @@ export const DOOR_TYPES = [
   { id: 'coulissante-double', name: 'Coulissante double', w: 160, h: 204, slide: true, two: true },
   { id: 'galandage', name: 'À galandage', w: 83, h: 204, pocket: true },
   { id: 'galandage-double', name: 'Galandage double', w: 160, h: 204, pocket: true, two: true },
-  { id: 'pliante', name: 'Pliante (accordéon)', w: 80, h: 204, fold: true },
-  { id: 'garage', name: 'Porte de garage', w: 240, h: 200, garage: true },
   // v1.60
   { id: 'entree', name: 'Porte d\'entrée', w: 90, h: 215, swing: true, front: true },
   { id: 'vitree', name: 'Porte vitrée', w: 83, h: 204, swing: true, glass: true },
   { id: 'atelier', name: 'Porte atelier (verrière)', w: 83, h: 204, swing: true, glass: true, grid: true },
   { id: 'double-vitree', name: 'Double porte vitrée', w: 140, h: 204, swing: true, leaf: true, glass: true },
+  { id: 'pliante', name: 'Pliante (accordéon)', w: 80, h: 204, fold: true },
+  { id: 'garage', name: 'Porte de garage', w: 240, h: 200, garage: true },
 ];
 // familles (v1.60) : pour ranger le menu « Type »
 const DOOR_FAMILY = { battant: 'Battantes', double: 'Battantes', 'va-et-vient': 'Battantes', entree: 'Battantes',

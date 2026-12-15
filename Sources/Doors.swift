@@ -19,13 +19,13 @@ enum Doors {
         DoorType(id: "coulissante-double", name: "Coulissante double", w: 160, h: 204, slide: true, two: true),
         DoorType(id: "galandage", name: "À galandage", w: 83, h: 204, pocket: true),
         DoorType(id: "galandage-double", name: "Galandage double", w: 160, h: 204, two: true, pocket: true),
-        DoorType(id: "pliante", name: "Pliante (accordéon)", w: 80, h: 204, fold: true),
-        DoorType(id: "garage", name: "Porte de garage", w: 240, h: 200, garage: true),
         // v1.60
         DoorType(id: "entree", name: "Porte d'entrée", w: 90, h: 215, swing: true, front: true),
         DoorType(id: "vitree", name: "Porte vitrée", w: 83, h: 204, swing: true, glass: true),
         DoorType(id: "atelier", name: "Porte atelier (verrière)", w: 83, h: 204, swing: true, glass: true, grid: true),
         DoorType(id: "double-vitree", name: "Double porte vitrée", w: 140, h: 204, swing: true, leaf: true, glass: true),
+        DoorType(id: "pliante", name: "Pliante (accordéon)", w: 80, h: 204, fold: true),
+        DoorType(id: "garage", name: "Porte de garage", w: 240, h: 200, garage: true),
     ]
     /// Famille (v1.60) : pour ranger le menu « Type » (comme doorFamily du site).
     static func family(_ id: String) -> String {

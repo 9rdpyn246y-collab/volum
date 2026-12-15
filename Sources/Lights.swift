@@ -214,7 +214,7 @@ enum Lights {
         case "lampadaire":
             ps.append(Part(s: .cyl, x: x, y: y, z: 1, h: 2, r: 14, mat: .metal))
             ps.append(Part(s: .cyl, x: x, y: y, z: (z - H / 2) / 2 + 1, h: max(z - H / 2 - 2, 1), r: 1.2, mat: .metal))
-            ps.append(Part(s: .cone, x: x, y: y, z: z, h: H, r: W / 2, mat: .shade))
+            ps.append(Part(s: .cyl, x: x, y: y, z: z, h: H, r: W / 2, mat: .shade))   // abat-jour droit
             ps.append(Part(s: .sphere, x: x, y: y, z: z - H / 4, r: 3.5, mat: .glow))
             ls.append(Light(spot: false, x: x, y: y, z: z - H / 2 - 5, power: power))
         case "borne":

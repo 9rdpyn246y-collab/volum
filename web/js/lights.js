@@ -207,7 +207,7 @@ export function lampParts(plan, i) {
     case 'lampadaire':
       parts.push({ s: 'cyl', at: at(x, y, 1), r: 14, h: 2, mat: 'metal' });
       parts.push({ s: 'cyl', at: at(x, y, (z - H / 2) / 2 + 1), r: 1.2, h: Math.max(z - H / 2 - 2, 1), mat: 'metal' });
-      parts.push({ s: 'cone', at: at(x, y, z), r: W / 2, h: H, mat: 'shade' });
+      parts.push({ s: 'cyl', at: at(x, y, z), r: W / 2, h: H, mat: 'shade' });   // abat-jour droit
       parts.push({ s: 'sphere', at: at(x, y, z - H / 4), r: 3.5, mat: 'glow' });
       lights.push({ type: 'point', at: at(x, y, z - H / 2 - 5), power });
       break;

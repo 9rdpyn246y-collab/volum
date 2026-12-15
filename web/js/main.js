@@ -461,6 +461,9 @@ function pickTool(id, anchor) {
   editor.setTool(id);
 }
 
+// mots en plus pour la recherche des meubles (v1.60) : « frigo » trouve « Réfrigérateur »…
+const FIND_WORDS = { fridge: 'frigo refrigerateur', toilet: 'toilettes', sink: 'evier lavabo vasque', bed: 'lit couchage', sofa: 'canape sofa', shelf: 'etagere rangement',
+  cabinet: 'meuble rangement', bathtub: 'bain', shower: 'douche', table: 'table', desk: 'bureau', chair: 'chaise siege', armchair: 'fauteuil siege', rug: 'tapis', tree: 'jardin plante' };
 function openFurniture(anchor) {
   const pop = $('#furniture-pop');
   if (!pop.hidden) { closeFurniture(); return; }
@@ -477,7 +480,7 @@ function openFurniture(anchor) {
     let fam = null;
     for (const m of (c === Lib.CATEGORY ? Cat.CUSTOM : Cat.MODELS.filter((x) => x.category === c))) {
       if (m.family && m.family !== fam) { fam = m.family; pop.append(h('div', { class: 'fam' }, fam)); }
-      pop.append(h('button', { 'data-find': norm(`${m.name} ${c} ${m.family || ''}`), onclick: () => { closeFurniture(); editor.placing = m; editor.select(null); editor.setTool('furniture'); editor.placing = m; updateHint(); } },
+      pop.append(h('button', { 'data-find': norm(`${m.name} ${c} ${m.family || ''} ${FIND_WORDS[m.shape] || ''}`), onclick: () => { closeFurniture(); editor.placing = m; editor.select(null); editor.setTool('furniture'); editor.placing = m; updateHint(); } },
         m.name, h('span', {}, `${m.width} × ${m.depth} × ${m.height}`)));
     }
   }
