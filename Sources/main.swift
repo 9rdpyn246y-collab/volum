@@ -1286,6 +1286,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             for i in p.items { ed.selection = .item(i.id); self.main.inspector.reload(); self.main.canvas.display() }
             for f in p.furniture { ed.selection = .furniture(f.id); self.main.inspector.reload(); self.main.canvas.display() }
         }
+        step("meubles : on en garde 40") {   // v1.60 : 133 meubles posés ralentissent toute la suite du test (3D refaite à chaque étape)
+            ed.edit { p in if p.furniture.count > 40 { p.furniture = Array(p.furniture.prefix(40)) } }
+        }
         step("arbo après sélection") { self.main.sidebar.reload() }
         step("longueur mur") { if let w = ed.plan?.walls.first { ed.setWallLength(w.id, 500) } }
         step("longueur mur 2") { if let w = ed.plan?.walls.first { ed.setWallLength(w.id, 2) } }
