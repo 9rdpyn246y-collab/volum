@@ -89,12 +89,13 @@ final class ClaudeSession {
              "description": "Ajoute un mur de (x1, y1) à (x2, y2). Par défaut sa longueur est marquée « estimée, à vérifier » ; estime = false si l'utilisateur a donné la vraie mesure.",
              "input_schema": obj(["x1": num, "y1": num, "x2": num, "y2": num, "epaisseur": num, "hauteur": num, "estime": ["type": "boolean"]], ["x1", "y1", "x2", "y2"])],
             ["name": "ajouter_element",
-             "description": "Ajoute une porte, une fenêtre, une prise ou un interrupteur sur un mur (wall_id, t), ou une lampe / un spot encastré au plafond (x, y) ; modele_fenetre : battante (2 vantaux), battant1, oscillo, soufflet, coulissante, fixe, porte-fenetre ou baie ; modele_lampe : suspension, ampoule, plafonnier, spot, applique, reglette, ruban ou hublot (applique et hublot : x, y près d'un mur). Suis la norme NF C 15-100 (prises à 30 cm du sol, interrupteurs à 110 cm près des portes, pas de prise à moins de 60 cm de la douche ou de la baignoire).",
+             "description": "Ajoute une porte, une fenêtre, une prise ou un interrupteur sur un mur (wall_id, t), ou une lampe / un spot encastré au plafond (x, y) ; modele_porte : \(Doors.types.map(\.id).joined(separator: ", ")) ; modele_fenetre : battante (2 vantaux), \(Windows.types.map(\.id).filter { !$0.isEmpty }.joined(separator: ", ")) ; modele_lampe : suspension, \(Lights.types.map(\.id).filter { !$0.isEmpty }.joined(separator: ", ")) (applique, liseuse, balisage et hublot : x, y près d'un mur ; lampadaire et borne : posés au sol) ; modele_prise : le type d'une prise ou d'un interrupteur (prise-double, usb, variateur…). Suis la norme NF C 15-100 (prises à 30 cm du sol, interrupteurs à 110 cm près des portes, pas de prise à moins de 60 cm de la douche ou de la baignoire).",
              "input_schema": obj(["type": ["type": "string", "enum": ["porte", "fenetre", "prise", "interrupteur", "lampe", "spot"]],
                                   "wall_id": str, "t": num, "x": num, "y": num, "largeur": num, "hauteur": num, "hauteur_du_sol": num,
                                   "modele_porte": ["type": "string", "enum": Doors.types.map(\.id)],
                                   "modele_fenetre": ["type": "string", "enum": ["battante"] + Windows.types.map(\.id).filter { !$0.isEmpty }],
-                                  "modele_lampe": ["type": "string", "enum": ["suspension"] + Lights.types.map(\.id).filter { !$0.isEmpty }]],
+                                  "modele_lampe": ["type": "string", "enum": ["suspension"] + Lights.types.map(\.id).filter { !$0.isEmpty }],
+                                  "modele_prise": ["type": "string", "enum": ElecSymbols.all.filter { ($0.itemKind == .outlet || $0.itemKind == .lightSwitch) && $0.id != "telerupteur" }.map(\.id)]],
                                  ["type"])],
             ["name": "changer_matieres",
              "description": "Change la matière du sol et/ou la couleur des murs du plan.",
@@ -346,6 +347,8 @@ final class ClaudeSession {
                     Lights.setType(&it, known ? ml : "", top: plan.wallHeight, remember: false)
                 }
                 if kind == .door, let mp = inp["modele_porte"] as? String { Doors.setType(&it, mp, remember: false) }   // v1.50
+                if kind == .outlet || kind == .lightSwitch, let mp = inp["modele_prise"] as? String,
+                   ElecSymbols.all.contains(where: { $0.id == mp && $0.itemKind == kind && $0.id != "telerupteur" }) { it.symbol = mp }   // v1.60
                 if kind == .window, let mf = inp["modele_fenetre"] as? String { Windows.setType(&it, mf == "battante" ? "" : mf, remember: false) }   // v1.59
                 if let v = dbl(inp["largeur"]), v > 0 { it.width = v }
                 if let v = dbl(inp["hauteur"]), v > 0 { it.height = v }

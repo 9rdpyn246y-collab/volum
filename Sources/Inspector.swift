@@ -51,11 +51,33 @@ final class ActionButton: NSButton {
 final class ChoicePopup: NSPopUpButton {
     private var ids: [String] = []
     var onPick: ((String) -> Void)?
-    convenience init(_ choices: [(id: String, name: String, color: NSColor?)], selected: String, onPick: @escaping (String) -> Void) {
+    /// groups (v1.60) : la famille de chaque choix ; un titre grisé est ajouté avant chaque nouvelle famille (non choisissable).
+    convenience init(_ choices: [(id: String, name: String, color: NSColor?)], selected: String, groups: [String]? = nil, onPick: @escaping (String) -> Void) {
         self.init(frame: .zero, pullsDown: false)
         self.onPick = onPick
-        for c in choices {
-            addItem(withTitle: c.name)
+        autoenablesItems = false
+        var list = Array(choices.enumerated())
+        if let g = groups, g.count == choices.count {   // familles dans l'ordre de leur 1re apparition
+            var order: [String] = []
+            for x in g where !order.contains(x) { order.append(x) }
+            list.sort { (order.firstIndex(of: g[$0.offset]) ?? 0, $0.offset) < (order.firstIndex(of: g[$1.offset]) ?? 0, $1.offset) }
+        }
+        var lastGroup: String?
+        for (k, c) in list {
+            if let g = groups, g.count == choices.count, g[k] != lastGroup {
+                lastGroup = g[k]
+                // menu.addItem (pas addItem(withTitle:), qui enlève un titre en double : famille « WC » et meuble « WC »)
+                let head = NSMenuItem(title: g[k], action: nil, keyEquivalent: "")
+                head.attributedTitle = NSAttributedString(string: g[k], attributes: [.font: NSFont.systemFont(ofSize: 11, weight: .semibold), .foregroundColor: NSColor.secondaryLabelColor])
+                head.isEnabled = false
+                menu?.addItem(head)
+                ids.append(ChoicePopup.header)
+            }
+            if groups != nil {
+                let item = NSMenuItem(title: c.name, action: nil, keyEquivalent: "")
+                item.indentationLevel = 1
+                menu?.addItem(item)
+            } else { addItem(withTitle: c.name) }
             ids.append(c.id)
             if let col = c.color {
                 let img = NSImage(size: NSSize(width: 14, height: 14), flipped: false) { r in
@@ -72,7 +94,8 @@ final class ChoicePopup: NSPopUpButton {
         translatesAutoresizingMaskIntoConstraints = false
         widthAnchor.constraint(equalToConstant: 150).isActive = true
     }
-    @objc func picked() { if indexOfSelectedItem >= 0 { onPick?(ids[indexOfSelectedItem]) } }
+    static let header = "\u{1}titre"   // id des titres de famille (une lampe « suspension » a l'id "")
+    @objc func picked() { if indexOfSelectedItem >= 0, ids[indexOfSelectedItem] != ChoicePopup.header { onPick?(ids[indexOfSelectedItem]) } }
 }
 
 /// « Autre couleur… » (v1.32) : le nuancier du Mac ; chaque changement rend « #RRGGBB ».
@@ -577,12 +600,12 @@ final class Inspector: NSView {
             case .door, .window:
                 // type de porte, sens d'ouverture et de coulissement (v1.50)
                 if it.kind == .door {
-                    stack.addArrangedSubview(popupRow("Type", ChoicePopup(Doors.types.map { (id: $0.id, name: $0.name, color: NSColor?.none) }, selected: Doors.type(it).id) { v in
+                    stack.addArrangedSubview(popupRow("Type", ChoicePopup(Doors.types.map { (id: $0.id, name: $0.name, color: NSColor?.none) }, selected: Doors.type(it).id, groups: Doors.types.map { Doors.family($0.id) }) { v in
                         apply { x in Doors.setType(&x, v) }
                     }))
                 }
                 if it.kind == .window {   // type de fenêtre (v1.59)
-                    stack.addArrangedSubview(popupRow("Type", ChoicePopup(Windows.types.map { (id: $0.id, name: $0.name, color: NSColor?.none) }, selected: Windows.type(it).id) { v in
+                    stack.addArrangedSubview(popupRow("Type", ChoicePopup(Windows.types.map { (id: $0.id, name: $0.name, color: NSColor?.none) }, selected: Windows.type(it).id, groups: Windows.types.map { Windows.family($0.id) }) { v in
                         apply { x in Windows.setType(&x, v) }
                     }))
                 }
@@ -637,8 +660,9 @@ final class Inspector: NSView {
                 }
             case .outlet, .lightSwitch:
                 // type de prise / d'interrupteur = son symbole électrique (v1.59) : il change aussi l'aspect en 3D
-                let kinds: [(id: String, name: String, color: NSColor?)] = ElecSymbols.all.filter { $0.itemKind == it.kind && $0.id != "telerupteur" }.map { ($0.id, $0.name, nil) }
-                stack.addArrangedSubview(popupRow("Type", ChoicePopup(kinds, selected: ElecSymbols.of(it)?.id ?? "") { v in apply { $0.symbol = v } }))
+                let syms = ElecSymbols.all.filter { $0.itemKind == it.kind && $0.id != "telerupteur" }
+                let kinds: [(id: String, name: String, color: NSColor?)] = syms.map { ($0.id, $0.name, nil) }
+                stack.addArrangedSubview(popupRow("Type", ChoicePopup(kinds, selected: ElecSymbols.of(it)?.id ?? "", groups: syms.map(\.group)) { v in apply { $0.symbol = v } }))
                 stack.addArrangedSubview(row("Hauteur du sol", it.elevation) { v in apply { $0.elevation = max(v, 0) } })
                 // finition en 3D (v1.32) : blanc, alu, laiton, noir…
                 let fin = Finishes.all.map { (id: $0.id, name: $0.name, color: $0.id.isEmpty ? Optional(NSColor(white: 0.97, alpha: 1)) : Materials.hex($0.id)) }
@@ -653,8 +677,8 @@ final class Inspector: NSView {
             case .lamp:
                 // type de lampe et ampoule (v1.59, voir Lights)
                 let t = Lights.type(it), ceiling = self.editor.plan?.wallHeight ?? 250
-                stack.addArrangedSubview(note(t.place == .wall ? "Pose-la près d'un mur : elle s'y accroche." : t.linear ? "Fais-la glisser ; règle sa longueur et son sens." : "Fais-la glisser au plafond."))
-                stack.addArrangedSubview(popupRow("Type", ChoicePopup(Lights.types.map { (id: $0.id, name: $0.name, color: NSColor?.none) }, selected: t.id) { v in
+                stack.addArrangedSubview(note(t.place == .wall ? "Pose-la près d'un mur : elle s'y accroche." : t.place == .floor ? "Posée au sol : fais-la glisser où tu veux." : t.linear ? "Fais-la glisser ; règle sa longueur et son sens." : "Fais-la glisser au plafond."))
+                stack.addArrangedSubview(popupRow("Type", ChoicePopup(Lights.types.map { (id: $0.id, name: $0.name, color: NSColor?.none) }, selected: t.id, groups: Lights.types.map { Lights.family($0.id) }) { v in
                     apply { Lights.setType(&$0, v, top: ceiling) }
                 }))
                 stack.addArrangedSubview(row("Hauteur du sol", it.elevation) { v in apply { $0.elevation = max(v, 20) } })
@@ -666,7 +690,7 @@ final class Inspector: NSView {
                         apply { $0.angle = (Double(v) ?? 0) == 0 ? nil : Double(v) }
                     }))
                 } else {
-                    let lab = ["spot", "hublot", "plafonnier"].contains(t.id) ? "Diamètre" : "Largeur"
+                    let lab = ["spot", "spot-saillie", "hublot", "plafonnier", "boule", "lustre", "lampadaire", "borne"].contains(t.id) ? "Diamètre" : "Largeur"
                     stack.addArrangedSubview(row(lab, it.width) { v in guard v >= 3 else { return }; apply { $0.width = v } })
                 }
                 stack.addArrangedSubview(subtitle("Ampoule"))
@@ -791,7 +815,7 @@ final class Inspector: NSView {
             // type de meuble (v1.59) : un autre modèle de la même catégorie, à la même place
             let vars = Catalog.variants(f.model)
             if vars.count > 1 {
-                stack.addArrangedSubview(popupRow("Type", ChoicePopup(vars.map { (id: $0.id, name: $0.name, color: NSColor?.none) }, selected: f.model) { v in
+                stack.addArrangedSubview(popupRow("Type", ChoicePopup(vars.map { (id: $0.id, name: $0.name, color: NSColor?.none) }, selected: f.model, groups: vars.map { $0.family.isEmpty ? "Autres" : $0.family }) { v in
                     apply { Catalog.setModel(&$0, v) }
                 }))
             }

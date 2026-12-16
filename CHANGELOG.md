@@ -1,5 +1,17 @@
 # Journal des versions
 
+## v1.60 — 2026-12-15
+- Beaucoup plus de types, rangés par familles, pour que tout soit le plus complet possible (site et Mac). Dans le menu « Type », les choix sont groupés : par exemple Suspendues, Au plafond, Au mur, Au sol et dehors pour les lampes.
+- Meubles : 133 modèles au lieu de 44, dans 12 catégories : Chambre, Enfant, Salon, Salle à manger, Bureau, Cuisine, Électroménager, Salle de bain, Buanderie, Entrée et rangement, Bâtiment et Extérieur.
+  - Chaque catégorie est rangée en familles. Par exemple, le salon a les familles Canapés, Fauteuils et poufs, Tables, Meubles et rangements, et Tapis.
+  - Nouveaux meubles : lit 200, lit coffre, lit bébé, lit évolutif, armoire 4 portes, dressing, coiffeuse, canapé d'angle, convertible, méridienne, fauteuil relax, pouf, vitrine, tables de 4 à 8 personnes, table haute, tabouret de bar, buffet, vaisselier, bureau d'angle, bureau assis-debout, caisson, meuble évier, îlot repas, colonnes, cave à vin, congélateur, lave-vaisselle, lave-linge, sèche-linge, chauffe-eau, chaudière, baignoire îlot, WC suspendu, bidet, lave-mains, placards, meuble à chaussures, console, cheminée, poêle, arbuste, spa, barbecue, mobilier de jardin…
+  - Une recherche en haut de la liste des meubles : tape « frigo », « lit » ou « prise ».
+- Lampes : 16 types au lieu de 8. Les nouveaux : lustre, suspension boule, spot en saillie, rail de spots, liseuse, balisage encastré, lampadaire et borne de jardin (posés au sol).
+- Portes : 13 types au lieu de 9, avec la porte d'entrée, la porte vitrée, la porte atelier (verrière) et la double porte vitrée. Les vitres se voient en 3D.
+- Fenêtres : 13 types au lieu de 8, avec l'oscillo-battante 2 vantaux, la battante avec imposte, la fenêtre à guillotine, la porte-fenêtre 1 vantail et la baie à galandage.
+- Prises et commandes : 14 nouveaux types. Prises : USB-C, triple, de sol, rasoir et extérieure IP55. Circuits : sèche-serviettes, climatisation, hotte, pompe à chaleur et interphone. Réseau : HDMI et fibre optique. Commandes : volet roulant, thermostat et interrupteur à voyant. Chacune a son symbole normalisé et sa forme en 3D.
+- L'assistant IA peut maintenant choisir tous ces types, y compris celui d'une prise ou d'un interrupteur.
+
 ## v1.59 — 2026-12-14
 - Un « Type » pour chaque élément du plan, comme pour les portes, pour tout personnaliser (site et Mac). Le dernier type choisi sert pour les éléments suivants.
 - Fenêtres : battante 2 vantaux, battante 1 vantail, oscillo-battante, à soufflet, coulissante, fixe, porte-fenêtre et baie vitrée coulissante. Chacune a son symbole sur le plan (ouverture, coulissement, bascule), sa menuiserie et ses poignées en 3D, et ses tailles habituelles. On choisit le côté où elle s'ouvre et le côté des gonds.

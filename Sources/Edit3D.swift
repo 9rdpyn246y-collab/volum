@@ -150,7 +150,10 @@ extension MainController {
                 for cat in Catalog.categories {
                     let ci = NSMenuItem(title: cat, action: nil, keyEquivalent: "")
                     let sub = NSMenu()
+                    sub.autoenablesItems = false
+                    var fam: String?
                     for m in Catalog.models where m.category == cat {
+                        fam = Catalog.familyHeader(m, after: fam, in: sub)
                         sub.addItem(BlockMenuItem(m.name) { [weak self] in
                             guard let self = self else { return }
                             let keep = self.editor.dropPoint

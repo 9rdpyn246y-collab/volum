@@ -140,7 +140,7 @@ enum Scene3D {
                 } else if o.kind == .door {
                     // vantaux, rail, poignées selon le type de porte (v1.50) ; la normale du plan correspond à −z
                     for q in Doors.parts(w, o, s, e, max(o.elevation, 0), top) {
-                        let mt = q.mat == "garage" ? garageMat : q.mat == "groove" ? grooveMat : q.mat == "metal" ? metalMat : doorMat
+                        let mt = q.mat == "garage" ? garageMat : q.mat == "groove" ? grooveMat : q.mat == "metal" ? metalMat : q.mat == "glass" ? glassMat : doorMat
                         box(q.t - q.dt / 2, q.t + q.dt / 2, q.y - q.dy / 2, q.y + q.dy / 2, mt, depth: q.dz, z: -q.off)
                     }
                 } else {

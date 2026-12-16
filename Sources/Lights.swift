@@ -6,7 +6,7 @@ import Foundation
 /// `angle` (degrés) = sens d'une réglette ou d'un ruban LED sur le plan (nil = 0, vers la droite).
 /// Une applique ou un hublot se colle au mur le plus proche (à moins de 60 cm) en 3D et sur le plan.
 enum Lights {
-    enum Place { case hang, ceiling, wall, strip }
+    enum Place { case hang, ceiling, wall, strip, floor }   // floor (v1.60) : posée au sol, elevation = haut de la lampe
     struct LampType {
         let id: String, name: String, sym: String, w: Double, h: Double, place: Place
         var drop = 0.0, elev = 0.0, down = 0.0
@@ -22,7 +22,26 @@ enum Lights {
         LampType(id: "reglette", name: "Réglette LED", sym: "reglette", w: 120, h: 4, place: .ceiling, socket: "LED intégrée", watts: 18, center: true, linear: true),
         LampType(id: "ruban", name: "Ruban LED", sym: "ruban", w: 200, h: 1, place: .strip, down: 5, socket: "LED intégrée", watts: 20, linear: true),
         LampType(id: "hublot", name: "Hublot (extérieur, IP44)", sym: "exterieur", w: 25, h: 12, place: .wall, elev: 200, socket: "E27", watts: 10),
+        // v1.60
+        LampType(id: "lustre", name: "Lustre", sym: "point", w: 60, h: 40, place: .hang, drop: 60, socket: "E14", watts: 20, center: true),
+        LampType(id: "boule", name: "Suspension boule", sym: "point", w: 35, h: 35, place: .hang, drop: 45, socket: "E27", watts: 8, center: true),
+        LampType(id: "spot-saillie", name: "Spot en saillie (orientable)", sym: "spot", w: 8, h: 10, place: .ceiling, socket: "GU10", watts: 5),
+        LampType(id: "rail", name: "Rail de spots", sym: "reglette", w: 150, h: 4, place: .ceiling, socket: "GU10", watts: 15, linear: true),
+        LampType(id: "liseuse", name: "Liseuse (lecture)", sym: "applique", w: 12, h: 12, place: .wall, elev: 120, socket: "LED intégrée", watts: 3),
+        LampType(id: "balisage", name: "Balisage encastré (mur)", sym: "applique", w: 8, h: 8, place: .wall, elev: 30, socket: "LED intégrée", watts: 2),
+        LampType(id: "lampadaire", name: "Lampadaire", sym: "point-attente", w: 40, h: 30, place: .floor, elev: 160, socket: "E27", watts: 10),
+        LampType(id: "borne", name: "Borne de jardin", sym: "exterieur", w: 15, h: 60, place: .floor, elev: 60, socket: "LED intégrée", watts: 6),
     ]
+    /// Famille (v1.60) : pour ranger le menu « Type » (comme lampFamily du site).
+    static func family(_ id: String) -> String {
+        switch id {
+        case "", "ampoule", "lustre", "boule": return "Suspendues"
+        case "plafonnier", "spot", "spot-saillie", "rail", "reglette", "ruban": return "Au plafond"
+        case "applique", "liseuse", "balisage": return "Au mur"
+        case "lampadaire", "borne", "hublot": return "Au sol et dehors"
+        default: return "Autres"
+        }
+    }
     static let sockets = ["E27", "E14", "B22", "GU10", "GU5.3", "G9", "LED intégrée"]
     struct Tint { let k: Int, name: String, r: Double, g: Double, b: Double }
     static let tints: [Tint] = [
@@ -58,6 +77,7 @@ enum Lights {
         case .ceiling: return top
         case .strip: return max(top - t.down, 10)
         case .wall: return min(t.elev, max(top - 20, 10))
+        case .floor: return min(t.elev, max(top - 10, 10))
         }
     }
 
@@ -147,6 +167,61 @@ enum Lights {
                 let g = c(4.5); ps.append(Part(s: .disc, x: g.x, y: g.y, z: z, h: 1.5, r: W / 2 - 2.5, axis: n, mat: .glow))
                 let l = c(25); ls.append(Light(spot: false, x: l.x, y: l.y, z: z, power: power))
             }
+        // v1.60
+        case "lustre":
+            cord(z + H / 2)
+            ps.append(Part(s: .cyl, x: x, y: y, z: z, h: H, r: 2, mat: .metal))
+            let n = 6, R = W / 2 - 4
+            for k in 0..<n {
+                let a = Double(k) * 2 * .pi / Double(n), px = x + cos(a) * R, py = y + sin(a) * R
+                ps.append(Part(s: .box, x: (x + px) / 2, y: (y + py) / 2, z: z - H / 4, l: R, d: 1, h: 1, ang: a, mat: .metal))
+                ps.append(Part(s: .sphere, x: px, y: py, z: z - H / 4 + 3, r: 3, mat: .glow))
+            }
+            ls.append(Light(spot: false, x: x, y: y, z: z - H / 2 - 5, power: power))
+        case "boule":
+            cord(z + W / 2)
+            ps.append(Part(s: .sphere, x: x, y: y, z: z, r: W / 2, mat: .glow))
+            ls.append(Light(spot: false, x: x, y: y, z: z - W / 2 - 5, power: power))
+        case "spot-saillie":
+            ps.append(Part(s: .cyl, x: x, y: y, z: top - H / 2, h: H, r: W / 2, mat: .white))
+            ps.append(Part(s: .cyl, x: x, y: y, z: top - H - 0.3, h: 0.6, r: W / 2 - 1, mat: .glow))
+            ls.append(Light(spot: true, x: x, y: y, z: top - H - 3, power: power))
+        case "rail":
+            let ang = (i.angle ?? 0) * .pi / 180, d = Pt(x: cos(ang), y: sin(ang))
+            ps.append(Part(s: .box, x: x, y: y, z: top - 1.5, l: W, d: 3.5, h: 3, ang: ang, mat: .dark))
+            for o in [-W / 3, 0, W / 3] {
+                let px = x + d.x * o, py = y + d.y * o
+                ps.append(Part(s: .cyl, x: px, y: py, z: top - 8, h: 9, r: 3.5, mat: .dark))
+                ps.append(Part(s: .cyl, x: px, y: py, z: top - 12.8, h: 0.6, r: 2.8, mat: .glow))
+                ls.append(Light(spot: true, x: px, y: py, z: top - 15, power: power / 3))
+            }
+        case "liseuse", "balisage":
+            let wf = wallOf(plan, i)
+            let n = wf?.n ?? Pt(x: 0, y: 1), base = wf?.face ?? Pt(x: x, y: y), ang = atan2(n.y, n.x) + .pi / 2
+            func c(_ off: Double) -> Pt { base + n * off }
+            if t.id == "liseuse" {
+                let b = c(1); ps.append(Part(s: .disc, x: b.x, y: b.y, z: z, h: 2, r: 4, axis: n, mat: .metal))
+                let g = c(10); ps.append(Part(s: .box, x: g.x, y: g.y, z: z + 4, l: 1.2, d: 18, h: 1.2, ang: ang, mat: .metal))
+                let hd = c(18)
+                ps.append(Part(s: .cyl, x: hd.x, y: hd.y, z: z + 2, h: 6, r: W / 4, mat: .dark))
+                ps.append(Part(s: .cyl, x: hd.x, y: hd.y, z: z - 1.2, h: 0.5, r: W / 4 - 0.5, mat: .glow))
+                ls.append(Light(spot: true, x: hd.x, y: hd.y, z: z - 3, power: power))
+            } else {
+                let b = c(0.3); ps.append(Part(s: .box, x: b.x, y: b.y, z: z, l: W, d: 0.6, h: H, ang: ang, mat: .white))
+                let g = c(0.7); ps.append(Part(s: .box, x: g.x, y: g.y, z: z - H / 6, l: W - 2, d: 0.3, h: H / 3, ang: ang, mat: .glow))
+                let l = c(15); ls.append(Light(spot: false, x: l.x, y: l.y, z: z - 10, power: power))
+            }
+        case "lampadaire":
+            ps.append(Part(s: .cyl, x: x, y: y, z: 1, h: 2, r: 14, mat: .metal))
+            ps.append(Part(s: .cyl, x: x, y: y, z: (z - H / 2) / 2 + 1, h: max(z - H / 2 - 2, 1), r: 1.2, mat: .metal))
+            ps.append(Part(s: .cyl, x: x, y: y, z: z, h: H, r: W / 2, mat: .shade))   // abat-jour droit
+            ps.append(Part(s: .sphere, x: x, y: y, z: z - H / 4, r: 3.5, mat: .glow))
+            ls.append(Light(spot: false, x: x, y: y, z: z - H / 2 - 5, power: power))
+        case "borne":
+            ps.append(Part(s: .cyl, x: x, y: y, z: (z - 10) / 2, h: max(z - 10, 1), r: W / 2, mat: .dark))
+            ps.append(Part(s: .cyl, x: x, y: y, z: z - 5, h: 10, r: W / 2 - 1, mat: .glow))
+            ps.append(Part(s: .cyl, x: x, y: y, z: z + 0.5, h: 1, r: W / 2 + 1, mat: .dark))
+            ls.append(Light(spot: false, x: x, y: y, z: z - 5, power: power))
         default: // suspension (abat-jour)
             cord(z + H / 2)
             ps.append(Part(s: .cone, x: x, y: y, z: z, h: H, r: W / 2, mat: .shade))

@@ -854,7 +854,10 @@ final class MainController: NSObject, NSToolbarDelegate {
         let menu = NSMenu(title: "Meubles")
         for cat in Catalog.categories {
             let sub = NSMenu(title: cat)
+            sub.autoenablesItems = false
+            var fam: String?
             for mdl in Catalog.models where mdl.category == cat {
+                fam = Catalog.familyHeader(mdl, after: fam, in: sub)
                 let it = NSMenuItem(title: "\(mdl.name)  —  \(Int(mdl.width)) × \(Int(mdl.depth)) cm", action: action, keyEquivalent: "")
                 it.representedObject = mdl.id
                 it.target = target
@@ -1282,6 +1285,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             for w in p.walls { ed.selection = .wall(w.id); self.main.inspector.reload(); self.main.canvas.display() }
             for i in p.items { ed.selection = .item(i.id); self.main.inspector.reload(); self.main.canvas.display() }
             for f in p.furniture { ed.selection = .furniture(f.id); self.main.inspector.reload(); self.main.canvas.display() }
+        }
+        step("meubles : on en garde 40") {   // v1.60 : 133 meubles posés ralentissent toute la suite du test (3D refaite à chaque étape)
+            ed.edit { p in if p.furniture.count > 40 { p.furniture = Array(p.furniture.prefix(40)) } }
         }
         step("arbo après sélection") { self.main.sidebar.reload() }
         step("longueur mur") { if let w = ed.plan?.walls.first { ed.setWallLength(w.id, 500) } }
@@ -1772,6 +1778,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
                 guard !Windows.symbol(w, it).isEmpty, !Windows.parts(w, it, 0, it.width, it.elevation, it.elevation + it.height).isEmpty else { print("SMOKE ÉCHEC types : fenêtre \(t.name)"); exit(51) }
                 p.items.append(it); ids.append(it.id); _ = Scene3D.build(p); p.items.removeAll { $0.id == it.id }
             }
+            for t in Doors.types {   // v1.60 : chaque type de porte sur le plan et en 3D
+                var it = Item.make(.door); it.wallID = w.id; Doors.setType(&it, t.id, remember: false); it.t = min(max(w.length / 2, it.width / 2), w.length - it.width / 2)
+                guard !Doors.symbol(w, it).isEmpty, !Doors.parts(w, it, 0, it.width, 0, it.height).isEmpty else { print("SMOKE ÉCHEC types : porte \(t.name)"); exit(51) }
+                p.items.append(it); _ = Scene3D.build(p); p.items.removeAll { $0.id == it.id }
+            }
             for sym in ElecSymbols.all where sym.itemKind == .outlet || sym.itemKind == .lightSwitch {
                 var it = Item.make(sym.itemKind == .outlet ? .outlet : .lightSwitch); it.wallID = w.id; it.t = 30; it.symbol = sym.id
                 guard !Fittings.parts(it).isEmpty else { print("SMOKE ÉCHEC types : \(sym.name)"); exit(51) }
@@ -1779,7 +1790,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, NSWind
             }
             _ = Scene3D.build(p)
             for m in Catalog.models { var f = Furniture(from: Catalog.models[0], at: Pt(x: 50, y: 50)); Catalog.setModel(&f, m.id); guard f.model == m.id else { exit(51) } }
-            print("SMOKE types : \(Windows.types.count) fenêtres, \(ElecSymbols.all.count) symboles, \(Catalog.models.count) meubles")
+            print("SMOKE types : \(Doors.types.count) portes, \(Windows.types.count) fenêtres, \(ElecSymbols.all.count) symboles, \(Catalog.models.count) meubles, \(Lights.types.count) lampes")
         }
         step("personnalisation (couleurs)") {
             guard var p = ed.plan else { print("SMOKE ÉCHEC couleurs : pas de plan"); exit(43) }

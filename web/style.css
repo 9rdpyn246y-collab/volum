@@ -167,6 +167,9 @@ h2 { font-size: 1.071rem; font-weight: 650; color: var(--ink); margin: 26px 0 12
 .popover { position: fixed; z-index: 30; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 14px 40px var(--shadow);
   width: 320px; max-height: min(560px, calc(100vh - 80px)); overflow-y: auto; padding: 8px; }
 .popover .cat { font-size: 0.857rem; font-weight: 600; color: var(--dim); padding: 10px 8px 4px; }
+.popover .fam { font-size: 0.786rem; color: var(--dim); padding: 6px 8px 2px 14px; }   /* famille (v1.60) */
+.popover .pop-search { display: block; width: calc(100% - 8px); margin: 4px 4px 6px; font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg, #fff); color: inherit; }
+.popover [hidden] { display: none !important; }
 .popover button { display: flex; width: 100%; justify-content: space-between; gap: 10px; border: 0; background: none; padding: 7px 8px; border-radius: 7px; cursor: pointer; text-align: left; }
 .popover button:hover { background: var(--fill); }
 .popover button span { color: var(--dim); font-size: 0.857rem; white-space: nowrap; }

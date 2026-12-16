@@ -16,7 +16,7 @@ jobs:
           set +e
           VOLUM_SMOKE=1 "build/Volum.app/Contents/MacOS/Volum" > smoke.log 2>&1 &
           PID=$!
-          for i in $(seq 1 120); do kill -0 $PID 2>/dev/null || break; sleep 1; done
+          for i in $(seq 1 300); do kill -0 $PID 2>/dev/null || break; sleep 1; done
           kill -0 $PID 2>/dev/null && { echo "toujours en cours, on arrête"; kill $PID; }
           wait $PID; CODE=$?
           cat smoke.log
